@@ -1,4 +1,5 @@
 "use client";
+import { useUrlState } from "@/components/teacher/useUrlState";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -154,7 +155,7 @@ export default function StudentProfilePage() {
   const email = decodeURIComponent(raw);
   const [p, setP] = useState<Profile | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>("Overview");
+  const [tab, setTab] = useUrlState<Tab>("tab", "Overview");
 
   useEffect(() => {
     api.get(`/api/teacher/students/${encodeURIComponent(email)}`)

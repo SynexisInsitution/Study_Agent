@@ -241,12 +241,22 @@ export default function StudentPicker({ value, onChange, existing = [], onImport
         </div>
       ) : (
       <div className="grid md:grid-cols-[minmax(0,1fr)_220px] gap-3">
-        <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) addPasted(); }}
-          onBlur={() => text.trim() && addPasted()}
-          onPaste={() => setTimeout(() => document.activeElement instanceof HTMLTextAreaElement && document.activeElement.blur(), 0)}
-          placeholder={"Paste emails — they’re added automatically\nasha@college.edu\nRahul Verma <rahul@college.edu>"}
-          className={`${input} font-label resize-none`} />
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <input type="email" value={text} onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if ((e.key === "Enter" || e.key === ",") && text.trim()) { e.preventDefault(); addPasted(); } }}
+              onPaste={(e) => {
+                const t = e.clipboardData.getData("text");
+                if (/[\s,;]/.test(t.trim())) { e.preventDefault(); setText(t); setTimeout(() => document.getElementById("sp-add")?.click(), 0); }
+              }}
+              placeholder="student@college.edu" className={`${input} font-label flex-1`} />
+            <button id="sp-add" type="button" onClick={addPasted} disabled={!text.trim()}
+              className="font-label text-sm border border-char bg-char text-paper-2 px-4 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40">
+              <UserPlus size={14} /> Add email
+            </button>
+          </div>
+          <p className="text-[11px] text-stone">Press Enter to add each one. Pasting a list (one per line or comma-separated) adds them all.</p>
+        </div>
         <div className="flex md:flex-col gap-2">
           <GroupMenu onAdd={add} />
           <button type="button" onClick={() => fileRef.current?.click()} disabled={importing}
@@ -273,7 +283,7 @@ export default function StudentPicker({ value, onChange, existing = [], onImport
             {blocked.length > 0 && <span className="text-rust">{blocked.length} can&apos;t be added</span>}
             <span className="ml-auto flex gap-3">
               {blocked.length > 0 && <button type="button" onClick={() => onChange(value.filter((v) => !isBlocked(v)))} className="text-rust hover:underline cursor-pointer">Remove blocked</button>}
-              <button type="button" onClick={() => onChange([])} className="text-stone hover:text-char cursor-pointer">Clear all</button>
+              <button type="button" onClick={() => { onChange([]); setNote(""); setText(""); }} className="text-stone hover:text-char cursor-pointer">Clear all</button>
             </span>
           </div>
           <ul className="max-h-72 overflow-y-auto divide-y divide-line">

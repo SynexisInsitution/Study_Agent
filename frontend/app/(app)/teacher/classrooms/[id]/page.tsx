@@ -1,4 +1,5 @@
 "use client";
+import { useUrlState } from "@/components/teacher/useUrlState";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -58,7 +59,7 @@ export default function ClassroomPage() {
   const [docs, setDocs] = useState<Doc[] | null>(null);
   const [tdocs, setTdocs] = useState<TeacherDoc[] | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>("Overview");
+  const [tab, setTab] = useUrlState<Tab>("tab", "Overview");
   const [stats, setStats] = useState<ClassOverview | null>(null);
 
   const load = useCallback(() => {
@@ -212,7 +213,6 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
               <th className="font-normal px-4 py-3 hidden lg:table-cell">Vivas · chats</th>
               <th className="font-normal px-4 py-3 hidden md:table-cell">Last active</th>
               <th className="font-normal px-4 py-3">Status</th>
-              <th className="px-4 py-3" />
             </tr>
           </thead>
           <tbody>
@@ -245,13 +245,10 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
                 <td className="px-4 py-3 text-xs text-stone hidden md:table-cell">{st ? agoShort(st.lastActive) : "—"}</td>
                 <td className="px-4 py-3">{st && <span className={`text-[11px] font-label px-2 py-0.5 rounded-full whitespace-nowrap ${STATUS[st.status].cls}`}>{STATUS[st.status].label}</span>}</td>
                 </>); })()}
-                <td className="px-4 py-3 text-right">
-                  <button onClick={() => remove(m.email)} title="Remove from class" className="text-stone hover:text-rust cursor-pointer"><Trash2 size={15} /></button>
-                </td>
               </tr>
             ))}
             {shown.length === 0 && (
-              <tr><td colSpan={9} className="px-4 py-8 text-center text-stone">{c.members.length ? "No match." : "No students yet. Use Add students to link a group."}</td></tr>
+              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone">{c.members.length ? "No match." : "No students yet. Use Edit groups to link a group."}</td></tr>
             )}
           </tbody>
         </table>

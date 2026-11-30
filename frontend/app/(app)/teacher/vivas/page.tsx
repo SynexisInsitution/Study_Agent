@@ -1,4 +1,5 @@
 "use client";
+import { useUrlState } from "@/components/teacher/useUrlState";
 import { openCreateAssignment } from "@/components/teacher/CreateAssignmentModal";
 
 import { useCallback, useEffect, useState } from "react";
@@ -40,7 +41,7 @@ export default function VivasPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [classes, setClasses] = useState<string[]>([]);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"all" | Status>("all");
+  const [tab, setTab] = useUrlState<"all" | Status>("status", "all");
   const [cls, setCls] = useState("all");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);

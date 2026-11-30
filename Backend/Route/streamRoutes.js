@@ -2,6 +2,7 @@ import express from "express";
 import mongoose from "mongoose";
 import Announcement from "../models/announcement.js";
 import ClassEvent from "../models/classEvent.js";
+import StreamComment from "../models/streamComment.js";
 import StudentGroup from "../models/studentGroup.js";
 import UserFile from "../models/userFile.js";
 import ClassDocAssignment from "../models/classDocAssignment.js";
@@ -50,7 +51,10 @@ router.get("/teacher/classrooms/:id/stream", isTeacher, async (req, res) => {
       ...vivas.map((v) => ({ kind: "viva", _id: String(v._id), title: v.title, meta: `${fName[v.fileId] || "Doc"}${v.sectionTitle ? ` · ${v.sectionTitle}` : ""} · ${v.count} questions · ${v.difficulty}`, dueAt: v.dueAt, at: v.createdAt, href: "/teacher/vivas" })),
       ...events.map((e) => ({ kind: "event", _id: String(e._id), title: e.title, description: e.description, location: e.location, startAt: e.startAt, endAt: e.endAt, dueAt: e.startAt, at: e.createdAt, meta: e.location || "" })),
       ...docs.map((d) => ({ kind: "doc", _id: String(d._id), title: fName[d.fileId] || "Doc", meta: `${d.sections.length} section${d.sections.length === 1 ? "" : "s"} shared`, at: d.createdAt, href: `/teacher/docs/${d.fileId}` })),
-    ].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.at) - new Date(a.at));
+    ];
+    const comments = await StreamComment.find({ classId: cid }).sort({ createdAt: 1 }).lean();
+    items.forEach((i) => { i.comments = comments.filter((c) => c.itemId === i._id && c.itemKind === i.kind).map((c) => ({ _id: String(c._id), name: c.authorName || c.authorEmail, email: c.authorEmail, role: c.role, text: c.text, at: c.createdAt })); });
+    items.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.at) - new Date(a.at));
 
     const upcoming = items.filter((i) => i.dueAt).map((i) => ({ kind: i.kind, _id: i._id, title: i.title, dueAt: i.dueAt, href: i.href }))
       .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt));
@@ -110,6 +114,45 @@ router.delete("/teacher/events/:eid", isTeacher, async (req, res) => {
     console.error("delete event:", err);
     res.status(500).json({ success: false, message: "Couldn't delete" });
   }
+});
+
+// ── Comments (teacher + students of the class) ─────────────────────────────
+const KINDS = new Set(["announcement", "assignment", "viva", "doc", "event"]);
+async function postComment(c, req, res, role) {
+  const { kind, itemId, text } = req.body || {};
+  const t = String(text || "").trim();
+  if (!KINDS.has(kind) || !itemId || !t) return res.status(400).json({ success: false, message: "Write something first" });
+  const email = String(req.user?.email || "").toLowerCase();
+  const name = role === "teacher" ? req.dbUser?.name : (c.members.find((m) => m.email === email)?.name || "");
+  const doc = await StreamComment.create({ classId: String(c._id), itemKind: kind, itemId: String(itemId), authorEmail: email, authorName: name || email, role, text: t.slice(0, 2000) });
+  // Teacher comments notify the class; student comments notify the teacher
+  if (role === "teacher") await notify(c.members.map((m) => m.email), { type: "comment", actorName: name, title: `${c.name}: new comment`, body: t.slice(0, 200), link: "/student", data: { groupId: String(c._id), itemId: String(itemId) } });
+  res.status(201).json({ success: true, comment: { _id: String(doc._id), name: doc.authorName, email, role, text: doc.text, at: doc.createdAt } });
+}
+
+router.post("/teacher/classrooms/:id/comments", isTeacher, async (req, res) => {
+  try { const c = await ownClass(req, res); if (c) await postComment(c, req, res, "teacher"); }
+  catch (err) { console.error("comment:", err); res.status(500).json({ success: false, message: "Couldn't post" }); }
+});
+
+router.delete("/teacher/comments/:cid", isTeacher, async (req, res) => {
+  try {
+    const cm = isId(req.params.cid) && await StreamComment.findById(req.params.cid).lean();
+    const c = cm && await StudentGroup.findOne({ _id: cm.classId, ownerId: String(req.dbUser._id) }).lean();
+    if (!c) return res.status(404).json({ success: false, message: "Not found" });
+    await StreamComment.deleteOne({ _id: cm._id });
+    res.json({ success: true });
+  } catch (err) { console.error("delete comment:", err); res.status(500).json({ success: false, message: "Couldn't delete" }); }
+});
+
+// Students of the class can comment too (used by the student classroom page)
+router.post("/student/classrooms/:id/comments", async (req, res) => {
+  try {
+    const email = String(req.user?.email || "").toLowerCase();
+    const c = isId(req.params.id) && await StudentGroup.findOne({ _id: req.params.id, "members.email": email }).lean();
+    if (!c) return res.status(404).json({ success: false, message: "Classroom not found" });
+    await postComment(c, req, res, "student");
+  } catch (err) { console.error("student comment:", err); res.status(500).json({ success: false, message: "Couldn't post" }); }
 });
 
 router.patch("/teacher/announcements/:aid", isTeacher, async (req, res) => {

@@ -1,4 +1,5 @@
 "use client";
+import { useUrlState } from "@/components/teacher/useUrlState";
 
 // Results for one viva: who finished, scores, integrity flags; each attempt opens the full report.
 
@@ -23,7 +24,7 @@ export default function VivaResultsPage() {
   const { id } = useParams<{ id: string }>();
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
-  const [filter, setFilter] = useState<"all" | Row["status"] | "flagged">("all");
+  const [filter, setFilter] = useUrlState<"all" | Row["status"] | "flagged">("filter", "all");
 
   useEffect(() => { api.get(`/api/evaluation/assignments/${id}/results`).then((r) => setD(r.data)).catch((e) => setError(errMsg(e, "Couldn't load results"))); }, [id]);
 

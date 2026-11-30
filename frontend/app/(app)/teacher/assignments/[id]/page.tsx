@@ -1,4 +1,5 @@
 "use client";
+import { useUrlState } from "@/components/teacher/useUrlState";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -29,7 +30,7 @@ export default function HomeworkDetail() {
   const router = useRouter();
   const [d, setD] = useState<HWData | null>(null);
   const [error, setError] = useState("");
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]["k"]>("all");
+  const [filter, setFilter] = useUrlState<(typeof FILTERS)[number]["k"]>("filter", "all");
   const [editing, setEditing] = useState(false);
   const [confirm, dialog] = useConfirm();
 

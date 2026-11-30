@@ -1,4 +1,5 @@
 "use client";
+import { useUrlState } from "@/components/teacher/useUrlState";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -30,12 +31,13 @@ export default function DocPage() {
   const { id } = useParams<{ id: string }>();
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Assigned classrooms");
+  const [tab, setTab] = useUrlState<(typeof TABS)[number]>("tab", "Assigned classrooms");
   // draft: classId -> sectionId -> mode | undefined
 
   // Give / take away one section for one class (the class keeps its other sections)
   const [toggling, setToggling] = useState("");
-  const [secTab, setSecTab] = useState("all"); // Sections & topics: "all" or a classroom id
+  const [secTab, setSecTab] = useUrlState<string>("sections", "all");
+  const [accTab, setAccTab] = useUrlState<string>("access", "all"); // Student access: "all", "direct" or a classroom id // Sections & topics: "all" or a classroom id
   const [confirm, dialog] = useConfirm();
   const toggleSection = async (c: ClassA, sid: string, on: boolean) => {
     const next = on ? c.sections.filter((x) => x.sectionId !== sid) : [...c.sections, { sectionId: sid, mode: "assign" as Mode }];
@@ -181,13 +183,27 @@ export default function DocPage() {
         </div>
       )}
 
+      {tab === "Student access" && d.access.length > 0 && (d.classes.length > 0) && (
+        <div className="flex flex-wrap gap-1 border-b border-line mb-3">
+          {[
+            { _id: "all", name: "All students", n: d.access.length },
+            ...d.classes.map((c) => ({ _id: c._id, name: c.name, n: d.access.filter((a) => c.emails.includes(a.email)).length })),
+            ...(d.access.some((a) => !d.classes.some((c) => c.emails.includes(a.email))) ? [{ _id: "direct", name: "Direct shares", n: d.access.filter((a) => !d.classes.some((c) => c.emails.includes(a.email))).length }] : []),
+          ].map((t) => (
+            <button key={t._id} onClick={() => setAccTab(t._id)}
+              className={`px-3 py-2 -mb-px border-b-2 text-sm inline-flex items-center gap-1.5 cursor-pointer ${accTab === t._id ? "border-rust text-rust" : "border-transparent text-stone hover:text-char"}`}>
+              {t._id !== "all" && t._id !== "direct" && <School size={13} />}{t.name}<span className="font-label text-[10px] opacity-70">{t.n}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {tab === "Student access" && (
         d.access.length ? (
           <section className="card overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-xs text-stone text-left border-b border-line"><th className="font-medium px-4 py-3">Student</th><th className="font-medium px-4 py-3">Classes</th><th className="font-medium px-4 py-3">Sections open</th></tr></thead>
               <tbody>
-                {d.access.map((a) => {
+                {d.access.filter((a) => accTab === "all" ? true : accTab === "direct" ? !d.classes.some((c) => c.emails.includes(a.email)) : d.classes.find((c) => c._id === accTab)?.emails.includes(a.email)).map((a) => {
                   const classes = d.classes.filter((c) => c.emails.includes(a.email));
                   return (
                     <tr key={a.email} className="border-t border-line first:border-t-0">

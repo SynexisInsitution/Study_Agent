@@ -1,4 +1,5 @@
 "use client";
+import { useUrlState } from "@/components/teacher/useUrlState";
 
 import { useCallback, useEffect, useState } from "react";
 import { PARSE_POLL_MS } from "../constants";
@@ -19,7 +20,7 @@ export function useManageAccess(fileId: string) {
   // student data
   const [mySections, setMySections] = useState<MySection[]>([]);
 
-  const [tab, setTab] = useState<"classes" | "users" | "permissions">("classes");
+  const [tab, setTab] = useUrlState<"classes" | "users" | "permissions">("tab", "classes");
 
   // `silent` refreshes (polling, after mutations) skip the loading skeleton so
   // the page doesn't flash/jitter — only the first load shows the skeleton.

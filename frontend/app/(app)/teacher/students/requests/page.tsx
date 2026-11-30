@@ -1,4 +1,5 @@
 "use client";
+import { useUrlState } from "@/components/teacher/useUrlState";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -23,7 +24,7 @@ const ago = (d: string) => {
 export default function JoinRequestsPage() {
   const [rows, setRows] = useState<Invite[] | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Status | "all">("pending");
+  const [tab, setTab] = useUrlState<Status | "all">("status", "pending");
   const [cls, setCls] = useState("");
   const [q, setQ] = useState("");
   const [sending, setSending] = useState("");

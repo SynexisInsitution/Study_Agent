@@ -1,4 +1,5 @@
 "use client";
+import { useUrlState } from "@/components/teacher/useUrlState";
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Plus, Trash2, Loader2, Network, Check, School } from "lucide-react";
@@ -28,9 +29,11 @@ export function PermissionsTab({
   type Cls = { _id: string; name: string; sections: { sectionId: string; mode: string }[] };
   const [classes, setClasses] = useState<Cls[] | null>(null);
   const [newFor, setNewFor] = useState<Set<string>>(new Set());
-  const [tab, setTab] = useState<string>("all"); // "all" or a classroom id
+  const [tab, setTab] = useUrlState<string>("class", "all"); // "all" or a classroom id
   const [assignTo, setAssignTo] = useState(""); // All tab: classroom for the new section
   const [toggling, setToggling] = useState("");
+  const [moreRow, setMoreRow] = useState("");
+  const [pickFor, setPickFor] = useState<Section | null>(null); // "which classroom?" modal // section row whose full classroom list is open
   const loadClasses = useCallback(() => api.get(`/api/teacher/docs/${fileId}`).then((r) => {
     const assigned: Cls[] = r.data.classes || [];
     const all: { _id: string; name: string }[] = r.data.classrooms || [];
@@ -170,7 +173,7 @@ export function PermissionsTab({
                 {sections.filter((s) => tab === "all" || classes?.find((x) => x._id === tab)?.sections.some((y) => y.sectionId === s._id)).map((s) => (
                   <tr key={s._id} className="align-middle">
                     <td className="py-2.5 pr-3 font-medium">
-                      {tab === "all" ? s.title : <Link href={`/teacher/docs/${fileId}/sections/${s._id}?class=${tab}`} className="hover:text-rust underline-offset-4 hover:underline" title="Students & access for this class">{s.title} →</Link>}
+                      {tab === "all" ? <button onClick={() => setPickFor(s)} className="hover:text-rust hover:underline underline-offset-4 cursor-pointer text-left" title="Configure this section for a classroom">{s.title} →</button> : <Link href={`/teacher/docs/${fileId}/sections/${s._id}?class=${tab}`} className="hover:text-rust underline-offset-4 hover:underline" title="Students & access for this class">{s.title} →</Link>}
                     </td>
                     <td className="py-2.5 pr-3 text-stone whitespace-nowrap">{s.pageStart}–{s.pageEnd}</td>
                     <td className="py-2.5 pr-3 text-stone whitespace-nowrap" title={s.createdAt ? new Date(s.createdAt).toLocaleString() : ""}>{s.createdAt ? new Date(s.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—"}</td>
@@ -178,7 +181,12 @@ export function PermissionsTab({
                       <div className="flex flex-wrap gap-1">
                         {classes === null ? <Loader2 size={12} className="animate-spin text-stone" />
                           : !classes.length ? <span className="text-[11px] text-stone">No classrooms yet</span>
-                          : classes.map((c) => {
+                          : (() => {
+                            // assigned classes first; show 2, rest behind "+N"
+                            const sorted = [...classes].sort((a, b) => Number(b.sections.some((x) => x.sectionId === s._id)) - Number(a.sections.some((x) => x.sectionId === s._id)));
+                            const open = moreRow === s._id;
+                            const visible = open ? sorted : sorted.slice(0, 2);
+                            return [...visible.map((c) => {
                             const on = c.sections.some((x) => x.sectionId === s._id);
                             const busy = toggling === `${c._id}:${s._id}`;
                             return (
@@ -187,7 +195,15 @@ export function PermissionsTab({
                                 {busy ? <Loader2 size={10} className="animate-spin" /> : on ? <Check size={10} /> : <Plus size={10} />}{c.name}
                               </button>
                             );
-                          })}
+                          }),
+                          sorted.length > 2 && (
+                            <button key="more" onClick={() => setMoreRow(open ? "" : s._id)}
+                              title={open ? "Show less" : sorted.slice(2).map((c) => c.name).join(", ")}
+                              className="text-[11px] border border-dashed border-line px-2 py-0.5 text-stone hover:text-char hover:border-char/40 cursor-pointer">
+                              {open ? "Less" : `+${sorted.length - 2}`}
+                            </button>
+                          )];
+                          })()}
                       </div>
                     </td>}
                     <td className="py-2.5 pr-3"><SectionStatus section={s} onReparse={() => reparse(s._id)} /></td>
@@ -235,6 +251,38 @@ export function PermissionsTab({
         </form>
       </section>
 
+      {pickFor && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh] bg-char/40" onMouseDown={(e) => e.target === e.currentTarget && setPickFor(null)}>
+          <div className="card w-full max-w-md p-5 space-y-3">
+            <div>
+              <h3 className="font-semibold">Configure “{pickFor.title}”</h3>
+              <p className="text-xs text-stone">Pages {pickFor.pageStart}–{pickFor.pageEnd} · pick the classroom whose students you want to manage.</p>
+            </div>
+            {!classes?.length ? <p className="text-sm text-stone">No classrooms yet.</p> : (
+              <ul className="space-y-1.5">
+                {[...classes].sort((a, b) => Number(b.sections.some((x) => x.sectionId === pickFor._id)) - Number(a.sections.some((x) => x.sectionId === pickFor._id))).map((c) => {
+                  const on = c.sections.some((x) => x.sectionId === pickFor._id);
+                  return (
+                    <li key={c._id} className="flex items-center gap-3 border border-line px-3 py-2.5 text-sm">
+                      <School size={14} className="text-[#2f6f6a]" />
+                      <span className="flex-1 truncate">{c.name}</span>
+                      {on ? (
+                        <Link href={`/teacher/docs/${fileId}/sections/${pickFor._id}?class=${c._id}`} className="text-xs bg-[#2f6f6a] text-white px-2.5 py-1 hover:opacity-90">Configure →</Link>
+                      ) : (
+                        <button onClick={async () => { await toggle(c, pickFor._id); }} disabled={toggling === `${c._id}:${pickFor._id}`}
+                          className="text-xs border border-line px-2.5 py-1 text-stone hover:border-[#2f6f6a] hover:text-[#2f6f6a] cursor-pointer disabled:opacity-50">
+                          {toggling === `${c._id}:${pickFor._id}` ? "…" : "+ Give access first"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="flex justify-end"><button onClick={() => setPickFor(null)} className="text-sm text-stone hover:text-char cursor-pointer">Close</button></div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
