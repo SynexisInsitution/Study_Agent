@@ -19,7 +19,7 @@ export type ClassOverview = {
   topics: { topic: string; score: number; answers: number; students: number }[];
   heatmap: { topics: string[]; rows: { email: string; name: string; cells: (number | null)[] }[] };
   docs: { _id: string; fileName: string; students: number; topics: number; testedTopics: number; coverage: number; avgScore: number | null; vivas: number; chats: number }[];
-  assignments: { _id: string; title: string; doc: string; section: string; difficulty: string; assignedAt: string; target: number; completed: number; avgScore: number | null; pending: { email: string; name: string }[] }[];
+  assignments: { _id: string; title: string; doc: string; section: string; difficulty: string; assignedAt: string; target: number; completed: number; avgScore: number | null; pending: { email: string; name: string }[]; wholeClass?: boolean; groups?: { _id: string; name: string }[] }[];
   trend: (number | null)[]; weeks: number;
   daily: { date: string; vivas: number; chats: number }[];
   distribution: { band: string; count: number }[];
@@ -188,7 +188,7 @@ export function ClassOverviewTab({ d }: { d: ClassOverview }) {
 }
 
 export function ClassAssignmentsTab({ d }: { d: ClassOverview }) {
-  if (!d.assignments.length) return <Empty title="No assignments for this class yet">Assign a viva to see completion and scores here.</Empty>;
+  if (!d.assignments.length) return <Empty title="No vivas for this class yet">Use Create viva to see completion and scores here.</Empty>;
   return (
     <div className="space-y-3">
       {d.assignments.map((a) => {
@@ -199,6 +199,10 @@ export function ClassAssignmentsTab({ d }: { d: ClassOverview }) {
               <div className="min-w-0">
                 <p className="font-semibold truncate">{a.title}</p>
                 <p className="text-xs text-stone truncate">{a.doc}{a.section ? ` · ${a.section}` : ""} · {a.difficulty} · assigned {ago(a.assignedAt)}</p>
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {a.wholeClass && <span className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5">Whole class</span>}
+                  {(a.groups || []).map((g) => <Link key={g._id} href={`/teacher/students/groups/${g._id}`} onClick={(e) => e.stopPropagation()} className="text-[11px] rounded-full bg-[#6b5ca5]/10 text-[#6b5ca5] px-2 py-0.5 hover:bg-[#6b5ca5]/20">{g.name}</Link>)}
+                </div>
               </div>
               <div>
                 <div className="flex justify-between text-xs text-stone"><span>{a.completed}/{a.target} completed</span><span className="font-label">{pct}%</span></div>

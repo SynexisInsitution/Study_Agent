@@ -25,6 +25,8 @@ import teacherDocRoutes from "./teacherDocRoutes.js";
 import notificationRoutes from "./notificationRoutes.js";
 import evaluationRoutes from "../evaluation/evaluationRoutes.js";
 import assignmentRoutes from "../evaluation/assignmentRoutes.js";
+import homeworkRoutes from "./homeworkRoutes.js";
+import streamRoutes from "./streamRoutes.js";
 import { verifyToken } from "../middleware/authMiddleware.js";
 console.log("Route loaded");
 router.use("/auth", authRoutes);
@@ -61,6 +63,8 @@ router.use(teacherDocRoutes);
 router.use(notificationRoutes);
 
 // Voice viva / AI evaluation (Deepgram STT+TTS, gpt-4o-mini grader)
+router.use(homeworkRoutes);
+router.use(streamRoutes);
 router.use(assignmentRoutes);
 router.use(evaluationRoutes);
 

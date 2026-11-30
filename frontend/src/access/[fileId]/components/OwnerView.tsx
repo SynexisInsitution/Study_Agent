@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Users, ShieldCheck, School } from "lucide-react";
+import { Users, Layers, School } from "lucide-react";
 import ClassSectionMatrix from "@/components/teacher/ClassSectionMatrix";
 import { TabButton } from "./TabButton";
 import { AssignedUsersTab } from "./AssignedUsersTab";
@@ -29,15 +29,15 @@ export function OwnerView({
         <TabButton active={tab === "users"} onClick={() => setTab("users")} icon={<Users size={16} />}>
           Assigned Users
         </TabButton>
-        <TabButton active={tab === "permissions"} onClick={() => setTab("permissions")} icon={<ShieldCheck size={16} />}>
-          Per student
+        <TabButton active={tab === "permissions"} onClick={() => setTab("permissions")} icon={<Layers size={16} />}>
+          Sections
         </TabButton>
       </div>
 
       {tab === "classes" ? (
         <div className="space-y-3">
           <p className="text-sm text-stone">
-            Give each classroom its own sections. Students get every section from all their classes; use <b className="text-char">Per student</b> for one-off exceptions.
+            Classrooms this doc is assigned to. Every student in them gets the doc.
           </p>
           <ClassSectionMatrix fileId={fileId} onChanged={() => { void reload(); }} />
         </div>

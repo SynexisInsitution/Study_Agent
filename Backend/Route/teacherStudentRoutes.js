@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import express from "express";
 import User from "../models/user.js";
 import UserFile from "../models/userFile.js";
@@ -681,7 +682,7 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
       EvaluationSession.find({ fileId: { $in: fileIds }, status: "completed", $or: [{ userEmail: { $in: emails } }, { userId: { $in: Object.values(idOf) } }] })
         .select("userId userEmail fileId assignmentId totalScore maxScore questions.topicTitle questions.score questions.coveredPoints questions.missingPoints completedAt createdAt tabSwitches fullscreenExits").lean(),
       ChatSession.find({ fileId: { $in: fileIds }, userId: { $in: Object.values(idOf) } }).select("chatId userId fileId updatedAt").lean(),
-      VivaAssignment.find({ ownerId: teacherId, $or: [{ groupIds: String(group._id) }, { studentEmails: { $in: emails } }] }).select("title fileId sectionTitle difficulty studentEmails createdAt").sort({ createdAt: -1 }).lean(),
+      VivaAssignment.find({ ownerId: teacherId, $or: [{ groupIds: String(group._id) }, { studentEmails: { $in: emails } }] }).select("title fileId sectionTitle difficulty studentEmails groupIds createdAt dueAt").sort({ createdAt: -1 }).lean(),
       Topic.find({ fileId: { $in: fileIds }, level: 0 }).select("fileId sectionId title").lean(),
       SectionGrant.find({ fileId: { $in: fileIds }, grantedToEmail: { $in: emails }, status: "active" }).select("fileId grantedToEmail sections").lean(),
     ]);
@@ -761,12 +762,17 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
     });
 
     // Assignments with class completion
+    // Who each assignment targets inside this class: the whole class, or specific linked groups
+    const gIds = [...new Set(assignments.flatMap((a) => a.groupIds || []))].filter((x) => x !== String(group._id) && mongoose.isValidObjectId(x));
+    const gName = Object.fromEntries((await StudentGroup.find({ _id: { $in: gIds } }).select("name").lean()).map((g) => [String(g._id), g.name]));
     const assignmentRows = assignments.filter((a) => fileIds.includes(a.fileId) || true).map((a) => {
       const target = (a.studentEmails || []).filter((e) => emails.includes(e));
       const done = sessions.filter((s) => s.assignmentId === String(a._id) && target.includes(who(s)));
       const doneEmails = [...new Set(done.map(who))];
       return { _id: String(a._id), title: a.title, doc: fileName[a.fileId] || "", section: a.sectionTitle || "", difficulty: a.difficulty,
-        assignedAt: a.createdAt, target: target.length, completed: doneEmails.length,
+        assignedAt: a.createdAt, dueAt: a.dueAt || null, target: target.length, completed: doneEmails.length,
+        wholeClass: (a.groupIds || []).includes(String(group._id)),
+        groups: (a.groupIds || []).filter((x) => gName[x]).map((x) => ({ _id: x, name: gName[x] })),
         avgScore: avg(done.map((s) => pct(s.totalScore, s.maxScore)).filter((x) => x != null)),
         pending: target.filter((e) => !doneEmails.includes(e)).map((e) => ({ email: e, name: nameOf[e] || e })) };
     });

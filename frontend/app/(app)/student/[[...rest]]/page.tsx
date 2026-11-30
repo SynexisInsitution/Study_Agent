@@ -6,6 +6,7 @@ import { LogOut, School, Mic, Sparkles, Bell, Check, X, FileText, UserMinus, Mai
 import api from "@/lib/axios/api";
 import { Logo, Loader } from "@/components/brand/Logo";
 import ThemeToggle from "@/components/landing/ThemeToggle";
+import StudentHomework from "@/components/student/StudentHomework";
 
 type Note = {
   _id: string; type: "class_invite" | "class_removed" | "doc_assigned" | "viva_assigned" | string;
@@ -22,6 +23,8 @@ const ICON: Record<string, { I: typeof Bell; cls: string }> = {
   class_removed: { I: UserMinus, cls: "bg-line text-stone" },
   doc_assigned: { I: FileText, cls: "bg-[#2f6f6a]/10 text-[#2f6f6a]" },
   viva_assigned: { I: Mic, cls: "bg-[#6b5ca5]/10 text-[#6b5ca5]" },
+  homework_assigned: { I: FileText, cls: "bg-rust/10 text-rust" },
+  homework_graded: { I: Check, cls: "bg-[#2f6f6a]/10 text-[#2f6f6a]" },
 };
 const ago = (d: string) => {
   const m = Math.floor((Date.now() - new Date(d).getTime()) / 6e4);
@@ -206,6 +209,7 @@ export default function StudentHome() {
 
             {/* To-do */}
             <h2 className="font-semibold flex items-center gap-2 pt-4"><CalendarClock size={16} className="text-rust" /> To do</h2>
+            <StudentHomework />
             {vivas.length ? (
               <div className="card divide-y divide-line">
                 {vivas.map((v) => (
@@ -216,7 +220,7 @@ export default function StudentHome() {
                   </div>
                 ))}
               </div>
-            ) : <p className="text-sm text-stone">Nothing assigned right now.</p>}
+            ) : <p className="text-sm text-stone">No vivas right now.</p>}
           </section>
 
           {/* Activity */}

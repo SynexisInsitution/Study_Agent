@@ -23,13 +23,13 @@ type Data = {
 };
 
 const MODE_LABEL: Record<Mode, string> = { assign: "Chat", full: "Chat + read PDF", see: "Outline only" };
-const TABS = ["Classes & sections", "Sections & topics", "Student access"] as const;
+const TABS = ["Assigned classrooms", "Sections & topics", "Student access"] as const;
 
 export default function DocPage() {
   const { id } = useParams<{ id: string }>();
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Classes & sections");
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Assigned classrooms");
   // draft: classId -> sectionId -> mode | undefined
 
   const load = useCallback(() => {
@@ -62,7 +62,6 @@ export default function DocPage() {
         title={d.doc.fileName}
         sub={`Uploaded ${new Date(d.doc.uploadedAt).toLocaleDateString()}`}
         actions={<>
-          <Link href={`/access/${id}`} className={btn.ghost}><Settings2 size={15} /> Manage sections</Link>
           <Link href={`/dashboard/${id}`} className={btn.ghost}><ExternalLink size={15} /> Open</Link>
         </>}
       />
@@ -89,14 +88,14 @@ export default function DocPage() {
         ))}
       </div>
 
-      {tab === "Classes & sections" && <ClassSectionMatrix fileId={id} onChanged={load} />}
+      {tab === "Assigned classrooms" && <ClassSectionMatrix fileId={id} onChanged={load} />}
 
       {tab === "Sections & topics" && (
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <DocStatus d={{ sections: d.sections.length, parsed, parsing, failed }} />
             <span className="text-xs text-stone">{totalTopics} topics extracted</span>
-            <Link href={`/access/${id}`} className="ml-auto font-label text-xs text-rust hover:underline">Add / edit sections →</Link>
+            <Link href={`/access/${id}?view=sections`} className="ml-auto font-label text-xs text-rust hover:underline">Add / edit sections →</Link>
           </div>
           {d.sections.map((s) => {
             const usedBy = d.classes.filter((c) => c.sections.some((x) => x.sectionId === s._id));
@@ -131,7 +130,7 @@ export default function DocPage() {
               <div className="flex flex-wrap gap-1.5">{d.legacyTopics.map((t) => <span key={t.title} className="text-xs rounded-full border border-line px-2 py-0.5">{t.title}</span>)}</div>
             </section>
           )}
-          {!d.sections.length && !d.legacyTopics.length && <Empty title="No sections yet"><Link href={`/access/${id}`} className="text-rust">Create sections →</Link></Empty>}
+          {!d.sections.length && !d.legacyTopics.length && <Empty title="No sections yet"><Link href={`/access/${id}?view=sections`} className="text-rust">Create sections →</Link></Empty>}
         </div>
       )}
 

@@ -133,7 +133,7 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
       legacyTopics: legacy.map((t) => ({ title: t.title, summary: t.summary || "" })),
       classes: assigns.filter((a) => gById[a.groupId]).map((a) => ({
         _id: a.groupId, name: gById[a.groupId].name, archived: !!gById[a.groupId].archived, students: gById[a.groupId].members.length,
-        sections: a.sections.map((s) => ({ sectionId: String(s.sectionId), mode: s.mode })), updatedAt: a.updatedAt,
+        sections: a.sections.map((s) => ({ sectionId: String(s.sectionId), mode: s.mode })), updatedAt: a.updatedAt, createdAt: a.createdAt,
         emails: gById[a.groupId].members.map((m) => m.email),
       })),
       classrooms: groups.filter((g) => !g.archived).map((g) => ({ _id: String(g._id), name: g.name, students: g.members.length })),

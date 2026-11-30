@@ -16,7 +16,7 @@ function getS3Client() {
   });
 }
 
-export async function uploadFileToS3(fileBuffer, originalName, userId) {
+export async function uploadFileToS3(fileBuffer, originalName, userId, contentType = "application/pdf") {
   const s3 = getS3Client();
   const key = `${userId}/${Date.now()}_${originalName}`;
 
@@ -24,7 +24,7 @@ export async function uploadFileToS3(fileBuffer, originalName, userId) {
     Bucket: process.env.S3_BUCKET,
     Key: key,
     Body: fileBuffer,
-    ContentType: "application/pdf",
+    ContentType: contentType,
   });
 
   await s3.send(cmd);

@@ -3,17 +3,52 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { UserPlus, Trash2, FileText, Search, Download, Archive, ArchiveRestore, UsersRound, Link2, Check } from "lucide-react";
+import { UserPlus, Trash2, FileText, Search, Download, Archive, ArchiveRestore, UsersRound, Link2, Check, Upload, ClipboardList, Plus, Megaphone, FilePen, Mic, CalendarDays } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
 import api from "@/lib/axios/api";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
+import { openCreateAssignment } from "@/components/teacher/CreateAssignmentModal";
+import { openCreateHomework } from "@/components/teacher/CreateHomeworkModal";
+import ClassStream from "@/components/teacher/ClassStream";
+
+/** Stream "+ Create" menu: announcement, assignment or viva for this class. */
+function CreateMenu({ classId }: { classId: string }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    setTimeout(() => document.addEventListener("click", close, { once: true }), 0);
+    return () => document.removeEventListener("click", close);
+  }, [open]);
+  const items = [
+    { label: "Announcement", sub: "Post to the class stream", I: Megaphone, run: () => window.dispatchEvent(new Event("focus-announce")) },
+    { label: "Assignment", sub: "Questions · students upload answers", I: FilePen, run: () => openCreateHomework({ classId }) },
+    { label: "Viva", sub: "Spoken test on a doc topic", I: Mic, run: () => openCreateAssignment({ classId }) },
+    { label: "Event", sub: "Test, lab, lecture — on the calendar", I: CalendarDays, run: () => window.dispatchEvent(new CustomEvent("open-create-event", { detail: {} })) },
+  ];
+  return (
+    <div className="relative">
+      <button onClick={() => setOpen((o) => !o)} className={btn.primary}><Plus size={16} /> Create</button>
+      {open && (
+        <div className="absolute right-0 z-30 mt-1.5 w-64 card p-1.5 shadow-lg animate-[popIn_.12s_ease]">
+          {items.map(({ label, sub, I, run }) => (
+            <button key={label} onClick={run} className="w-full text-left rounded-md px-3 py-2.5 flex items-center gap-3 hover:bg-paper cursor-pointer">
+              <span className="w-8 h-8 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0"><I size={15} /></span>
+              <span><span className="block text-sm font-medium">{label}</span><span className="block text-[11px] text-stone">{sub}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 import { ClassOverviewTab, ClassAssignmentsTab, ClassUsageTab, STATUS, Avatar, ago as agoShort, type ClassOverview } from "@/components/teacher/ClassAnalytics";
 import {
   classroomApi, parseMembers, notifyClassroomsChanged,
   type Classroom, type Doc, PageHeader, Stat, Empty, btn, input, errMsg,
 } from "@/components/teacher/classrooms";
 
-const TABS = ["Overview", "Students", "Docs", "Assignments", "Usage", "Settings"] as const;
+const TABS = ["Overview", "Stream", "Students", "Docs", "Usage", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function ClassroomPage() {
@@ -33,6 +68,10 @@ export default function ClassroomPage() {
     api.get(`/api/teacher/classrooms/${id}/overview`).then((r) => setStats(r.data)).catch(() => setStats(null));
   }, [id]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    window.addEventListener("synexis:assignments-changed", load);
+    return () => window.removeEventListener("synexis:assignments-changed", load);
+  }, [load]);
 
   // Docs shared with at least one student of this class
   const classDocs = useMemo(() => {
@@ -60,7 +99,15 @@ export default function ClassroomPage() {
         crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Classrooms", href: "/teacher/classrooms" }, { label: c.name }]}
         title={c.name}
         sub={c.description || undefined}
-        actions={<button onClick={() => setTab("Students")} className={btn.primary}><UserPlus size={16} /> Add students</button>}
+        actions={
+          tab === "Students" ? (
+            <button onClick={() => window.dispatchEvent(new Event("open-class-groups"))} className={btn.primary}><UsersRound size={16} /> Edit groups</button>
+          ) : tab === "Docs" ? (
+            <button onClick={() => window.dispatchEvent(new Event("open-class-docs"))} className={btn.primary}><FileText size={16} /> Add docs</button>
+          ) : tab === "Stream" ? (
+            <CreateMenu classId={c._id} />
+          ) : null
+        }
       />
 
       {c.archived && (
@@ -86,7 +133,7 @@ export default function ClassroomPage() {
         {tab === "Overview" && (stats ? <ClassOverviewTab d={stats} /> : <div className="py-16 flex justify-center"><Loader size={40} /></div>)}
         {tab === "Students" && <Students c={c} save={save} stats={stats} reload={load} />}
         {tab === "Docs" && <Docs classId={c._id} all={tdocs} direct={docs === null ? null : classDocs} size={c.members.length} reload={load} />}
-        {tab === "Assignments" && (stats ? <ClassAssignmentsTab d={stats} /> : <div className="py-16 flex justify-center"><Loader size={40} /></div>)}
+        {tab === "Stream" && <ClassStream classId={c._id} className={c.name} vivas={stats?.assignments || []} />}
         {tab === "Usage" && (stats ? <ClassUsageTab d={stats} /> : <div className="py-16 flex justify-center"><Loader size={40} /></div>)}
         {tab === "Settings" && <SettingsTab c={c} save={save} onDeleted={() => { notifyClassroomsChanged(); router.push("/teacher/classrooms"); }} />}
       </div>
@@ -128,24 +175,38 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${c.name}-students.csv`; a.click();
   };
 
+  // email → linked groups that contain this student
+  const [groupOf, setGroupOf] = useState<Record<string, { _id: string; name: string }[]>>({});
+  useEffect(() => {
+    const ids = c.linkedGroups || [];
+    if (!ids.length) { setGroupOf({}); return; }
+    Promise.all(ids.map((gid) => classroomApi.get(gid).catch(() => null))).then((gs) => {
+      const map: Record<string, { _id: string; name: string }[]> = {};
+      gs.forEach((g) => g?.members.forEach((m) => (map[m.email] ||= []).push({ _id: g._id, name: g.name })));
+      setGroupOf(map);
+    });
+  }, [c.linkedGroups, c.members.length]);
+
   const shown = c.members.filter((m) => `${m.name} ${m.email}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
-    <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start">
+    <div>
       {dialog}
-      <div className="card">
+      <div className="card min-w-0 overflow-hidden">
         <div className="p-4 flex flex-wrap gap-3 items-center justify-between border-b border-line">
-          <label className="flex items-center gap-2 border border-line bg-paper px-3 py-2 w-full sm:w-72 focus-within:border-rust">
+          <label className="flex items-center gap-2 rounded-lg border border-line bg-paper px-3 py-2 w-full sm:w-72 focus-within:border-rust">
             <Search size={14} className="text-stone" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search students…" className="bg-transparent outline-none text-sm w-full" />
           </label>
           <button onClick={exportCsv} disabled={!c.members.length} className={btn.ghost}><Download size={14} /> Export CSV</button>
         </div>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="font-label text-[11px] uppercase tracking-[0.15em] text-stone text-left">
+        <div className="overflow-x-auto">
+        <table className="w-full text-sm [&_th]:whitespace-nowrap">
+          <thead className="bg-paper/60">
+            <tr className="font-label text-[11px] uppercase tracking-[0.06em] text-stone text-left">
               <th className="font-normal px-4 py-3">Student</th>
               <th className="font-normal px-4 py-3 hidden md:table-cell">Email</th>
+              <th className="font-normal px-4 py-3">Group</th>
               <th className="font-normal px-4 py-3 hidden sm:table-cell">Avg score</th>
               <th className="font-normal px-4 py-3 hidden lg:table-cell">Coverage</th>
               <th className="font-normal px-4 py-3 hidden lg:table-cell">Vivas · chats</th>
@@ -167,6 +228,14 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
                   </div>
                 </td>
                 <td className="px-4 py-3 text-stone hidden md:table-cell">{m.email}</td>
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap gap-1">
+                    {(groupOf[m.email] || []).map((g) => (
+                      <Link key={g._id} href={`/teacher/students/groups/${g._id}`} className="text-[11px] rounded-full bg-[#6b5ca5]/10 text-[#6b5ca5] px-2 py-0.5 whitespace-nowrap hover:bg-[#6b5ca5]/20">{g.name}</Link>
+                    ))}
+                    {!groupOf[m.email]?.length && <span className="text-[11px] text-stone">Added directly</span>}
+                  </div>
+                </td>
                 {(() => { const st = statOf(m.email); return (<>
                 <td className={`px-4 py-3 font-label hidden sm:table-cell ${st?.avgScore != null && st.avgScore < 50 ? "text-rust" : ""}`}>{st?.avgScore == null ? "—" : `${st.avgScore}%`}{st?.rank ? <span className="text-stone text-[11px]"> #{st.rank}</span> : null}</td>
                 <td className="px-4 py-3 hidden lg:table-cell">
@@ -182,24 +251,34 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
               </tr>
             ))}
             {shown.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone">{c.members.length ? "No match." : "No students yet. Add some on the right."}</td></tr>
+              <tr><td colSpan={9} className="px-4 py-8 text-center text-stone">{c.members.length ? "No match." : "No students yet. Use Add students to link a group."}</td></tr>
             )}
           </tbody>
         </table>
+        </div>
       </div>
 
-      <div className="space-y-4 lg:sticky lg:top-6">
-      <GroupsCard c={c} reload={reload} />
-      <div className="card p-5 space-y-3">
-        <h3 className="font-semibold">Add individual students</h3>
-        <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)}
-          placeholder={"Paste emails, one per line\nasha@college.edu\nRahul <rahul@college.edu>"} className={`${input} font-label`} />
-        <p className="text-xs text-stone">{parsed.members.length} valid{parsed.invalid.length ? ` · ${parsed.invalid.length} invalid` : ""}</p>
-        <button onClick={add} disabled={!parsed.members.length || busy} className={`${btn.primary} w-full justify-center`}>
-          <UserPlus size={15} /> Add to class
-        </button>
-        {msg && <p className="text-sm text-rust">{msg}</p>}
-      </div>
+      <GroupsModal c={c} reload={reload} />
+    </div>
+  );
+}
+
+/** "Add students" modal — groups linked to this class + assign another group. */
+function GroupsModal({ c, reload }: { c: Classroom; reload: () => void }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const o = () => setOpen(true);
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("open-class-groups", o);
+    window.addEventListener("keydown", k);
+    return () => { window.removeEventListener("open-class-groups", o); window.removeEventListener("keydown", k); };
+  }, []);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[10vh] bg-char/40 animate-[fadeIn_.15s_ease]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
+      <div className="relative w-full max-w-lg animate-[popIn_.18s_ease]">
+        <button onClick={() => setOpen(false)} aria-label="Close" className="absolute right-4 top-4 z-10 p-1.5 rounded-lg text-stone hover:bg-paper cursor-pointer">✕</button>
+        <GroupsCard c={c} reload={reload} />
       </div>
     </div>
   );
@@ -221,21 +300,22 @@ function GroupsCard({ c, reload }: { c: Classroom; reload: () => void }) {
     catch (e) { setMsg(errMsg(e, "Couldn't link group")); } finally { setBusy(""); }
   };
   const unlink = (g: { _id: string; name: string }) => confirm({
-    title: `Unlink ${g.name}?`, message: "Future changes to the group stop syncing here. Remove its students from this class too?",
-    confirmLabel: "Unlink & remove students", tone: "warning", icon: "alert",
-    onConfirm: async () => { await classroomApi.unlink(c._id, g._id, true); notifyClassroomsChanged(); reload(); },
-    alt: { label: "Unlink only", onClick: async () => { await classroomApi.unlink(c._id, g._id, false); reload(); } },
+    title: `Unlink ${g.name}?`, message: "Future changes to the group stop syncing to this class. Students already in the class stay.",
+    confirmLabel: "Unlink", tone: "warning", icon: "alert",
+    onConfirm: async () => { await classroomApi.unlink(c._id, g._id, false); notifyClassroomsChanged(); reload(); },
   });
 
   const shown = (groups || []).filter((g) => g.name.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(linked.has(b._id)) - Number(linked.has(a._id)));
 
   return (
-    <div className="card p-5 space-y-3">
+    <div id="class-groups" className="card p-5 space-y-3 transition-shadow">
       {dialog}
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold flex items-center gap-2"><UsersRound size={16} className="text-[#6b5ca5]" /> Groups</h3>
-        <Link href="/teacher/students/groups" className="text-xs text-stone hover:text-rust">Manage →</Link>
+        <div>
+          <h3 className="font-semibold flex items-center gap-2"><UsersRound size={16} className="text-[#6b5ca5]" /> Add students by group</h3>
+          <p className="text-xs text-stone mt-0.5">Linked groups stay in sync with this class. <Link href="/teacher/students/groups" className="text-rust hover:underline">Manage groups →</Link></p>
+        </div>
       </div>
       {groups === null ? <div className="py-3 flex justify-center"><Loader size={20} /></div>
         : !groups.length ? <p className="text-sm text-stone">No groups yet. <Link href="/teacher/students/groups" className="text-rust">Create one →</Link></p>
@@ -275,7 +355,13 @@ type TeacherDoc = { _id: string; fileName: string; sections: number; pages: numb
 /** Docs assigned to this class (ClassDocAssignment), plus docs only shared directly with some of its students. */
 function Docs({ classId, all, direct, size, reload }: { classId: string; all: TeacherDoc[] | null; direct: (Doc & { reach: number })[] | null; size: number; reload: () => void }) {
   const [busy, setBusy] = useState("");
-  const [pick, setPick] = useState("");
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const o = () => setOpen(true);
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("open-class-docs", o); window.addEventListener("keydown", k);
+    return () => { window.removeEventListener("open-class-docs", o); window.removeEventListener("keydown", k); };
+  }, []);
   const [msg, setMsg] = useState("");
   if (all === null) return <div className="py-16 flex justify-center"><Loader size={36} /></div>;
 
@@ -290,7 +376,7 @@ function Docs({ classId, all, direct, size, reload }: { classId: string; all: Te
       const sections = (data.sections || []).map((x: { _id: string }) => ({ sectionId: x._id, mode: "assign" }));
       if (!sections.length) throw new Error("Split this doc into sections first");
       await api.put(`/api/teacher/docs/${fid}/classes/${classId}`, { sections });
-      setPick(""); reload();
+      reload();
     } catch (e) { setMsg(errMsg(e, "Couldn't assign")); } finally { setBusy(""); }
   };
 
@@ -309,19 +395,42 @@ function Docs({ classId, all, direct, size, reload }: { classId: string; all: Te
 
   return (
     <div className="space-y-4">
-      <div className="card p-4 flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium mr-auto">Assigned to this class ({assigned.length})</span>
-        {assignable.length > 0 ? (
-          <>
-            <select value={pick} onChange={(e) => setPick(e.target.value)} className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer max-w-xs">
-              <option value="">Assign a doc…</option>
-              {assignable.map((d) => <option key={d._id} value={d._id}>{d.fileName} · {d.sections} sections</option>)}
-            </select>
-            <button onClick={() => assign(pick)} disabled={!pick || !!busy} className={btn.primary}>{busy === pick && pick ? <Loader size={14} /> : <FileText size={14} />} Assign</button>
-          </>
-        ) : <Link href="/teacher/docs/upload" className={btn.ghost}>Upload a doc</Link>}
-      </div>
-      {msg && <p className="text-sm text-rust">{msg}</p>}
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[10vh] bg-char/40 animate-[fadeIn_.15s_ease]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
+          <div className="card w-full max-w-lg p-5 space-y-3 animate-[popIn_.18s_ease]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-semibold flex items-center gap-2"><FileText size={16} className="text-rust" /> Add docs to this class</h3>
+                <p className="text-xs text-stone mt-0.5">Students get every section; fine-tune on the doc page.</p>
+              </div>
+              <button onClick={() => setOpen(false)} aria-label="Close" className="p-1.5 rounded-lg text-stone hover:bg-paper cursor-pointer">✕</button>
+            </div>
+            <ul className="divide-y divide-line max-h-80 overflow-y-auto -mx-1">
+              {[...assigned, ...all.filter((d) => !assigned.includes(d))].map((d) => {
+                const on = assigned.includes(d);
+                return (
+                  <li key={d._id} className="px-1 py-2.5 flex items-center gap-3 text-sm">
+                    <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${on ? "bg-rust text-white" : "bg-rust/10 text-rust"}`}>{on ? <Check size={14} /> : <FileText size={14} />}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{d.fileName}</span>
+                      <span className="block text-[11px] text-stone">{d.sections ? `${d.sections} sections` : "No sections yet"}{on ? " · assigned" : ""}</span>
+                    </span>
+                    {on ? <span className="text-xs text-stone">Assigned</span>
+                      : d.sections ? (
+                        <button onClick={() => assign(d._id)} disabled={!!busy} className="font-label text-xs rounded-lg border border-line px-2.5 py-1.5 inline-flex items-center gap-1 hover:border-rust hover:text-rust cursor-pointer disabled:opacity-40">
+                          {busy === d._id ? <Loader size={11} /> : <Plus size={11} />} Assign
+                        </button>
+                      ) : <Link href={`/access/${d._id}?view=sections`} className="text-xs text-rust hover:underline">Add sections</Link>}
+                  </li>
+                );
+              })}
+              {!all.length && <li className="py-4 text-sm text-stone">No docs yet.</li>}
+            </ul>
+            {msg && <p className="text-xs text-rust">{msg}</p>}
+            <Link href={`/teacher/docs/upload?class=${classId}`} onClick={() => setOpen(false)} className={`${btn.ghost} w-full justify-center`}><Upload size={14} /> Upload a new doc</Link>
+          </div>
+        </div>
+      )}
 
       {assigned.length ? (
         <div className="card divide-y divide-line">
@@ -329,12 +438,12 @@ function Docs({ classId, all, direct, size, reload }: { classId: string; all: Te
             const a = d.classes.find((x) => x._id === classId)!;
             return row(d, `${a.sections} of ${d.sections} sections open to all ${size} students`, <>
               <Link href={`/dashboard/${d._id}`} className={btn.ghost}>Open</Link>
-              <Link href={`/teacher/docs/${d._id}`} className={btn.ghost}>Edit sections</Link>
+              <Link href={`/access/${d._id}?view=sections`} className={btn.ghost}>Edit sections</Link>
             </>);
           })}
         </div>
       ) : (
-        <Empty title="No docs assigned to this class yet">Pick one from <b>Assign a doc…</b> above. Students get every section; fine-tune per section on the doc page.</Empty>
+        <Empty title="No docs assigned to this class yet">Use <b>Add docs</b> to assign one. Students get every section; fine-tune per section on the doc page.</Empty>
       )}
 
       {directOnly.length > 0 && (
@@ -411,11 +520,11 @@ function SettingsTab({ c, save, onDeleted }: { c: Classroom; save: (p: { name?: 
             <span className="block text-[11px] text-stone text-right mt-1">{description.length}/500</span>
           </label>
         </div>
-        <footer className="px-6 py-3 border-t border-line bg-paper/60 flex items-center justify-end gap-3">
+        {(dirty || msg) && <footer className="px-6 py-3 border-t border-line bg-paper/60 flex items-center justify-end gap-3 animate-[fadeIn_.15s_ease]">
           {msg && <span className="text-sm text-stone mr-auto">{msg}</span>}
           <button type="button" disabled={!dirty || busy} onClick={() => { setName(c.name); setDescription(c.description || ""); setMsg(""); }} className={btn.ghost}>Reset</button>
           <button disabled={!name.trim() || !dirty || busy} className={btn.primary}>Save changes</button>
-        </footer>
+        </footer>}
       </form>
 
       <section className="card overflow-hidden">

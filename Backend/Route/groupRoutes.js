@@ -5,6 +5,7 @@ import { syncDocAccess } from "./teacherDocRoutes.js";
 import { notify, actorName } from "../services/notify.js";
 import mongoose from "mongoose";
 import StudentGroup from "../models/studentGroup.js";
+import Notification from "../models/notification.js";
 
 const router = express.Router();
 
@@ -171,6 +172,8 @@ router.delete("/groups/:groupId", async (req, res) => {
     const deleted = await StudentGroup.findOneAndDelete({ _id: groupId, ownerId: String(req.user.userId) });
     if (!deleted) return res.status(404).json({ success: false, message: "Group not found" });
     await StudentGroup.updateMany({ linkedGroups: String(groupId) }, { $pull: { linkedGroups: String(groupId) } });
+    // Classroom gone: drop invitations nobody answered (joined / declined history stays)
+    await Notification.deleteMany({ type: "class_invite", status: "pending", "data.groupId": String(groupId) });
     res.json({ success: true });
   } catch (err) {
     console.error("DELETE /groups/:id error:", err);
@@ -185,6 +188,8 @@ async function afterRosterChange(group, beforeMembers, userId) {
   const added = [...now].filter((e) => !was.has(e));
   const removed = [...was].filter((e) => !now.has(e));
   if (!added.length && !removed.length) return;
+  // Removed before they answered: withdraw the pending invite instead of leaving it dangling
+  if (removed.length) await Notification.deleteMany({ email: { $in: removed }, type: "class_invite", status: "pending", "data.groupId": String(group._id) });
   const by = await actorName(userId);
   if (added.length) await notify(added, { type: "class_invite", status: "pending", actorName: by, title: `${by} invited you to join ${group.name}`, body: group.description || "", link: "/student", data: { groupId: String(group._id), groupName: group.name } });
   if (removed.length) await notify(removed, { type: "class_removed", actorName: by, title: `You were removed from ${group.name}`, link: "/student", data: { groupId: String(group._id), groupName: group.name } });

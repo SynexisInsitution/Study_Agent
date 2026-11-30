@@ -45,10 +45,10 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
 
   const columns = useMemo(() => {
     if (!d) return [];
-    const assigned = d.classes.map((c) => ({ _id: c._id, name: c.name, students: c.students, archived: c.archived, isNew: false }));
+    const assigned = d.classes.map((c) => ({ _id: c._id, name: c.name, students: c.students, archived: c.archived, isNew: false, at: (c as ClassA & { createdAt?: string }).createdAt || (c as ClassA & { updatedAt?: string }).updatedAt }));
     const extra = Object.keys(draft).filter((k) => !assigned.some((a) => a._id === k)).map((k) => {
       const c = d.classrooms.find((x) => x._id === k)!;
-      return { _id: k, name: c?.name || "Class", students: c?.students || 0, archived: false, isNew: true };
+      return { _id: k, name: c?.name || "Class", students: c?.students || 0, archived: false, isNew: true, at: undefined as string | undefined };
     });
     return [...assigned, ...extra];
   }, [d, draft]);
@@ -56,27 +56,13 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
   if (error) return <p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>;
   if (!d) return <div className="py-16 flex justify-center"><Loader size={40} /></div>;
 
-  const original = (cid: string) => Object.fromEntries((d.classes.find((c) => c._id === cid)?.sections || []).map((s) => [s.sectionId, s.mode]));
-  const dirty = (cid: string) => JSON.stringify(Object.entries(draft[cid] || {}).sort()) !== JSON.stringify(Object.entries(original(cid)).sort());
-
-  const setCell = (cid: string, sid: string, mode: Mode | "") =>
-    setDraft((p) => { const c = { ...(p[cid] || {}) }; if (mode) c[sid] = mode; else delete c[sid]; return { ...p, [cid]: c }; });
-  const setAll = (cid: string, mode: Mode | "") =>
-    setDraft((p) => ({ ...p, [cid]: mode ? Object.fromEntries(d.sections.map((s) => [s._id, mode])) : {} }));
-
-  const save = async (cid: string) => {
-    const secs = Object.entries(draft[cid] || {}).map(([sectionId, mode]) => ({ sectionId, mode }));
+  const assignTo = async (cid: string) => {
     setSaving(cid); setMsg("");
     try {
-      if (!secs.length) {
-        await api.delete(`/api/teacher/docs/${id}/classes/${cid}`);
-        setMsg("Class unassigned.");
-      } else {
-        const r = await api.put(`/api/teacher/docs/${id}/classes/${cid}`, { sections: secs });
-        setMsg(`Saved · ${r.data.students} students now have access to this doc.`);
-      }
+      const r = await api.put(`/api/teacher/docs/${id}/classes/${cid}`, { sections: d.sections.map((x) => ({ sectionId: x._id, mode: "assign" })) });
+      setMsg(`Assigned · ${r.data.students} students now have access.`);
       reload();
-    } catch (e) { setMsg(errMsg(e, "Couldn't save")); }
+    } catch (e) { setMsg(errMsg(e, "Couldn't assign")); }
     finally { setSaving(null); }
   };
 
@@ -100,101 +86,49 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
     <>
       {dialog}
       {!d.sections.length ? (
-          <Empty title="Split this doc into sections first">
-            Sections are page ranges (e.g. Chapter 1: pp. 1–14). Each class can then get different sections.
-            <div className="mt-5"><Link href={`/access/${id}`} className={btn.primary}><Settings2 size={15} /> Create sections</Link></div>
-          </Empty>
-        ) : (
-          <section className="card overflow-hidden">
-            <header className="px-5 py-4 border-b border-line flex flex-wrap items-center gap-3">
-              <div className="flex-1 min-w-[220px]">
-                <h3 className="font-semibold">Which classroom studies which sections</h3>
-                <p className="text-xs text-stone mt-0.5">Pick a mode per cell. Students get the union of their classes&apos; sections.</p>
-              </div>
-              <AssignMenu classes={d.classrooms} assigned={new Set(columns.map((x) => x._id))}
-                onPick={(cid) => setDraft((p) => ({ ...p, [cid]: Object.fromEntries(d.sections.map((x) => [x._id, "assign" as Mode])) }))} />
-              <button onClick={sync} title="Re-apply after roster changes" className={btn.ghost}><RefreshCw size={14} /> Sync</button>
-            </header>
-
-            {!columns.length ? (
-              <div className="p-8 text-center text-sm text-stone">
-                {d.classrooms.length
-                  ? <>Not assigned to any classroom yet. Use <b className="text-char">Assign to a classroom</b> above.</>
-                  : <>You don&apos;t have any classrooms yet. <Link href="/teacher/classrooms/new" className="text-rust font-medium hover:underline">Create a classroom →</Link> then come back to assign sections.</>}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="bg-paper/60">
-                      <th className="text-left font-medium text-xs text-stone px-5 py-3 min-w-[260px]">Section</th>
-                      {columns.map((c) => (
-                        <th key={c._id} className="px-3 py-3 min-w-[170px] text-left align-top">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="font-semibold text-sm truncate">{c.name}{c.isNew && <span className="ml-1.5 text-[10px] font-label rounded-full bg-[#d9a441]/20 text-[#8a6417] px-1.5 py-0.5">new</span>}</p>
-                              <p className="text-[11px] text-stone font-normal">{c.students} students{c.archived ? " · archived" : ""}</p>
-                            </div>
-                            <button onClick={() => unassign(c)} title="Unassign" className="text-stone hover:text-rust cursor-pointer"><Trash2 size={13} /></button>
-                          </div>
-                          <select onChange={(e) => { setAll(c._id, e.target.value as Mode | ""); e.target.value = "x"; }} defaultValue="x"
-                            className="mt-2 w-full rounded-md border border-line bg-paper-2 px-2 py-1 text-[11px] text-stone cursor-pointer">
-                            <option value="x" disabled>Set all…</option>
-                            <option value="assign">All: Chat</option><option value="full">All: Chat + read PDF</option><option value="see">All: Outline only</option><option value="">Clear all</option>
-                          </select>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.sections.map((s) => (
-                      <tr key={s._id} className="border-t border-line">
-                        <td className="px-5 py-3">
-                          <p className="font-medium">{s.title}</p>
-                          <p className="text-[11px] text-stone">pp. {s.pageStart}–{s.pageEnd} · {s.topics.length} topics {s.parseStatus !== "parsed" && <span className="text-rust">· {s.parseStatus}</span>}</p>
-                        </td>
-                        {columns.map((c) => {
-                          const v = draft[c._id]?.[s._id] || "";
-                          return (
-                            <td key={c._id} className="px-3 py-3">
-                              <select value={v} onChange={(e) => setCell(c._id, s._id, e.target.value as Mode | "")}
-                                className={`w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none cursor-pointer ${v ? "border-[#2f6f6a]/40 bg-[#2f6f6a]/10 text-[#2f6f6a] font-medium" : "border-line bg-paper-2 text-stone"}`}>
-                                <option value="">— Not assigned</option>
-                                <option value="assign">✓ Chat</option>
-                                <option value="full">✓ Chat + read PDF</option>
-                                <option value="see">✓ Outline only</option>
-                              </select>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-line bg-paper/60">
-                      <td className="px-5 py-3 text-xs text-stone">
-                        <span className="inline-flex items-center gap-1.5"><Info size={12} /> Chat = AI tutor on that section · Read PDF also shows the pages · Outline = topic list only</span>
-                      </td>
-                      {columns.map((c) => {
-                        const n = Object.keys(draft[c._id] || {}).length;
-                        return (
-                          <td key={c._id} className="px-3 py-3">
-                            <button onClick={() => save(c._id)} disabled={!dirty(c._id) || saving === c._id}
-                              className={`w-full ${btn.primary} justify-center !py-2 !text-xs`}>
-                              {saving === c._id ? <Loader2 size={13} className="animate-spin" /> : dirty(c._id) ? null : <Check size={13} />}
-                              {dirty(c._id) ? (n ? `Save · ${n} sections` : "Save (unassign)") : "Saved"}
-                            </button>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            )}
-            {msg && <p className="px-5 py-3 border-t border-line text-sm text-stone">{msg}</p>}
-          </section>
-        )}
+        <Empty title="Split this doc into sections first">
+          Sections are page ranges (e.g. Chapter 1: pp. 1–14).
+          <div className="mt-5"><Link href={`/access/${id}?view=sections`} className={btn.primary}><Settings2 size={15} /> Create sections</Link></div>
+        </Empty>
+      ) : (
+        <section className="card overflow-hidden">
+          <header className="px-5 py-4 border-b border-line flex flex-wrap items-center gap-3">
+            <h3 className="font-semibold flex-1">Assigned classrooms ({columns.length})</h3>
+            <AssignMenu classes={d.classrooms} assigned={new Set(columns.map((x) => x._id))} onPick={assignTo} />
+            <button onClick={sync} title="Re-apply after roster changes" className={btn.ghost}><RefreshCw size={14} /> Sync</button>
+          </header>
+          {!columns.length ? (
+            <div className="p-8 text-center text-sm text-stone">
+              {d.classrooms.length
+                ? <>Not assigned to any classroom yet. Use <b className="text-char">Assign to a classroom</b> above.</>
+                : <>You don&apos;t have any classrooms yet. <Link href="/teacher/classrooms/new" className="text-rust font-medium hover:underline">Create a classroom →</Link></>}
+            </div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="bg-paper/60 text-left text-[11px] font-label text-stone uppercase tracking-wide">
+                <tr><th className="px-5 py-2.5 font-normal">Classroom</th><th className="px-5 py-2.5 font-normal">Assigned on</th><th className="w-12" /></tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {columns.map((c) => (
+                  <tr key={c._id}>
+                    <td className="px-5 py-3">
+                      <Link href={`/teacher/classrooms/${c._id}`} className="font-medium hover:text-rust">{c.name}</Link>
+                      {c.archived && <span className="ml-2 text-[10px] font-label text-stone">archived</span>}
+                    </td>
+                    <td className="px-5 py-3 text-stone">
+                      {saving === c._id ? <Loader2 size={14} className="animate-spin" /> : c.at ? new Date(c.at).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—"}
+                    </td>
+                    <td className="px-3 py-3 text-right">
+                      <button onClick={() => unassign(c)} title="Unassign" className="p-1.5 rounded-md text-stone hover:text-rust hover:bg-paper cursor-pointer"><Trash2 size={14} /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {msg && <p className="px-5 py-3 border-t border-line text-xs text-stone">{msg}</p>}
+        </section>
+      )}
     </>
   );
 }
@@ -212,7 +146,7 @@ function AssignMenu({ classes, assigned, onPick }: { classes: { _id: string; nam
   return (
     <div ref={box} className="relative">
       <button onClick={() => setOpen((o) => !o)} className={btn.primary}>
-        <School size={15} /> Assign to a classroom <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        <School size={15} /> {assigned.size ? "Assign to another classroom" : "Assign to a classroom"} <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <div className="absolute right-0 z-30 mt-1.5 w-72 card p-1.5 shadow-lg animate-[popIn_.12s_ease]">

@@ -127,7 +127,6 @@ export default function TeacherHome() {
         <div className="flex flex-wrap gap-2">
           <Link href="/teacher/classrooms/new" className="font-label text-xs inline-flex items-center gap-1.5 rounded-lg border border-line bg-paper-2 px-3 py-2 hover:border-rust hover:text-rust"><Plus size={14} /> Classroom</Link>
           <Link href="/teacher/docs/upload" className="font-label text-xs inline-flex items-center gap-1.5 rounded-lg border border-line bg-paper-2 px-3 py-2 hover:border-rust hover:text-rust"><Upload size={14} /> Upload doc</Link>
-          <Link href="/teacher/assignments/new" className="font-label text-xs inline-flex items-center gap-1.5 rounded-lg bg-rust text-paper-2 px-3 py-2 hover:bg-rust-dark"><ClipboardList size={14} /> Assign viva</Link>
         </div>
       </div>
 

@@ -11,6 +11,9 @@ import api from "@/lib/axios/api";
 import { LogoMark } from "@/components/brand/Logo";
 import ThemeToggle from "@/components/landing/ThemeToggle";
 import { CLASSROOMS_CHANGED } from "./classrooms";
+import UploadDocModal, { openUploadDoc } from "./UploadDocModal";
+import CreateAssignmentModal, { openCreateAssignment } from "./CreateAssignmentModal";
+import CreateHomeworkModal, { openCreateHomework } from "./CreateHomeworkModal";
 
 // ─── Navigation map: rail section → panel links ────────────────────────────
 type PanelLink = { label: string; href: string };
@@ -70,17 +73,11 @@ export const SECTIONS: Section[] = [
   },
   {
     id: "assignments", label: "Assign", Icon: ClipboardList, base: `${T}/assignments`,
-    action: { label: "New assignment", href: `${T}/docs` },
+    action: { label: "New assignment", href: `${T}/assignments/new` },
     groups: [
       { links: [
-        { label: "All assignments", href: `${T}/assignments` },
-      ] },
-      { title: "Tools", links: [
-        { label: "Groups", href: `${T}/students/groups` },
-        { label: "Question bank", href: `${T}/assignments/questions` },
-        { label: "Rubrics", href: `${T}/assignments/rubrics` },
-        { label: "Templates", href: `${T}/assignments/templates` },
-        { label: "Calendar", href: `${T}/assignments/calendar` },
+        { label: "Assignments", href: `${T}/assignments` },
+        { label: "Vivas", href: `${T}/vivas` },
       ] },
     ],
   },
@@ -129,7 +126,7 @@ export const SECTIONS: Section[] = [
 export function sectionFor(pathname: string): Section {
   // Legacy doc pages live outside /teacher but belong to the Docs section
   if (pathname.startsWith("/access") || pathname.startsWith("/dashboard")) return SECTIONS.find((s) => s.id === "docs")!;
-  if (pathname.startsWith("/teacher/vivas")) return SECTIONS.find((s) => s.id === "students")!;
+  if (pathname.startsWith("/teacher/vivas")) return SECTIONS.find((s) => s.id === "assignments")!;
   const matches = SECTIONS.filter((s) => s.id !== "home" && pathname.startsWith(s.base));
   return matches.sort((a, b) => b.base.length - a.base.length)[0] || SECTIONS[0];
 }
@@ -167,6 +164,19 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   const [mobileOpen, setMobileOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const { classrooms, docs } = usePanelData();
+  // Any link to /teacher/docs/upload(?class=id) opens the upload modal instead of a page
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement)?.closest?.("a");
+      const href = a?.getAttribute("href") || "";
+      const qs = new URLSearchParams(href.split("?")[1] || "");
+      if (href.startsWith("/teacher/docs/upload")) { e.preventDefault(); openUploadDoc(qs.get("class") || undefined); }
+      else if (href.startsWith("/teacher/vivas/new")) { e.preventDefault(); openCreateAssignment({ classId: qs.get("class") || undefined, fileId: qs.get("doc") || undefined }); }
+      else if (href.startsWith("/teacher/assignments/new")) { e.preventDefault(); openCreateHomework({ classId: qs.get("class") || undefined }); }
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
   const user = useMemo(() => {
     try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; }
   }, []);
@@ -331,6 +341,9 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
           <span className="font-label font-bold">{active.label}</span>
         </div>
         <main className="flex-1 min-h-0 overflow-y-auto">{children}</main>
+        <UploadDocModal />
+        <CreateAssignmentModal />
+        <CreateHomeworkModal />
       </div>
     </div>
   );

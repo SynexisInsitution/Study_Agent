@@ -71,9 +71,9 @@ export default function NewClassroomPage() {
         <section className="p-6">
           <div className="flex items-baseline justify-between mb-3">
             <h2 className="font-semibold">Students <span className="text-stone font-normal text-sm">(optional)</span></h2>
-            <span className="text-xs text-stone">Paste emails or import a sheet. Each email is checked against existing accounts.</span>
+            <span className="text-xs text-stone">Add one or more groups. They stay linked, so group changes sync here.</span>
           </div>
-          <StudentPicker value={students} onChange={setStudents} />
+          <StudentPicker groupOnly value={students} onChange={setStudents} />
         </section>
         <section className="p-6 border-t border-line">
           <div className="flex items-baseline justify-between mb-3">

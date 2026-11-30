@@ -1,0 +1,140 @@
+import express from "express";
+import mongoose from "mongoose";
+import Announcement from "../models/announcement.js";
+import ClassEvent from "../models/classEvent.js";
+import StudentGroup from "../models/studentGroup.js";
+import UserFile from "../models/userFile.js";
+import ClassDocAssignment from "../models/classDocAssignment.js";
+import VivaAssignment from "../evaluation/vivaAssignment.js";
+import { Homework } from "../models/homework.js";
+import { requireRole } from "../middleware/requireRole.js";
+import { notify } from "../services/notify.js";
+
+/**
+ * Classroom stream (Google-Classroom style): announcements + assignments + vivas + docs,
+ * newest first, plus upcoming due dates for the calendar.
+ *   GET    /teacher/classrooms/:id/stream
+ *   POST   /teacher/classrooms/:id/announcements   { text }
+ *   PATCH  /teacher/announcements/:aid             { text?, pinned? }
+ *   DELETE /teacher/announcements/:aid
+ */
+const router = express.Router();
+const isTeacher = requireRole("teacher", "institution_admin");
+const isId = (v) => mongoose.isValidObjectId(v);
+
+async function ownClass(req, res) {
+  const c = isId(req.params.id) && await StudentGroup.findOne({ _id: req.params.id, ownerId: String(req.dbUser._id), kind: { $ne: "group" } }).lean();
+  if (!c) res.status(404).json({ success: false, message: "Classroom not found" });
+  return c;
+}
+
+router.get("/teacher/classrooms/:id/stream", isTeacher, async (req, res) => {
+  try {
+    const c = await ownClass(req, res);
+    if (!c) return;
+    const cid = String(c._id);
+    const ids = [cid, ...(c.linkedGroups || [])];
+    const [ann, hw, vivas, docs, events] = await Promise.all([
+      Announcement.find({ classId: cid }).lean(),
+      Homework.find({ ownerId: String(req.dbUser._id), groupIds: { $in: ids } }).select("title questions maxMarks dueAt createdAt studentEmails").lean(),
+      VivaAssignment.find({ ownerId: String(req.dbUser._id), groupIds: { $in: ids } }).select("title sectionTitle difficulty count dueAt createdAt fileId").lean(),
+      ClassDocAssignment.find({ groupId: cid }).lean(),
+      ClassEvent.find({ classId: cid }).lean(),
+    ]);
+    const files = await UserFile.find({ _id: { $in: [...docs.map((d) => d.fileId), ...vivas.map((v) => v.fileId)].filter(isId) } }).select("fileName").lean();
+    const fName = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
+
+    const items = [
+      ...ann.map((a) => ({ kind: "announcement", _id: String(a._id), text: a.text, pinned: a.pinned, at: a.createdAt, editedAt: a.updatedAt > a.createdAt ? a.updatedAt : null })),
+      ...hw.map((h) => ({ kind: "assignment", _id: String(h._id), title: h.title, meta: `${h.questions.length} question${h.questions.length === 1 ? "" : "s"} · ${h.maxMarks} marks`, dueAt: h.dueAt, at: h.createdAt, href: `/teacher/assignments/${h._id}` })),
+      ...vivas.map((v) => ({ kind: "viva", _id: String(v._id), title: v.title, meta: `${fName[v.fileId] || "Doc"}${v.sectionTitle ? ` · ${v.sectionTitle}` : ""} · ${v.count} questions · ${v.difficulty}`, dueAt: v.dueAt, at: v.createdAt, href: "/teacher/vivas" })),
+      ...events.map((e) => ({ kind: "event", _id: String(e._id), title: e.title, description: e.description, location: e.location, startAt: e.startAt, endAt: e.endAt, dueAt: e.startAt, at: e.createdAt, meta: e.location || "" })),
+      ...docs.map((d) => ({ kind: "doc", _id: String(d._id), title: fName[d.fileId] || "Doc", meta: `${d.sections.length} section${d.sections.length === 1 ? "" : "s"} shared`, at: d.createdAt, href: `/teacher/docs/${d.fileId}` })),
+    ].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.at) - new Date(a.at));
+
+    const upcoming = items.filter((i) => i.dueAt).map((i) => ({ kind: i.kind, _id: i._id, title: i.title, dueAt: i.dueAt, href: i.href }))
+      .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt));
+    res.json({ success: true, items, upcoming });
+  } catch (err) {
+    console.error("stream:", err);
+    res.status(500).json({ success: false, message: "Couldn't load the stream" });
+  }
+});
+
+router.post("/teacher/classrooms/:id/announcements", isTeacher, async (req, res) => {
+  try {
+    const c = await ownClass(req, res);
+    if (!c) return;
+    const text = String(req.body?.text || "").trim();
+    if (!text) return res.status(400).json({ success: false, message: "Write something first" });
+    const a = await Announcement.create({ ownerId: String(req.dbUser._id), classId: String(c._id), text: text.slice(0, 5000) });
+    await notify(c.members.map((m) => m.email), {
+      type: "announcement", actorName: req.dbUser.name, title: `${c.name}: new announcement`, body: text.slice(0, 200),
+      link: "/student", data: { groupId: String(c._id), groupName: c.name, announcementId: String(a._id) },
+    });
+    res.status(201).json({ success: true, announcement: a });
+  } catch (err) {
+    console.error("announce:", err);
+    res.status(500).json({ success: false, message: "Couldn't post" });
+  }
+});
+
+router.post("/teacher/classrooms/:id/events", isTeacher, async (req, res) => {
+  try {
+    const c = await ownClass(req, res);
+    if (!c) return;
+    const b = req.body || {};
+    const title = String(b.title || "").trim();
+    const startAt = b.startAt && !isNaN(new Date(b.startAt)) ? new Date(b.startAt) : null;
+    if (!title || !startAt) return res.status(400).json({ success: false, message: "Add a title and a start time" });
+    const endAt = b.endAt && !isNaN(new Date(b.endAt)) && new Date(b.endAt) > startAt ? new Date(b.endAt) : null;
+    const e = await ClassEvent.create({ ownerId: String(req.dbUser._id), classId: String(c._id), title: title.slice(0, 160), description: String(b.description || "").slice(0, 2000), location: String(b.location || "").slice(0, 200), startAt, endAt });
+    await notify(c.members.map((m) => m.email), {
+      type: "event", actorName: req.dbUser.name, title: `${c.name}: ${title}`,
+      body: `${startAt.toLocaleString()}${e.location ? ` · ${e.location}` : ""}`, link: "/student",
+      data: { groupId: String(c._id), groupName: c.name, eventId: String(e._id) },
+    });
+    res.status(201).json({ success: true, event: e });
+  } catch (err) {
+    console.error("create event:", err);
+    res.status(500).json({ success: false, message: "Couldn't create the event" });
+  }
+});
+
+router.delete("/teacher/events/:eid", isTeacher, async (req, res) => {
+  try {
+    const r = isId(req.params.eid) && await ClassEvent.deleteOne({ _id: req.params.eid, ownerId: String(req.dbUser._id) });
+    if (!r?.deletedCount) return res.status(404).json({ success: false, message: "Not found" });
+    res.json({ success: true });
+  } catch (err) {
+    console.error("delete event:", err);
+    res.status(500).json({ success: false, message: "Couldn't delete" });
+  }
+});
+
+router.patch("/teacher/announcements/:aid", isTeacher, async (req, res) => {
+  try {
+    const a = isId(req.params.aid) && await Announcement.findOne({ _id: req.params.aid, ownerId: String(req.dbUser._id) });
+    if (!a) return res.status(404).json({ success: false, message: "Not found" });
+    if (req.body?.text !== undefined) a.text = String(req.body.text).trim().slice(0, 5000) || a.text;
+    if (req.body?.pinned !== undefined) a.pinned = !!req.body.pinned;
+    await a.save();
+    res.json({ success: true });
+  } catch (err) {
+    console.error("edit announcement:", err);
+    res.status(500).json({ success: false, message: "Couldn't update" });
+  }
+});
+
+router.delete("/teacher/announcements/:aid", isTeacher, async (req, res) => {
+  try {
+    const r = isId(req.params.aid) && await Announcement.deleteOne({ _id: req.params.aid, ownerId: String(req.dbUser._id) });
+    if (!r?.deletedCount) return res.status(404).json({ success: false, message: "Not found" });
+    res.json({ success: true });
+  } catch (err) {
+    console.error("delete announcement:", err);
+    res.status(500).json({ success: false, message: "Couldn't delete" });
+  }
+});
+
+export default router;

@@ -147,51 +147,6 @@ export function PermissionsTab({
         </form>
       </section>
 
-      {/* Per-user permissions */}
-      <section className="rounded-xl border border-line bg-paper-2 p-4">
-        <h2 className="mb-1 font-medium">Permissions per user</h2>
-        <p className="mb-4 text-xs text-stone">
-          Sections are parsed when you create them, so their topics are ready either way.
-          Tick users to change many at once, or use a column&apos;s dropdown to set that section for everyone.
-          <b> Assign</b> = they can chat about it. <b>Assign fully</b> = chat + read those PDF pages.
-        </p>
-
-        {assignedTo.length === 0 ? (
-          <p className="text-sm text-stone">Assign a user first (Assigned Users tab).</p>
-        ) : sections.length === 0 ? (
-          <p className="text-sm text-stone">Add at least one section above.</p>
-        ) : (
-          <PermissionsMatrix
-            // Remount (reset edits) only when users, section ids or saved grants change —
-            // not on the parse-progress polling that refreshes section objects.
-            key={JSON.stringify([assignedTo, sections.map((x) => x._id), grantByEmail])}
-            fileId={fileId}
-            users={assignedTo}
-            sections={sections}
-            grantByEmail={grantByEmail}
-            reload={reload}
-            setError={setError}
-          />
-        )}
-      </section>
-
-      {/* Knowledge graph */}
-      <section className="rounded-xl border border-line bg-paper-2 p-4">
-        <div className="mb-2 flex items-center gap-2">
-          <Network className="text-rust" size={18} />
-          <h2 className="font-medium">Knowledge graph</h2>
-        </div>
-        <p className="mb-3 text-sm text-stone">
-          Build the prerequisite links once. A user scoped to (say) Section 2 can still get a needed
-          definition from Section 1 — pulled from the graph, without an LLM call, without unlocking the
-          rest of the book.
-        </p>
-        <button onClick={onBuildGraph} disabled={buildingGraph}
-          className="inline-flex items-center gap-1 rounded-md border border-rust px-3 py-1.5 text-sm text-rust hover:bg-rust/10 disabled:opacity-50">
-          {buildingGraph ? <Loader2 className="animate-spin" size={14} /> : <Network size={14} />} Build knowledge graph
-        </button>
-        {graphMsg && <p className="mt-2 text-sm text-stone">{graphMsg}</p>}
-      </section>
     </div>
   );
 }

@@ -162,8 +162,10 @@ function GroupMenu({ onAdd }: { onAdd: (members: Member[], source: string, group
   );
 }
 
-export default function StudentPicker({ value, onChange, existing = [], onImport }: {
+export default function StudentPicker({ value, onChange, existing = [], onImport, groupOnly = false }: {
   value: PickedStudent[];
+  /** classrooms: students come only from groups — no paste, import or single picks */
+  groupOnly?: boolean;
   /** called with the file name after a CSV / Excel import */
   onImport?: (fileName: string) => void;
   onChange: (v: PickedStudent[]) => void;
@@ -232,6 +234,12 @@ export default function StudentPicker({ value, onChange, existing = [], onImport
 
   return (
     <div className="space-y-3">
+      {groupOnly ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="w-64"><GroupMenu onAdd={add} /></div>
+          <span className="text-xs text-stone">Students join a classroom through groups. <a href="/teacher/students/groups" className="text-rust hover:underline">Manage groups →</a></span>
+        </div>
+      ) : (
       <div className="grid md:grid-cols-[minmax(0,1fr)_220px] gap-3">
         <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) addPasted(); }}
@@ -251,9 +259,10 @@ export default function StudentPicker({ value, onChange, existing = [], onImport
           <input ref={fileRef} type="file" accept=".csv,.xlsx" hidden onChange={(e) => onFile(e.target.files?.[0])} />
         </div>
       </div>
+      )}
       {note && <p className="text-xs text-stone">{note}</p>}
 
-      <QuickAdd taken={new Set([...existing, ...value.map((v) => v.email)])} onAdd={add} />
+      {!groupOnly && <QuickAdd taken={new Set([...existing, ...value.map((v) => v.email)])} onAdd={add} />}
 
       {value.length > 0 && (
         <div className="rounded-xl border border-line overflow-hidden">

@@ -15,6 +15,14 @@ const meEmail = (req) => String(req.user?.email || "").toLowerCase();
 router.get("/notifications", async (req, res) => {
   try {
     const email = meEmail(req);
+    // Clean up pending invites to classrooms that no longer exist
+    const pend = await Notification.find({ email, type: "class_invite", status: "pending" }).select("data.groupId").lean();
+    if (pend.length) {
+      const gids = [...new Set(pend.map((n) => String(n.data?.groupId)).filter((g) => mongoose.isValidObjectId(g)))];
+      const alive = new Set((await StudentGroup.find({ _id: { $in: gids } }).select("_id").lean()).map((g) => String(g._id)));
+      const dead = pend.filter((n) => !alive.has(String(n.data?.groupId))).map((n) => n._id);
+      if (dead.length) await Notification.deleteMany({ _id: { $in: dead } });
+    }
     const [items, unread] = await Promise.all([
       Notification.find({ email }).sort({ createdAt: -1 }).limit(100).lean(),
       Notification.countDocuments({ email, read: false }),

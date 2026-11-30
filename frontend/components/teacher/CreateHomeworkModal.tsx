@@ -1,0 +1,181 @@
+"use client";
+
+// Written assignment: questions + optional reference doc; students upload a PDF / Word answer.
+// openCreateHomework({ classId? }) — from a classroom the class is fixed and "Assign to" is hidden.
+
+import { useEffect, useMemo, useState } from "react";
+import { X, FilePen, Plus, Trash2, School, UsersRound, Check, ChevronDown } from "lucide-react";
+import api from "@/lib/axios/api";
+import { Loader } from "@/components/brand/Logo";
+import { classroomApi, btn, input, errMsg, type ClassroomSummary } from "./classrooms";
+
+export const openCreateHomework = (detail: { classId?: string } = {}) =>
+  window.dispatchEvent(new CustomEvent("open-create-homework", { detail }));
+export const HOMEWORK_CHANGED = "synexis:homework-changed";
+
+type ClassInfo = ClassroomSummary & { linked: { _id: string; name: string; memberCount: number }[] };
+type Target = { all: boolean; groups: Set<string> };
+
+export default function CreateHomeworkModal() {
+  const [open, setOpen] = useState(false);
+  const [fixedClass, setFixedClass] = useState("");
+  const [title, setTitle] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const [questions, setQuestions] = useState<string[]>([""]);
+  const [docs, setDocs] = useState<{ _id: string; fileName: string }[]>([]);
+  const [fileId, setFileId] = useState("");
+  const [maxMarks, setMaxMarks] = useState(10);
+  const [dueAt, setDueAt] = useState("");
+  const [classes, setClasses] = useState<ClassInfo[] | null>(null);
+  const [targets, setTargets] = useState<Record<string, Target>>({});
+  const [expanded, setExpanded] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const o = async (e: Event) => {
+      const cid = (e as CustomEvent).detail?.classId || "";
+      setOpen(true); setFixedClass(cid); setTitle(""); setInstructions(""); setQuestions([""]); setFileId(""); setMaxMarks(10); setDueAt("");
+      setTargets({}); setExpanded(""); setError(""); setClasses(null);
+      api.get("/api/teacher/docs").then((r) => setDocs(r.data.docs || [])).catch(() => setDocs([]));
+      try {
+        const [list, groups] = await Promise.all([classroomApi.list(), classroomApi.groups()]);
+        const gById = Object.fromEntries(groups.map((g) => [g._id, g]));
+        setClasses(await Promise.all(list.map(async (c) => {
+          const x = await classroomApi.get(c._id).catch(() => null);
+          return { ...c, linked: (x?.linkedGroups || []).map((id) => gById[id]).filter(Boolean).map((g) => ({ _id: g._id, name: g.name, memberCount: g.memberCount })) };
+        })));
+      } catch { setClasses([]); }
+    };
+    window.addEventListener("open-create-homework", o);
+    return () => window.removeEventListener("open-create-homework", o);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !busy && setOpen(false);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [open, busy]);
+
+  const groupIds = useMemo(() => fixedClass ? [fixedClass] : Object.entries(targets).flatMap(([cid, t]) => (t.all ? [cid] : [...t.groups])), [targets, fixedClass]);
+  if (!open) return null;
+
+  const toggleClass = (cid: string) => setTargets((p) => { const n = { ...p }; if (n[cid]) delete n[cid]; else n[cid] = { all: true, groups: new Set() }; return n; });
+  const toggleGroup = (cid: string, gid: string) => setTargets((p) => {
+    const linked = classes?.find((c) => c._id === cid)?.linked.map((g) => g._id) || [];
+    const t = p[cid];
+    const g = new Set(t?.all ? linked : t?.groups || []);
+    if (g.has(gid)) g.delete(gid); else g.add(gid);
+    const n = { ...p };
+    if (!g.size) delete n[cid]; else n[cid] = g.size === linked.length ? { all: true, groups: new Set() } : { all: false, groups: g };
+    return n;
+  });
+  const qs = questions.map((q) => q.trim()).filter(Boolean);
+
+  const submit = async () => {
+    if (dueAt && new Date(dueAt) < new Date()) return setError("The deadline can't be in the past.");
+    setBusy(true); setError("");
+    try {
+      await api.post("/api/homework", { title: title.trim(), instructions: instructions.trim(), questions: qs.map((text) => ({ text })), fileId: fileId || null, maxMarks, dueAt: dueAt ? new Date(dueAt).toISOString() : null, groupIds });
+      window.dispatchEvent(new Event(HOMEWORK_CHANGED));
+      setOpen(false);
+    } catch (e) { setError(errMsg(e, "Couldn't create the assignment")); } finally { setBusy(false); }
+  };
+
+  const label = "block text-xs font-medium text-stone mb-1.5";
+  const className = classes?.find((c) => c._id === fixedClass)?.name;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[5vh] bg-char/40 animate-[fadeIn_.15s_ease]" onMouseDown={(e) => e.target === e.currentTarget && !busy && setOpen(false)}>
+      <div className="card w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-[popIn_.18s_ease]">
+        <header className="px-6 py-4 border-b border-line flex items-start gap-3">
+          <span className="w-9 h-9 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><FilePen size={17} /></span>
+          <div className="flex-1">
+            <h2 className="font-semibold">Create assignment</h2>
+            <p className="text-xs text-stone">{fixedClass ? <>For <b className="text-char">{className || "this classroom"}</b> · students upload their answers as PDF or Word</> : "Set questions; students upload their answers as PDF or Word."}</p>
+          </div>
+          <button onClick={() => !busy && setOpen(false)} aria-label="Close" className="p-1.5 rounded-lg text-stone hover:bg-paper cursor-pointer"><X size={16} /></button>
+        </header>
+
+        <div className="p-6 space-y-5 overflow-y-auto">
+          <label className="block"><span className={label}>Title *</span>
+            <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} placeholder="e.g. Week 3 problem set" className={input} /></label>
+          <label className="block"><span className={label}>Instructions</span>
+            <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3} maxLength={5000} placeholder="Show your working. Handwritten scans are fine." className={`${input} resize-none`} /></label>
+
+          <div>
+            <span className={label}>Questions</span>
+            <ol className="space-y-2">
+              {questions.map((q, i) => (
+                <li key={i} className="flex gap-2 items-start">
+                  <span className="font-label text-xs text-stone w-6 pt-3 text-right">{i + 1}.</span>
+                  <textarea value={q} onChange={(e) => setQuestions((p) => p.map((x, j) => (j === i ? e.target.value : x)))} rows={2} maxLength={2000} placeholder="Type a question…" className={`${input} resize-none flex-1`} />
+                  {questions.length > 1 && <button type="button" onClick={() => setQuestions((p) => p.filter((_, j) => j !== i))} aria-label="Remove question" className="p-2 mt-1 rounded-lg text-stone hover:text-rust hover:bg-paper cursor-pointer"><Trash2 size={14} /></button>}
+                </li>
+              ))}
+            </ol>
+            <button type="button" onClick={() => setQuestions((p) => [...p, ""])} className="mt-2 ml-8 text-xs text-rust hover:underline inline-flex items-center gap-1 cursor-pointer"><Plus size={12} /> Add question</button>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-4">
+            <label className="block"><span className={label}>Reference doc (optional)</span>
+              <select value={fileId} onChange={(e) => setFileId(e.target.value)} className={`${input} cursor-pointer`}>
+                <option value="">None</option>
+                {docs.map((d) => <option key={d._id} value={d._id}>{d.fileName}</option>)}
+              </select></label>
+            <label className="block"><span className={label}>Max marks</span>
+              <input type="number" min={1} max={1000} value={maxMarks} onChange={(e) => setMaxMarks(Number(e.target.value) || 1)} className={input} /></label>
+            <label className="block"><span className={label}>Due date</span>
+              <input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} onClick={(e) => { try { e.currentTarget.showPicker(); } catch {} }} value={dueAt} onChange={(e) => setDueAt(e.target.value)} className={input} /></label>
+          </div>
+
+          {!fixedClass && (
+            <div>
+              <span className={label}>Assign to *</span>
+              {classes === null ? <Loader size={18} /> : !classes.length ? <p className="text-sm text-stone">No classrooms yet.</p> : (
+                <ul className="space-y-2">
+                  {classes.map((c) => {
+                    const t = targets[c._id]; const on = !!t; const ex = expanded === c._id;
+                    return (
+                      <li key={c._id} className={`rounded-xl border ${on ? "border-rust/60 bg-rust/[0.03]" : "border-line"}`}>
+                        <div className="flex items-center gap-3 px-3 py-2.5">
+                          <button type="button" onClick={() => toggleClass(c._id)} className={`w-5 h-5 rounded-md border flex items-center justify-center cursor-pointer ${on ? "bg-rust border-rust text-white" : "border-line"}`}>{on && <Check size={12} />}</button>
+                          <School size={14} className="text-[#2f6f6a]" />
+                          <span className="flex-1 min-w-0">
+                            <span className="block truncate text-sm font-medium">{c.name}</span>
+                            <span className="block text-[11px] text-stone">{!on || t.all ? `${c.memberCount} students` : c.linked.filter((g) => t.groups.has(g._id)).map((g) => g.name).join(", ")}</span>
+                          </span>
+                          {c.linked.length > 0 && <button type="button" onClick={() => setExpanded(ex ? "" : c._id)} className="text-xs text-stone hover:text-rust inline-flex items-center gap-1 cursor-pointer">Groups ({c.linked.length}) <ChevronDown size={12} className={ex ? "rotate-180" : ""} /></button>}
+                        </div>
+                        {ex && (
+                          <div className="px-3 pb-3 pl-11 space-y-1.5">
+                            {c.linked.map((g) => {
+                              const gOn = !!t && (t.all || t.groups.has(g._id));
+                              return (
+                                <button key={g._id} type="button" onClick={() => toggleGroup(c._id, g._id)} className={`w-full text-left rounded-lg border px-3 py-1.5 text-xs flex items-center gap-2 cursor-pointer ${gOn ? "border-[#6b5ca5] text-[#6b5ca5] bg-[#6b5ca5]/5" : "border-line"}`}>
+                                  <span className={`w-4 h-4 rounded border flex items-center justify-center ${gOn ? "bg-[#6b5ca5] border-[#6b5ca5] text-white" : "border-line"}`}>{gOn && <Check size={10} />}</span>
+                                  <UsersRound size={12} /> <span className="flex-1">{g.name}</span><span className="font-label text-[10px] text-stone">{g.memberCount}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+          {error && <p role="alert" className="rounded-lg border border-rust/40 text-rust px-3 py-2 text-sm">{error}</p>}
+        </div>
+
+        <footer className="px-6 py-4 border-t border-line bg-paper/60 flex items-center gap-2">
+          <span className="text-xs text-stone mr-auto">{qs.length} question{qs.length === 1 ? "" : "s"} · {maxMarks} marks</span>
+          <button onClick={() => setOpen(false)} disabled={busy} className={btn.ghost}>Cancel</button>
+          <button onClick={submit} disabled={!title.trim() || (!qs.length && !instructions.trim()) || !groupIds.length || busy} className={btn.primary}>{busy && <Loader size={16} />} Create assignment</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
