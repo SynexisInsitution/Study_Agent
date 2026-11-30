@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
-  LogOut, PanelLeftClose, Plus, Search, ChevronRight, X, Menu,
+  LogOut, PanelLeftClose, Plus, Search, ChevronRight, X, Menu, CalendarDays,
 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { LogoMark } from "@/components/brand/Logo";
@@ -82,12 +82,10 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
-    id: "inbox", label: "Inbox", Icon: Inbox, base: `${T}/inbox`,
+    id: "calendar", label: "Calendar", Icon: CalendarDays, base: `${T}/calendar`,
     groups: [{ links: [
-      { label: "All", href: `${T}/inbox` },
-      { label: "Help requests", href: `${T}/inbox/help` },
-      { label: "Submissions", href: `${T}/inbox/submissions` },
-      { label: "Announcements", href: `${T}/inbox/announcements` },
+      { label: "Month", href: `${T}/calendar` },
+      { label: "Agenda", href: `${T}/calendar?view=agenda` },
     ] }],
   },
   {

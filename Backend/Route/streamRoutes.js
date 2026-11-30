@@ -65,6 +65,38 @@ router.get("/teacher/classrooms/:id/stream", isTeacher, async (req, res) => {
   }
 });
 
+/**
+ * GET /api/teacher/calendar?from=ISO&to=ISO — everything dated across all of this
+ * teacher's classrooms: events, assignment deadlines, viva deadlines.
+ */
+router.get("/teacher/calendar", isTeacher, async (req, res) => {
+  try {
+    const ownerId = String(req.dbUser._id);
+    const from = req.query.from ? new Date(req.query.from) : new Date(Date.now() - 45 * 864e5);
+    const to = req.query.to ? new Date(req.query.to) : new Date(Date.now() + 90 * 864e5);
+    const classes = await StudentGroup.find({ ownerId, kind: { $ne: "group" }, archived: { $ne: true } }).select("name linkedGroups").lean();
+    const groups = await StudentGroup.find({ ownerId, kind: "group" }).select("name").lean();
+    const cName = Object.fromEntries(classes.map((c) => [String(c._id), c.name]));
+    const gName = Object.fromEntries(groups.map((g) => [String(g._id), g.name]));
+    // which classroom(s) an assignment/viva belongs to: direct class ids, or classes linking its groups
+    const classesOf = (ids = []) => [...new Set(ids.flatMap((id) => cName[id] ? [id] : classes.filter((c) => (c.linkedGroups || []).includes(id)).map((c) => String(c._id))))];
+    const [events, hw, vivas] = await Promise.all([
+      ClassEvent.find({ ownerId, startAt: { $gte: from, $lte: to } }).lean(),
+      Homework.find({ ownerId, dueAt: { $gte: from, $lte: to } }).select("title dueAt groupIds maxMarks").lean(),
+      VivaAssignment.find({ ownerId, dueAt: { $gte: from, $lte: to } }).select("title dueAt groupIds count").lean(),
+    ]);
+    const items = [
+      ...events.filter((e) => cName[e.classId]).map((e) => ({ kind: "event", _id: String(e._id), title: e.title, at: e.startAt, end: e.endAt, location: e.location, description: e.description, classIds: [e.classId], href: `/teacher/classrooms/${e.classId}?tab=Stream` })),
+      ...hw.map((h) => ({ kind: "assignment", _id: String(h._id), title: h.title, at: h.dueAt, meta: `${h.maxMarks} marks`, classIds: classesOf(h.groupIds), groups: (h.groupIds || []).filter((g) => gName[g]).map((g) => gName[g]), href: `/teacher/assignments/${h._id}` })),
+      ...vivas.map((v) => ({ kind: "viva", _id: String(v._id), title: v.title, at: v.dueAt, meta: `${v.count} questions`, classIds: classesOf(v.groupIds), groups: (v.groupIds || []).filter((g) => gName[g]).map((g) => gName[g]), href: `/teacher/vivas/results/${v._id}` })),
+    ].sort((a, b) => new Date(a.at) - new Date(b.at));
+    res.json({ success: true, items, classrooms: classes.map((c) => ({ _id: String(c._id), name: c.name })) });
+  } catch (err) {
+    console.error("calendar:", err);
+    res.status(500).json({ success: false, message: "Couldn't load the calendar" });
+  }
+});
+
 router.post("/teacher/classrooms/:id/announcements", isTeacher, async (req, res) => {
   try {
     const c = await ownClass(req, res);

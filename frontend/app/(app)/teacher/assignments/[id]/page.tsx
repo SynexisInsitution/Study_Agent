@@ -1,4 +1,5 @@
 "use client";
+import DateTimePicker from "@/components/teacher/DateTimePicker";
 import { useUrlState } from "@/components/teacher/useUrlState";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -150,7 +151,7 @@ function EditHomework({ h, onClose, onSaved }: { h: HWData["homework"]; onClose:
         <div className="flex items-center justify-between"><h2 className="font-semibold">Edit assignment</h2><button onClick={onClose} className="p-1.5 rounded-lg text-stone hover:bg-paper cursor-pointer"><X size={16} /></button></div>
         <label className="block"><span className={label}>Name</span><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} className={input} /></label>
         <div className="grid grid-cols-2 gap-3">
-          <label className="block"><span className={label}>Deadline</span><input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} onClick={(e) => { try { e.currentTarget.showPicker(); } catch {} }} value={dueAt} onChange={(e) => setDueAt(e.target.value)} className={input} /></label>
+          <label className="block"><span className={label}>Deadline</span><DateTimePicker value={dueAt} onChange={setDueAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} placeholder="No due date" /></label>
           <label className="block"><span className={label}>Max marks</span><input type="number" min={1} max={1000} value={maxMarks} onChange={(e) => setMaxMarks(Number(e.target.value) || 1)} className={input} /></label>
         </div>
         <label className="block"><span className={label}>Instructions</span><textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3} className={`${input} resize-none`} /></label>

@@ -1,11 +1,12 @@
 "use client";
+import DateTimePicker from "@/components/teacher/DateTimePicker";
 
 // Google-Classroom style stream for one classroom: post announcements, see assignments,
 // vivas and docs as they're shared, and a calendar of what's due.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Megaphone, FilePen, Mic, FileText, Pin, PinOff, Trash2, ChevronLeft, ChevronRight, CalendarDays, Send, MapPin, Plus, X } from "lucide-react";
+import { Megaphone, FilePen, Mic, FileText, Pin, PinOff, Trash2, ChevronLeft, ChevronRight, CalendarDays, Send, MapPin, Plus, X, Pencil } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { btn, input, errMsg } from "./classrooms";
@@ -13,9 +14,10 @@ import { useConfirm } from "./ConfirmDialog";
 import { useRef } from "react";
 
 type Item =
-  | { kind: "announcement"; _id: string; text: string; pinned: boolean; at: string; editedAt: string | null }
-  | { kind: "event"; _id: string; title: string; description: string; location: string; startAt: string; endAt: string | null; at: string }
-  | { kind: "assignment" | "viva" | "doc"; _id: string; title: string; meta: string; dueAt?: string | null; at: string; href: string };
+  | { kind: "announcement"; _id: string; text: string; pinned: boolean; at: string; editedAt: string | null; comments?: Comment[] }
+  | { kind: "event"; _id: string; title: string; description: string; location: string; startAt: string; endAt: string | null; at: string; comments?: Comment[] }
+  | { kind: "assignment" | "viva" | "doc"; _id: string; title: string; meta: string; dueAt?: string | null; at: string; href: string; comments?: Comment[] };
+type Comment = { _id: string; name: string; email: string; role: "teacher" | "student"; text: string; at: string };
 type Upcoming = { kind: string; _id: string; title: string; dueAt: string; href?: string };
 
 const KIND = {
@@ -68,6 +70,12 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
     try { await api.post(`/api/teacher/classrooms/${classId}/announcements`, { text }); setText(""); load(); }
     catch (e) { setError(errMsg(e, "Couldn't post")); } finally { setBusy(false); }
   };
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const saveEdit = async () => {
+    if (!editing?.text.trim()) return;
+    await api.patch(`/api/teacher/announcements/${editing.id}`, { text: editing.text });
+    setEditing(null); load();
+  };
   const pin = async (id: string, pinned: boolean) => { await api.patch(`/api/teacher/announcements/${id}`, { pinned }); load(); };
   const del = (id: string) => confirm({ title: "Delete this announcement?", message: "Students won't see it anymore.", confirmLabel: "Delete", tone: "danger", icon: "delete",
     onConfirm: async () => { await api.delete(`/api/teacher/announcements/${id}`); load(); } });
@@ -100,7 +108,9 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
         {/* Feed */}
         {!shown.length ? (
           <div className="card p-10 text-center text-sm text-stone">Nothing here yet. Post an announcement, or create an assignment or viva.</div>
-        ) : shown.map((i) => {
+        ) : shown.map((i) => (
+          <div key={`wrap-${i.kind}-${i._id}`}>
+            {((): React.ReactNode => {
           const K = KIND[i.kind];
           if (i.kind === "announcement") return (
             <article key={i._id} className={`card p-5 ${i.pinned ? "border-rust/50" : ""}`}>
@@ -110,10 +120,20 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
                   <p className="text-sm font-medium">{K.label}{i.pinned && <span className="ml-2 text-[10px] font-label text-rust uppercase tracking-wide">Pinned</span>}</p>
                   <p className="text-[11px] text-stone">{when(i.at)}{i.editedAt ? " · edited" : ""}</p>
                 </div>
+                <button onClick={() => setEditing({ id: i._id, text: i.text })} title="Edit" className="p-1.5 rounded-md text-stone hover:text-rust hover:bg-paper cursor-pointer"><Pencil size={14} /></button>
                 <button onClick={() => pin(i._id, !i.pinned)} title={i.pinned ? "Unpin" : "Pin to top"} className="p-1.5 rounded-md text-stone hover:text-rust hover:bg-paper cursor-pointer">{i.pinned ? <PinOff size={14} /> : <Pin size={14} />}</button>
                 <button onClick={() => del(i._id)} title="Delete" className="p-1.5 rounded-md text-stone hover:text-rust hover:bg-paper cursor-pointer"><Trash2 size={14} /></button>
               </div>
-              <p className="mt-3 text-sm whitespace-pre-wrap">{i.text}</p>
+              {editing?.id === i._id ? (
+                <div className="mt-3 space-y-2">
+                  <textarea autoFocus value={editing.text} onChange={(e) => setEditing({ id: i._id, text: e.target.value })} rows={3} maxLength={5000}
+                    onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) saveEdit(); if (e.key === "Escape") setEditing(null); }} className={`${input} resize-none`} />
+                  <div className="flex justify-end gap-2">
+                    <button onClick={() => setEditing(null)} className={btn.ghost}>Cancel</button>
+                    <button onClick={saveEdit} disabled={!editing.text.trim()} className={btn.primary}>Save</button>
+                  </div>
+                </div>
+              ) : <p className="mt-3 text-sm whitespace-pre-wrap">{i.text}</p>}
             </article>
           );
           if (i.kind === "event") return (
@@ -170,7 +190,10 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
               </div>
             </Link>
           );
-        })}
+            })()}
+            <Comments classId={classId} item={i} reload={load} />
+          </div>
+        ))}
       </div>
 
       <aside className="space-y-4 xl:sticky xl:top-6">
@@ -251,7 +274,7 @@ function EventForm({ classId, day, onClose, onDone }: { classId: string; day: Da
   const start0 = new Date(day); if (start0.getHours() === 0) start0.setHours(10, 0);
   const [title, setTitle] = useState("");
   const [startAt, setStartAt] = useState(local(start0));
-  const [endAt, setEndAt] = useState(local(new Date(start0.getTime() + 36e5)));
+  const [endAt, setEndAt] = useState("");
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
@@ -271,9 +294,9 @@ function EventForm({ classId, day, onClose, onDone }: { classId: string; day: Da
         <button onClick={onClose} aria-label="Close" className="p-1 rounded text-stone hover:bg-paper cursor-pointer"><X size={14} /></button>
       </div>
       <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} placeholder="e.g. Mid-term test, Lab session" className={`${input} !py-2 text-sm`} />
-      <div className="grid grid-cols-2 gap-2">
-        <label className="text-[11px] text-stone">Starts<input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} onClick={pick} value={startAt} onChange={(e) => setStartAt(e.target.value)} className={`${input} !py-1.5 !px-2 text-xs mt-1`} /></label>
-        <label className="text-[11px] text-stone">Ends<input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} onClick={pick} value={endAt} onChange={(e) => setEndAt(e.target.value)} className={`${input} !py-1.5 !px-2 text-xs mt-1`} /></label>
+      <div className="grid grid-cols-1 gap-2">
+        <label className="text-[11px] text-stone">Starts<DateTimePicker clearable={false} value={startAt} onChange={setStartAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} /></label>
+        <label className="text-[11px] text-stone">Ends (optional)<DateTimePicker value={endAt} onChange={setEndAt} min={startAt || new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} placeholder="Optional" /></label>
       </div>
       <input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={200} placeholder="Room or meeting link (optional)" className={`${input} !py-2 text-sm`} />
       <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000} placeholder="Details (optional)" className={`${input} !py-2 text-sm resize-none`} />
@@ -281,6 +304,45 @@ function EventForm({ classId, day, onClose, onDone }: { classId: string; day: Da
       <div className="flex justify-end gap-2">
         <button onClick={onClose} className={btn.ghost}>Cancel</button>
         <button onClick={save} disabled={!title.trim() || !startAt || busy} className={btn.primary}>{busy && <Loader size={14} />} Add to calendar</button>
+      </div>
+    </div>
+  );
+}
+
+/** Class comments under a stream item — open thread, newest at the bottom. */
+function Comments({ classId, item, reload }: { classId: string; item: Item; reload: () => void }) {
+  const list = item.comments || [];
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const post = async () => {
+    setBusy(true);
+    try { await api.post(`/api/teacher/classrooms/${classId}/comments`, { kind: item.kind, itemId: item._id, text }); setText(""); setOpen(true); reload(); }
+    finally { setBusy(false); }
+  };
+  const del = async (id: string) => { await api.delete(`/api/teacher/comments/${id}`); reload(); };
+  const shown = open ? list : list.slice(-2);
+  return (
+    <div className="border border-t-0 border-line bg-paper-2 px-4 py-2.5 space-y-2 -mt-px">
+      {list.length > 2 && (
+        <button onClick={() => setOpen(!open)} className="text-xs text-stone hover:text-rust cursor-pointer">
+          {open ? "Hide comments" : `View all ${list.length} comments`}
+        </button>
+      )}
+      {shown.map((c) => (
+        <div key={c._id} className="flex items-start gap-2 text-sm group">
+          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-label shrink-0 ${c.role === "teacher" ? "bg-rust text-white" : "bg-[#6b5ca5]/15 text-[#6b5ca5]"}`}>{(c.name || c.email)[0]?.toUpperCase()}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs"><b className="font-medium">{c.name}</b>{c.role === "teacher" && <span className="text-[10px] text-rust ml-1">teacher</span>} <span className="text-stone">· {new Date(c.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span></p>
+            <p className="whitespace-pre-wrap">{c.text}</p>
+          </div>
+          <button onClick={() => del(c._id)} className="opacity-0 group-hover:opacity-100 text-stone hover:text-rust cursor-pointer" aria-label="Delete comment"><Trash2 size={12} /></button>
+        </div>
+      ))}
+      <div className="flex items-center gap-2">
+        <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && text.trim() && !busy) post(); }}
+          placeholder="Add class comment…" maxLength={2000} className="flex-1 bg-transparent border-b border-line focus:border-rust outline-none text-sm py-1" />
+        <button onClick={post} disabled={!text.trim() || busy} className="text-rust disabled:opacity-30 cursor-pointer" aria-label="Post comment">{busy ? <Loader size={13} /> : <Send size={14} />}</button>
       </div>
     </div>
   );

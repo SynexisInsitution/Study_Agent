@@ -1,4 +1,5 @@
 "use client";
+import DateTimePicker from "@/components/teacher/DateTimePicker";
 
 // Written assignment: questions + optional reference doc; students upload a PDF / Word answer.
 // openCreateHomework({ classId? }) — from a classroom the class is fixed and "Assign to" is hidden.
@@ -126,7 +127,7 @@ export default function CreateHomeworkModal() {
             <label className="block"><span className={label}>Max marks</span>
               <input type="number" min={1} max={1000} value={maxMarks} onChange={(e) => setMaxMarks(Number(e.target.value) || 1)} className={input} /></label>
             <label className="block"><span className={label}>Due date</span>
-              <input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} onClick={(e) => { try { e.currentTarget.showPicker(); } catch {} }} value={dueAt} onChange={(e) => setDueAt(e.target.value)} className={input} /></label>
+              <DateTimePicker value={dueAt} onChange={setDueAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} placeholder="No due date" /></label>
           </div>
 
           {!fixedClass && (

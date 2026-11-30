@@ -1,4 +1,5 @@
 "use client";
+import DateTimePicker from "@/components/teacher/DateTimePicker";
 
 // Create a viva assignment: pick a doc → topic (section) → settings → classrooms,
 // optionally narrowing a classroom to specific linked groups.
@@ -181,7 +182,7 @@ export default function CreateAssignmentModal() {
             </label>
             <label className="block">
               <span className={label}>Due date (optional)</span>
-              <input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} onClick={(e) => { try { e.currentTarget.showPicker(); } catch {} }} value={dueAt} onChange={(e) => setDueAt(e.target.value)} className={input} />
+              <DateTimePicker value={dueAt} onChange={setDueAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} placeholder="No due date" />
             </label>
           </section>
 
