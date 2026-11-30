@@ -10,13 +10,14 @@
  * $vectorSearch (see note in getRagContext).
  */
 import OpenAI from "openai";
+import { lfObserveOpenAI } from "./langfuse.js";
 
 const EMBED_MODEL = "text-embedding-3-small";
 
 let _client = null;
 function client() {
   if (_client) return _client;
-  _client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  _client = lfObserveOpenAI(new OpenAI({ apiKey: process.env.OPENAI_API_KEY }), "embedding_service");
   return _client;
 }
 

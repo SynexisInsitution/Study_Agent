@@ -1,10 +1,11 @@
 import express from "express";
 import Topic from "../models/topic.js";
 import OpenAI from "openai";
+import { lfObserveOpenAI } from "../services/langfuse.js";
 
 const router = express.Router();
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openai = lfObserveOpenAI(new OpenAI({ apiKey: process.env.OPENAI_API_KEY }), "suggestions");
 
 router.get("/suggestions", async (req, res) => {
   try {

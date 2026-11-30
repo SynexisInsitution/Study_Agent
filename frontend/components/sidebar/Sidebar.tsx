@@ -594,8 +594,7 @@ export default function Sidebar() {
                       
                       <button
                         onClick={() => {
-                          router.push(`/dashboard/${fileId}`)
-                          setMobileOpen(false)
+                          toggleFileExpanded(fileId)
                         }}
                         className={`flex-1 text-left text-sm truncate text-neutral-400 hover:text-white transition-colors ${isExpanded ? '' : 'hidden'}`}
                         title={file.fileName}
@@ -717,8 +716,7 @@ export default function Sidebar() {
                       
                       <button
                         onClick={() => {
-                          router.push(`/dashboard/${fileId}`)
-                          setMobileOpen(false)
+                          toggleFileExpanded(fileId)
                         }}
                         className={`flex-1 text-left text-sm truncate text-neutral-400 hover:text-white transition-colors ${isExpanded ? '' : 'hidden'}`}
                         title={file.fileName}

@@ -31,7 +31,7 @@ export function VivaResults({ assignmentId }: { assignmentId: string }) {
   return (
     <div className="h-full overflow-y-auto bg-neutral-950 text-white">
       <div className="max-w-5xl mx-auto px-6 py-8">
-        <button onClick={() => router.push(`/dashboard/${a.fileId}`)} className="text-neutral-400 hover:text-white flex items-center gap-2 mb-6">
+        <button onClick={() => router.push("/home")} className="text-neutral-400 hover:text-white flex items-center gap-2 mb-6">
           <ArrowLeft size={18} /> Back to book
         </button>
         <h1 className="text-2xl font-bold">{a.title}</h1>

@@ -102,7 +102,7 @@ export const SECTIONS: Section[] = [
 
 export function sectionFor(pathname: string): Section {
   // Legacy doc pages live outside /teacher but belong to the Docs section
-  if (pathname.startsWith("/access") || pathname.startsWith("/dashboard")) return SECTIONS.find((s) => s.id === "docs")!;
+  if (pathname.startsWith("/access")) return SECTIONS.find((s) => s.id === "docs")!;
   if (pathname.startsWith("/teacher/vivas")) return SECTIONS.find((s) => s.id === "assignments")!;
   const matches = SECTIONS.filter((s) => s.id !== "home" && pathname.startsWith(s.base));
   return matches.sort((a, b) => b.base.length - a.base.length)[0] || SECTIONS[0];

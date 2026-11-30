@@ -8,7 +8,7 @@ import { PageLoader } from "@/components/brand/Logo";
 // Picks the workspace by role.
 //   teacher / institution_admin → /teacher/** inside TeacherShell
 //   everyone else (students)    → /student/** (student workspace is being rebuilt)
-const TEACHER_SHARED = ["/teacher", "/access", "/dashboard", "/viva/results"];
+const TEACHER_SHARED = ["/teacher", "/access", "/viva/results"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "";

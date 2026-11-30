@@ -429,7 +429,7 @@ export default function ProfileFileStoragePage() {
                   </div>
                 ) : (
                   <>
-                    <Link href={`/dashboard/${doc._id}`} className="min-w-0 flex-1 cursor-pointer">
+                    <Link href={`/topics/${doc._id}`} className="min-w-0 flex-1 cursor-pointer">
                       <p className="flex items-center gap-1 truncate font-medium text-white transition-colors group-hover:text-blue-400">
                         {doc.fileName}
                         <ArrowUpRight size={14} className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />

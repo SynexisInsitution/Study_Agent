@@ -10,6 +10,7 @@
  */
 
 import { CallbackHandler } from "langfuse-langchain";
+import { observeOpenAI } from "langfuse";
 
 let _handler = null;
 let _initTried = false;
@@ -65,4 +66,27 @@ export function lfCallbacks() {
   return h ? [h] : [];
 }
 
-export default { langfuseHandler, lfConfig, lfCallbacks };
+/**
+ * Wrap a raw OpenAI SDK client so its calls are traced in Langfuse.
+ * Passes keys + base URL explicitly (the SDK only reads LANGFUSE_BASEURL,
+ * so LANGFUSE_BASE_URL would otherwise be ignored and traces go to EU).
+ * Returns the plain client when keys are missing.
+ */
+export function lfObserveOpenAI(client, generationName) {
+  const publicKey = process.env.LANGFUSE_PUBLIC_KEY;
+  const secretKey = process.env.LANGFUSE_SECRET_KEY;
+  if (!publicKey || !secretKey) return client;
+  return observeOpenAI(client, {
+    generationName,
+    clientInitParams: {
+      publicKey,
+      secretKey,
+      baseUrl:
+        process.env.LANGFUSE_BASE_URL ||
+        process.env.LANGFUSE_BASEURL ||
+        "https://cloud.langfuse.com",
+    },
+  });
+}
+
+export default { langfuseHandler, lfConfig, lfCallbacks, lfObserveOpenAI };

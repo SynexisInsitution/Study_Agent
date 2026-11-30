@@ -434,7 +434,7 @@ function Docs({ classId, all, direct, size, reload }: { classId: string; all: Te
           {assigned.map((d) => {
             const a = d.classes.find((x) => x._id === classId)!;
             return row(d, `${a.sections} of ${d.sections} sections open to all ${size} students`, <>
-              <Link href={`/dashboard/${d._id}`} className={btn.ghost}>Open</Link>
+              <Link href={`/teacher/docs/${d._id}`} className={btn.ghost}>Open</Link>
               <Link href={`/access/${d._id}?view=sections`} className={btn.ghost}>Edit sections</Link>
             </>);
           })}

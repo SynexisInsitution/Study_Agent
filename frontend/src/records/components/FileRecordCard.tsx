@@ -69,7 +69,7 @@ export function FileRecordCard({
             ))
           )}
           <div className="p-4 bg-gray-900/30">
-            <Link href={`/dashboard/${file.fileId}`} className="inline-flex items-center gap-2 text-sm text-purple-400 hover:text-purple-300 font-medium transition-colors">
+            <Link href={`/topics/${file.fileId}`} className="inline-flex items-center gap-2 text-sm text-purple-400 hover:text-purple-300 font-medium transition-colors">
               <Target size={14} />
               {notAttempted.length > 0
                 ? `Practice ${notAttempted.length} unattempted topic${notAttempted.length > 1 ? "s" : ""}`

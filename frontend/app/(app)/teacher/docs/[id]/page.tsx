@@ -82,7 +82,22 @@ export default function DocPage() {
         title={d.doc.fileName}
         sub={`Uploaded ${new Date(d.doc.uploadedAt).toLocaleDateString()}`}
         actions={<>
-          <Link href={`/dashboard/${id}`} className={btn.ghost}><ExternalLink size={15} /> Open</Link>
+          <button
+            type="button"
+            className={btn.ghost}
+            onClick={async () => {
+              // Open a tab synchronously so the browser doesn't block it as a popup.
+              const tab = window.open("", "_blank");
+              try {
+                const { data } = await api.get(`/api/files/${id}/download`);
+                if (!data?.url) throw new Error("No URL");
+                if (tab) tab.location.href = data.url; else window.open(data.url, "_blank");
+              } catch (e) {
+                tab?.close();
+                alert(errMsg(e, "Couldn't open PDF"));
+              }
+            }}
+          ><ExternalLink size={15} /> Open</button>
           <Link href={`/access/${id}?view=sections`} className={btn.ghost}><Settings2 size={15} /> Manage sections</Link>
         </>}
       />

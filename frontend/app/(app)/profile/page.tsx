@@ -291,7 +291,7 @@ export default function ProfilePage() {
                         <FileText className="text-purple-400" size={20} />
                       </div>
                       <div className="min-w-0">
-                        <Link href={`/dashboard/${doc._id}`} className="block text-white font-medium truncate hover:text-purple-400 transition-colors">
+                        <Link href={`/topics/${doc._id}`} className="block text-white font-medium truncate hover:text-purple-400 transition-colors">
                           {doc.fileName}
                         </Link>
                         <p className="text-gray-500 text-xs mt-1">
@@ -364,7 +364,7 @@ export default function ProfilePage() {
                       <Share2 className="text-teal-400" size={20} />
                     </div>
                     <div className="min-w-0">
-                      <Link href={`/dashboard/${doc._id}`} className="block text-white font-medium truncate hover:text-teal-400 transition-colors">
+                      <Link href={`/topics/${doc._id}`} className="block text-white font-medium truncate hover:text-teal-400 transition-colors">
                         {doc.fileName}
                       </Link>
                       <p className="text-gray-500 text-xs mt-1">

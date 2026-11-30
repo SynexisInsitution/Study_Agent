@@ -25,7 +25,7 @@ export function LiveVivaScreen({ sessionId }: { sessionId: string }) {
   const s = v.session;
   const started = v.phase !== "ready";
   const finished = s?.status === "completed";
-  const exit = () => router.push(s?.fileId ? `/dashboard/${s.fileId}` : "/home");
+  const exit = () => router.push("/home");
 
   return (
     <div ref={boxRef} className="fixed inset-0 z-50 bg-neutral-950 text-white flex flex-col">

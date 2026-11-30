@@ -9,6 +9,7 @@
  * (same access rules as chat, resolved server-side).
  */
 import OpenAI from "openai";
+import { lfObserveOpenAI } from "../services/langfuse.js";
 import Topic from "../models/topic.js";
 import EvaluationSession from "./evaluationSession.js";
 import { resolveChatAccess, tierOfTopic, TIER } from "../services/accessPolicyService.js";
@@ -24,7 +25,7 @@ const MAX_QUESTIONS = 10;
 const EXCERPT_CHARS = 1200;
 
 let _openai = null;
-const openai = () => (_openai ??= new OpenAI({ apiKey: process.env.OPENAI_API_KEY }));
+const openai = () => (_openai ??= lfObserveOpenAI(new OpenAI({ apiKey: process.env.OPENAI_API_KEY }), "evaluation"));
 
 async function askJSON(userPrompt, temperature = 0.3) {
   const res = await openai().chat.completions.create({

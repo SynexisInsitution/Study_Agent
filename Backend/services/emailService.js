@@ -7,7 +7,7 @@ const resend = new Resend(process.env.RESEND_API_KEY );
 
 export const sendAssignmentEmail = async (toEmail, inviterName, fileName, fileId) => {
   const loginUrl = process.env.FRONTEND_URL || "http://localhost:3000";
-  const fileUrl = `${loginUrl}/dashboard/${fileId}`;
+  const fileUrl = `${loginUrl}/topics/${fileId}`;
 
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #333;">
