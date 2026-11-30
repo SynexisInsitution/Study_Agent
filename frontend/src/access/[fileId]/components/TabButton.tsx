@@ -14,7 +14,7 @@ export function TabButton({
     <button
       onClick={onClick}
       className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm ${
-        active ? "border-indigo-500 text-white" : "border-transparent text-gray-400 hover:text-white"
+        active ? "border-rust text-char" : "border-transparent text-stone hover:text-char"
       }`}
     >
       {icon} {children}

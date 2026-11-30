@@ -391,7 +391,7 @@ If NO knowledge exchange happened (e.g. just asking for explanation, general que
           const folder = await Folder.findOneAndUpdate(
             { fileId: resolvedFileId },
             { $setOnInsert: { userId, fileId: resolvedFileId } },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: "after" }
           );
 
           const existingTopicIdx = folder.topics.findIndex(
@@ -458,7 +458,7 @@ If NO knowledge exchange happened (e.g. just asking for explanation, general que
     await ChatSession.findOneAndUpdate(
       { chatId, userId },
       updatePayload,
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
 
     // ─── Update conversation memory ───────────────────────────────────────

@@ -23,7 +23,9 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     // LOGIC:
     // If Authenticated AND on /login → go to /home
     if (isAuthenticated && isLoginPage) {
-      router.push('/home');
+      let role = null;
+      try { role = JSON.parse(user || '{}')?.role; } catch {}
+      router.push(role === 'teacher' || role === 'institution_admin' ? '/teacher' : '/student');
     }
     // If NOT Authenticated AND on a protected route (not /login, not /) → go to /login
     else if (!isAuthenticated && !isLoginPage && !isLandingPage) {

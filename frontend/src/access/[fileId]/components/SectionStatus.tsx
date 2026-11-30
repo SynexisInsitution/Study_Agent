@@ -9,7 +9,7 @@ export function SectionStatus({ section, onReparse }: { section: Section; onRepa
 
   if (status === "parsing") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-950 px-2.5 py-1 text-xs text-amber-300">
+      <span className="inline-flex items-center gap-1 rounded-full bg-[#d9a441]/15 px-2.5 py-1 text-xs text-[#8a6417]">
         <Loader2 className="animate-spin" size={12} />
         Parsing{typeof section.parseProgress === "number" ? ` ${section.parseProgress}%` : "…"}
       </span>
@@ -18,13 +18,13 @@ export function SectionStatus({ section, onReparse }: { section: Section; onRepa
   if (status === "parsed") {
     return (
       <span className="inline-flex items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950 px-2.5 py-1 text-xs text-emerald-300">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#2f6f6a]/10 px-2.5 py-1 text-xs text-[#2f6f6a]">
           <CheckCircle2 size={12} /> Parsed{section.topicsCreated ? ` · ${section.topicsCreated} topics` : ""}
         </span>
         <button
           onClick={onReparse}
           title="Re-parse this section (e.g. after changing the parser model)"
-          className="rounded-full p-1 text-gray-500 hover:bg-gray-800 hover:text-emerald-300"
+          className="rounded-full p-1 text-stone hover:bg-paper hover:text-[#2f6f6a]"
         >
           <RefreshCw size={12} />
         </button>
@@ -36,7 +36,7 @@ export function SectionStatus({ section, onReparse }: { section: Section; onRepa
       <button
         onClick={onReparse}
         title={section.parseError || "Parse failed — click to retry"}
-        className="inline-flex items-center gap-1 rounded-full bg-red-950 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900"
+        className="inline-flex items-center gap-1 rounded-full bg-rust/10 px-2.5 py-1 text-xs text-rust hover:bg-rust/15"
       >
         <AlertTriangle size={12} /> Failed · retry
       </button>
@@ -45,7 +45,7 @@ export function SectionStatus({ section, onReparse }: { section: Section; onRepa
   return (
     <button
       onClick={onReparse}
-      className="inline-flex items-center gap-1 rounded-full bg-gray-800 px-2.5 py-1 text-xs text-gray-300 hover:bg-gray-700"
+      className="inline-flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 text-xs text-char hover:bg-line"
     >
       <RefreshCw size={12} /> Parse
     </button>

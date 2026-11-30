@@ -158,7 +158,9 @@ export async function startViva({
     .map((q) => {
       const b = byRef.get(q.topicRef) || blocks[0];
       return {
-        topicTitle: b.title,
+        // specific concept the question tests; the broader outline heading is kept as parentTopic
+        topicTitle: String(q.concept || "").trim().slice(0, 80) || b.title,
+        parentTopic: b.title,
         question: q.question,
         referenceAnswer: q.referenceAnswer || "",
         keyPoints: Array.isArray(q.keyPoints) ? q.keyPoints : [],
@@ -262,3 +264,5 @@ export async function finishViva(session) {
   await session.save();
   return session;
 }
+
+export { askJSON };

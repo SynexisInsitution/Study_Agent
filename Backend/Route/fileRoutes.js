@@ -129,7 +129,7 @@ router.post("/files/upload", upload.single("file"), async (req, res) => {
           totalTopics: 0,
           completedAt: new Date(),
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: "after" }
       );
 
       console.log(`✅ [DEDUP] File ${userFile._id} ready (${totalPages} pages). Define sections to parse.\n`);
@@ -166,7 +166,7 @@ router.post("/files/upload", upload.single("file"), async (req, res) => {
         totalTopics: 0,
         completedAt: new Date(),
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
 
     console.log(`✅ [UPLOAD] File ${userFile._id} stored (${totalPages} pages). Define sections to parse.`);

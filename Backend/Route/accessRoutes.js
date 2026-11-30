@@ -271,7 +271,7 @@ router.post("/access/:fileId/grants", async (req, res) => {
         grantedBy: String(req.user.userId),
         status: "active",
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     );
 
     res.json({ success: true, grant });

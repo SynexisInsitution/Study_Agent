@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- Standalone animated loader (works in <img>, emails that allow SVG, etc.) -->
+  <g stroke="#1c1a17" stroke-width="3.5" stroke-linecap="round">
+    <path d="M24 24V8.5"/><path d="M24 24 37.4 31.75"/><path d="M24 24 10.6 31.75"/>
+  </g>
+  <circle cx="24" cy="24" r="6" fill="#f5f0e8" stroke="#1c1a17" stroke-width="3.5"/>
+  <circle cx="24" cy="8" r="5" fill="#1c1a17">
+    <animate attributeName="fill" values="#c4622d;#1c1a17;#1c1a17" dur="1.2s" calcMode="discrete" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="37.86" cy="32" r="5" fill="#1c1a17">
+    <animate attributeName="fill" values="#1c1a17;#c4622d;#1c1a17" dur="1.2s" calcMode="discrete" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="10.14" cy="32" r="5" fill="#1c1a17">
+    <animate attributeName="fill" values="#1c1a17;#1c1a17;#c4622d" dur="1.2s" calcMode="discrete" repeatCount="indefinite"/>
+  </circle>
+</svg>

@@ -1,14 +1,46 @@
 @import "tailwindcss";
+@source "../components";
+@source "../src";
 
 :root {
   --background: #ffffff;
   --foreground: #171717;
 }
 
-@theme {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+@theme inline {
+  --font-sans: var(--font-geist-sans), "Inter", system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-instrument-serif), Georgia, serif;
+  --font-label: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
+
+/* Colors stay non-inline so the dark theme can override them */
+@theme {
+  --color-ink: #0a0e17;
+  --color-ink-2: #111725;
+  --color-cream: #f3ede2;
+  --color-amber: #f0a447;
+  --color-mist: #9aa3b2;
+  --color-paper: #f5f0e8;
+  --color-paper-2: #fbf8f2;
+  --color-rust: #c4622d;
+  --color-rust-dark: #a84f20;
+  --color-char: #1c1a17;
+  --color-stone: #6b645b;
+  --color-line: #e2d9cb;
+}
+
+[data-theme="dark"] {
+  --color-paper: #12110f;
+  --color-paper-2: #1c1a17;
+  --color-char: #f3ede2;
+  --color-stone: #a8a094;
+  --color-line: #34302a;
+  --color-rust: #e07a3f;
+  --color-rust-dark: #f08d52;
+}
+
+
 
 @media (prefers-color-scheme: dark) {
   :root {
@@ -26,3 +58,59 @@ body {
   background: var(--background);
   font-family: 'Inter', Arial, Helvetica, sans-serif;
 }
+
+/* Editorial film grain overlay */
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { animation: none !important; transition: none !important; }
+}
+
+/* Synexis loader: the rust highlight hops node → node */
+@keyframes syn-hop {
+  0%, 30%   { fill: var(--color-rust); transform: scale(1.12); }
+  33.4%, 100% { fill: currentColor; transform: scale(1); }
+}
+.syn-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: syn-hop 1.2s steps(1, end) infinite;
+}
+.syn-node:nth-of-type(2) { animation-delay: 0.4s; }
+.syn-node:nth-of-type(3) { animation-delay: 0.8s; }
+@media (prefers-reduced-motion: reduce) {
+  .syn-node { animation-duration: 3s !important; }
+}
+
+/* App workspace surface: whiter, softer than the landing paper */
+.app-surface {
+  --color-paper: #f6f5f2;
+  --color-paper-2: #ffffff;
+  --color-line: #ece7df;
+  --color-stone: #75706a;
+}
+[data-theme="dark"] .app-surface {
+  --color-paper: #121110;
+  --color-paper-2: #1b1a18;
+  --color-line: #2d2a26;
+  --color-stone: #a8a094;
+}
+
+@utility card {
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(28, 26, 23, 0.04), 0 6px 20px rgba(28, 26, 23, 0.04);
+}
+
+@keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+@keyframes popIn { from { opacity: 0; transform: translateY(6px) scale(.98) } to { opacity: 1; transform: none } }

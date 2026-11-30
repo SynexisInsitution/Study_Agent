@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "StudyAgent — AI Study Assistant",
+  title: "Synexis — AI Study Assistant",
   description: "Your personalized AI tutor powered by your own documents.",
 };
 

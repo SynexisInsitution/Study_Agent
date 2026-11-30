@@ -10,6 +10,7 @@ const memberSchema = new mongoose.Schema(
   {
     name: { type: String, trim: true, default: "" },
     email: { type: String, required: true, lowercase: true, trim: true },
+    joinedAt: { type: Date, default: null }, // set when the student accepts the invitation
   },
   { _id: false }
 );
@@ -20,6 +21,9 @@ const studentGroupSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 120 },
     description: { type: String, trim: true, default: "", maxlength: 500 },
     members: { type: [memberSchema], default: [] },
+    // Archived classes are hidden from lists, panels and dashboards; data is kept.
+    archived: { type: Boolean, default: false, index: true },
+    archivedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

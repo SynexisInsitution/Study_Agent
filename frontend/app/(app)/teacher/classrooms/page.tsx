@@ -1,0 +1,89 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Plus, Users, Archive } from "lucide-react";
+import { Loader } from "@/components/brand/Logo";
+import { useConfirm } from "@/components/teacher/ConfirmDialog";
+import { classroomApi, type ClassroomSummary, PageHeader, Empty, btn, input, errMsg, CLASSROOMS_CHANGED, notifyClassroomsChanged } from "@/components/teacher/classrooms";
+
+export default function ClassroomsPage() {
+  const [list, setList] = useState<ClassroomSummary[] | null>(null);
+  const [error, setError] = useState("");
+  const [q, setQ] = useState("");
+
+  useEffect(() => {
+    const load = () => classroomApi.list().then(setList).catch((e) => { setError(errMsg(e, "Couldn't load classrooms")); setList([]); });
+    load();
+    window.addEventListener(CLASSROOMS_CHANGED, load);
+    return () => window.removeEventListener(CLASSROOMS_CHANGED, load);
+  }, []);
+
+  const [confirm, dialog] = useConfirm();
+  const archive = async (e: React.MouseEvent, c: ClassroomSummary) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const ok = await confirm({
+      title: `Archive "${c.name}"?`,
+      message: <>The class and its <b className="text-char">{c.memberCount} students</b> will be hidden from your dashboard, lists and side panel. Nothing is deleted — restore it any time from <b className="text-char">Archived</b>.</>,
+      confirmLabel: "Archive classroom", tone: "warning", icon: "archive",
+      onConfirm: () => classroomApi.setArchived(c._id, true),
+    });
+    if (ok) notifyClassroomsChanged();
+  };
+
+  const shown = (list || []).filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const totalStudents = (list || []).reduce((n, c) => n + (c.memberCount || 0), 0);
+
+  return (
+    <div className="w-full px-5 lg:px-7 py-5 space-y-5">
+      {dialog}
+      <PageHeader
+        crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Classrooms" }]}
+        title="All classrooms"
+        sub={list ? `${list.length} classrooms · ${totalStudents} students` : undefined}
+        actions={<>
+          <Link href="/teacher/classrooms/archived" className={btn.ghost}><Archive size={15} /> Archived</Link>
+          <Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link>
+        </>}
+      />
+
+      {list && list.length > 0 && (
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search classrooms…" className={`${input} max-w-sm`} />
+      )}
+
+      {list === null ? (
+        <div className="py-20 flex justify-center"><Loader size={44} /></div>
+      ) : error ? (
+        <p role="alert" className="border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>
+      ) : list.length === 0 ? (
+        <Empty title="No classrooms yet">
+          Create your first classroom and add students by email.
+          <div className="mt-5"><Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link></div>
+        </Empty>
+      ) : (
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {shown.map((c) => (
+            <Link key={c._id} href={`/teacher/classrooms/${c._id}`} className="group card p-6 hover:border-rust transition-colors">
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="font-semibold text-lg truncate group-hover:text-rust">{c.name}</h2>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span className="font-label text-xs rounded-full bg-paper px-2.5 py-1 flex items-center gap-1"><Users size={12} /> {c.memberCount}</span>
+                  <button type="button" onClick={(e) => archive(e, c)} title="Archive classroom" aria-label={`Archive ${c.name}`}
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-stone opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-paper hover:text-rust transition cursor-pointer">
+                    <Archive size={14} />
+                  </button>
+                </span>
+              </div>
+              <p className="text-sm text-stone mt-2 line-clamp-2 min-h-[2.5rem]">{c.description || "No description"}</p>
+              <p className="font-label text-[11px] uppercase tracking-[0.15em] text-stone mt-5">
+                Updated {c.updatedAt ? new Date(c.updatedAt).toLocaleDateString() : "—"}
+              </p>
+            </Link>
+          ))}
+          {shown.length === 0 && <p className="text-sm text-stone">No classroom matches “{q}”.</p>}
+        </div>
+      )}
+    </div>
+  );
+}

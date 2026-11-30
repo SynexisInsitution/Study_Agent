@@ -112,43 +112,43 @@ export function BulkAssignModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div className="bg-gray-900 border border-gray-700 rounded-xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-800">
-          <h3 className="text-lg font-semibold text-white flex items-center gap-2">
-            {mode === "group" ? <Users size={18} className="text-purple-400" /> : <FileSpreadsheet size={18} className="text-green-400" />}
+    <div className="fixed inset-0 bg-char/40 z-50 flex items-center justify-center p-4">
+      <div className="bg-paper border border-line rounded-xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-line">
+          <h3 className="text-lg font-semibold text-char flex items-center gap-2">
+            {mode === "group" ? <Users size={18} className="text-[#6b5ca5]" /> : <FileSpreadsheet size={18} className="text-[#2f6f6a]" />}
             {mode === "group" ? "Assign a student group" : "Assign from Excel"}
           </h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-white"><X size={20} /></button>
+          <button onClick={onClose} className="text-stone hover:text-char"><X size={20} /></button>
         </div>
 
         <div className="px-6 py-4 space-y-3">
           {mode === "group" ? (
             groups.length === 0 && !loading ? (
-              <p className="text-sm text-gray-400">
+              <p className="text-sm text-stone">
                 You have no groups yet. Create one in{" "}
-                <a href="/profile/groups" className="text-purple-400 hover:underline">Profile → Student Groups</a>.
+                <a href="/profile/groups" className="text-[#6b5ca5] hover:underline">Profile → Student Groups</a>.
               </p>
             ) : (
               <select
                 value={groupId}
                 onChange={(e) => pickGroup(e.target.value)}
-                className="w-full rounded-md border border-gray-700 bg-black px-3 py-2 text-sm text-white [color-scheme:dark]"
+                className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-char [color-scheme:dark]"
               >
-                <option value="" className="bg-gray-950 text-gray-200">Select a group…</option>
+                <option value="" className="bg-paper-2 text-char">Select a group…</option>
                 {groups.map((g) => (
-                  <option key={g._id} value={g._id} className="bg-gray-950 text-gray-200">{g.name} ({g.memberCount})</option>
+                  <option key={g._id} value={g._id} className="bg-paper-2 text-char">{g.name} ({g.memberCount})</option>
                 ))}
               </select>
             )
           ) : (
-            <div className="flex items-center gap-3 rounded-lg border border-dashed border-gray-700 bg-gray-950 px-3 py-3">
-              <span className="text-sm text-gray-400 flex-1">
-                {sourceLabel || <>Upload .xlsx or .csv with <b className="text-gray-300">Name</b> and <b className="text-gray-300">Email</b> columns</>}
+            <div className="flex items-center gap-3 rounded-lg border border-dashed border-line bg-paper-2 px-3 py-3">
+              <span className="text-sm text-stone flex-1">
+                {sourceLabel || <>Upload .xlsx or .csv with <b className="text-char">Name</b> and <b className="text-char">Email</b> columns</>}
               </span>
               <button
                 onClick={() => fileRef.current?.click()}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-green-900/30 text-green-400 hover:bg-green-900/50"
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#2f6f6a]/10 text-[#2f6f6a] hover:bg-[#2f6f6a]/15"
               >
                 {sourceLabel ? "Choose another" : "Choose file"}
               </button>
@@ -161,15 +161,15 @@ export function BulkAssignModal({
               />
             </div>
           )}
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {error && <p className="text-sm text-rust">{error}</p>}
         </div>
 
-        {loading && <div className="py-8 flex justify-center"><Loader2 className="animate-spin text-gray-500" /></div>}
+        {loading && <div className="py-8 flex justify-center"><Loader2 className="animate-spin text-stone" /></div>}
 
         {!loading && members.length > 0 && (
           <>
-            <div className="px-6 flex items-center justify-between text-xs text-gray-400">
-              <button onClick={toggleAll} disabled={!selectable.length} className="hover:text-white disabled:opacity-50">
+            <div className="px-6 flex items-center justify-between text-xs text-stone">
+              <button onClick={toggleAll} disabled={!selectable.length} className="hover:text-char disabled:opacity-50">
                 {allOn ? "Deselect all" : "Select all"}
               </button>
               <span>{selected.size} of {members.length} selected</span>
@@ -183,16 +183,16 @@ export function BulkAssignModal({
                     <button
                       onClick={() => !isAlready && toggle(m.email)}
                       disabled={isAlready}
-                      className="w-full flex items-center gap-3 px-3 py-2 rounded-lg bg-gray-950 border border-gray-800 text-left disabled:opacity-50"
+                      className="w-full flex items-center gap-3 px-3 py-2 rounded-lg bg-paper-2 border border-line text-left disabled:opacity-50"
                     >
-                      <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${on ? "bg-indigo-600 border-indigo-600" : "border-gray-600"}`}>
-                        {on && <Check size={12} className="text-white" />}
+                      <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${on ? "bg-rust border-rust" : "border-line"}`}>
+                        {on && <Check size={12} className="text-char" />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm text-white truncate">{m.name || m.email}</span>
-                        {m.name && <span className="block text-xs text-gray-500 truncate">{m.email}</span>}
+                        <span className="block text-sm text-char truncate">{m.name || m.email}</span>
+                        {m.name && <span className="block text-xs text-stone truncate">{m.email}</span>}
                       </span>
-                      {isAlready && <span className="text-[10px] uppercase tracking-wide text-teal-400">Assigned</span>}
+                      {isAlready && <span className="text-[10px] uppercase tracking-wide text-[#2f6f6a]">Assigned</span>}
                     </button>
                   </li>
                 );
@@ -201,14 +201,14 @@ export function BulkAssignModal({
           </>
         )}
 
-        <div className="flex justify-end gap-2 px-6 py-4 border-t border-gray-800">
-          <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-gray-800">
+        <div className="flex justify-end gap-2 px-6 py-4 border-t border-line">
+          <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm text-stone hover:text-char hover:bg-paper">
             Cancel
           </button>
           <button
             onClick={assign}
             disabled={busy || !selected.size}
-            className="flex items-center gap-2 px-5 py-2 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
+            className="flex items-center gap-2 px-5 py-2 rounded-lg text-sm font-medium bg-rust hover:bg-rust-dark text-paper-2 disabled:opacity-50"
           >
             {busy && <Loader2 size={14} className="animate-spin" />}
             Assign {selected.size || ""} {selected.size === 1 ? "student" : "students"}

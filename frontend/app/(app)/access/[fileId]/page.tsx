@@ -11,23 +11,23 @@ export default function ManageAccessPage() {
   const a = useManageAccess(fileId);
 
   return (
-    <div className="h-full overflow-y-auto bg-black text-white">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6">
+    <div className="h-full overflow-y-auto bg-paper text-char">
+      <div className="w-full px-5 lg:px-8 py-6">
         <button
           onClick={() => router.back()}
-          className="mb-4 inline-flex items-center gap-1 text-sm text-gray-400 hover:text-white"
+          className="mb-4 inline-flex items-center gap-1 text-sm text-stone hover:text-char"
         >
           <ArrowLeft size={16} /> Back
         </button>
 
         <div className="mb-1 flex items-center gap-2">
-          <ShieldCheck className="text-indigo-400" size={22} />
-          <h1 className="text-2xl font-semibold">Manage Access</h1>
+          <ShieldCheck className="text-rust" size={22} />
+          <h1 className="font-label font-bold text-2xl tracking-tight">Manage access</h1>
         </div>
-        <p className="mb-6 text-sm text-gray-400">{a.fileName}</p>
+        <p className="mb-6 text-sm text-stone">{a.fileName}</p>
 
         {a.error && (
-          <div className="mb-4 rounded-md bg-red-950 px-3 py-2 text-sm text-red-300">{a.error}</div>
+          <div className="mb-4 rounded-md bg-rust/10 px-3 py-2 text-sm text-rust">{a.error}</div>
         )}
 
         {a.loading ? (

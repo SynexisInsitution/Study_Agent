@@ -44,7 +44,7 @@ router.post("/topics/process/:fileId", verifyToken, async (req, res) => {
         topicsCreated: 0,
         error: null,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
 
     // Start processing in background

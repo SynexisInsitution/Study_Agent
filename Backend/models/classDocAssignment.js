@@ -1,0 +1,31 @@
+import mongoose from "mongoose";
+
+/**
+ * ClassDocAssignment
+ *
+ * "This classroom studies these sections of this doc." Each class can get a
+ * different subset of sections (topics). Student SectionGrants are derived
+ * from the union of every class assignment they belong to.
+ */
+const sectionSchema = new mongoose.Schema(
+  {
+    sectionId: { type: mongoose.Schema.Types.ObjectId, ref: "PermissionSection", required: true },
+    mode: { type: String, enum: ["assign", "see", "full"], default: "assign" },
+  },
+  { _id: false }
+);
+
+const classDocAssignmentSchema = new mongoose.Schema(
+  {
+    teacherId: { type: String, required: true, index: true },
+    fileId: { type: String, required: true, index: true },
+    groupId: { type: String, required: true, index: true },
+    sections: { type: [sectionSchema], default: [] },
+  },
+  { timestamps: true }
+);
+
+classDocAssignmentSchema.index({ fileId: 1, groupId: 1 }, { unique: true });
+
+export default mongoose.models.ClassDocAssignment ||
+  mongoose.model("ClassDocAssignment", classDocAssignmentSchema);

@@ -19,6 +19,10 @@ import suggestionRoutes from "./suggestionRoutes.js";
 import recordsRoutes from "./recordsRoutes.js";
 import accessRoutes from "./accessRoutes.js";
 import groupRoutes from "./groupRoutes.js";
+import institutionRoutes from "./institutionRoutes.js";
+import teacherStudentRoutes from "./teacherStudentRoutes.js";
+import teacherDocRoutes from "./teacherDocRoutes.js";
+import notificationRoutes from "./notificationRoutes.js";
 import evaluationRoutes from "../evaluation/evaluationRoutes.js";
 import assignmentRoutes from "../evaluation/assignmentRoutes.js";
 import { verifyToken } from "../middleware/authMiddleware.js";
@@ -45,6 +49,16 @@ router.use(accessRoutes);
 
 // Student groups (reusable student lists)
 router.use(groupRoutes);
+
+// Institutions: teacher invitations and membership
+router.use(institutionRoutes);
+
+// Teacher views over their students
+router.use(teacherStudentRoutes);
+router.use(teacherDocRoutes);
+
+// Notifications + student classroom views
+router.use(notificationRoutes);
 
 // Voice viva / AI evaluation (Deepgram STT+TTS, gpt-4o-mini grader)
 router.use(assignmentRoutes);

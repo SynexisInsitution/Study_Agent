@@ -60,3 +60,40 @@ export const sendAssignmentEmail = async (toEmail, inviterName, fileName, fileId
     return { success: false, error };
   }
 };
+
+export const sendTeacherInviteEmail = async (toEmail, inviterName, institutionName, rawToken) => {
+  const baseUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+  const inviteUrl = `${baseUrl}/login?invite=${rawToken}`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #1c1a17; background: #f5f0e8;">
+      <h2 style="font-family: monospace; margin: 0 0 20px;">SYN<span style="color:#c4622d;">EXIS</span></h2>
+      <div style="background: #fbf8f2; border: 1px solid #e2d9cb; padding: 24px;">
+        <h3 style="margin-top: 0;">You're invited to teach on Synexis</h3>
+        <p style="font-size: 16px; line-height: 1.5;">
+          <strong>${inviterName}</strong> has invited you to join <strong>${institutionName}</strong> as a teacher.
+        </p>
+        <p style="font-size: 16px; line-height: 1.5;">Sign in with Google using <strong>${toEmail}</strong> to accept.</p>
+        <div style="text-align: center; margin: 28px 0 8px;">
+          <a href="${inviteUrl}" style="background: #c4622d; color: #fbf8f2; padding: 12px 24px; text-decoration: none; font-family: monospace; display: inline-block;">
+            Accept invite
+          </a>
+        </div>
+      </div>
+      <p style="font-size: 12px; color: #6b645b; text-align: center; margin-top: 16px;">This invite expires in 7 days.</p>
+    </div>
+  `;
+
+  try {
+    const data = await resend.emails.send({
+      from: "Synexis <onboarding@resend.dev>",
+      to: [toEmail],
+      subject: `${inviterName} invited you to teach at ${institutionName}`,
+      html,
+    });
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending invite email:", error);
+    return { success: false, error };
+  }
+};

@@ -19,7 +19,7 @@ export function useManageAccess(fileId: string) {
   // student data
   const [mySections, setMySections] = useState<MySection[]>([]);
 
-  const [tab, setTab] = useState<"users" | "permissions">("users");
+  const [tab, setTab] = useState<"classes" | "users" | "permissions">("classes");
 
   // `silent` refreshes (polling, after mutations) skip the loading skeleton so
   // the page doesn't flash/jitter — only the first load shows the skeleton.

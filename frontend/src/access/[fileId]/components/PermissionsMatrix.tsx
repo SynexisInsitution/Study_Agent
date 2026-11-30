@@ -8,15 +8,15 @@ import type { GrantByEmail, GrantMode, Mode, Section } from "../types";
 type Matrix = Record<string, Record<string, Mode>>; // email -> sectionId -> mode
 
 const MODE_STYLE: Record<Mode, string> = {
-  none: "border-gray-700 text-gray-500",
-  assign: "border-indigo-600/60 bg-indigo-900/30 text-indigo-200",
-  full: "border-emerald-600/60 bg-emerald-900/25 text-emerald-200",
-  see: "border-amber-600/50 bg-amber-900/20 text-amber-200",
+  none: "border-line text-stone",
+  assign: "border-rust/40 bg-rust/10 text-rust",
+  full: "border-[#2f6f6a]/40 bg-[#2f6f6a]/10 text-[#2f6f6a]",
+  see: "border-[#d9a441]/50 bg-[#d9a441]/15 text-[#8a6417]",
 };
 
 // Options must set their own colours: otherwise they inherit the select's
 // light mode text (e.g. indigo-200) on the browser's light popup → unreadable.
-const OPTION_CLS = "bg-gray-950 text-gray-200";
+const OPTION_CLS = "bg-paper-2 text-char";
 
 function buildMatrix(users: string[], sections: Section[], grants: GrantByEmail): Matrix {
   const m: Matrix = {};
@@ -40,7 +40,7 @@ function ModeSelect({
     <select
       value={value}
       onChange={(e) => e.target.value && onChange(e.target.value as Mode)}
-      className={`rounded-md border bg-black px-2 py-1 text-xs focus:outline-none [color-scheme:dark] ${value ? MODE_STYLE[value] : "border-gray-700 text-gray-400"} ${className}`}
+      className={`rounded-md border bg-paper px-2 py-1 text-xs focus:outline-none [color-scheme:dark] ${value ? MODE_STYLE[value] : "border-line text-stone"} ${className}`}
     >
       {placeholder && <option value="" className={OPTION_CLS}>{placeholder}</option>}
       <option value="none" className={OPTION_CLS}>No access</option>
@@ -156,44 +156,44 @@ export function PermissionsMatrix({
     <div className="space-y-3">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-2 rounded-md border border-gray-700 bg-black px-2 py-1.5 min-w-[200px] flex-1 max-w-xs">
-          <Search size={14} className="text-gray-500" />
+        <div className="flex items-center gap-2 rounded-md border border-line bg-paper px-2 py-1.5 min-w-[200px] flex-1 max-w-xs">
+          <Search size={14} className="text-stone" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search users..."
-            className="flex-1 bg-transparent text-xs text-white placeholder-gray-600 focus:outline-none"
+            className="flex-1 bg-transparent text-xs text-char placeholder-stone focus:outline-none"
           />
         </div>
 
-        <div className={`flex flex-wrap items-center gap-2 rounded-md border px-2 py-1.5 ${selectedList.length ? "border-indigo-700/60 bg-indigo-950/30" : "border-gray-800 opacity-60"}`}>
-          <span className="text-xs text-gray-300">{selectedList.length} selected — set</span>
+        <div className={`flex flex-wrap items-center gap-2 rounded-md border px-2 py-1.5 ${selectedList.length ? "border-rust/40 bg-rust/10" : "border-line opacity-60"}`}>
+          <span className="text-xs text-char">{selectedList.length} selected — set</span>
           <select
             value={bulkSection}
             onChange={(e) => setBulkSection(e.target.value)}
             disabled={!selectedList.length}
-            className="rounded-md border border-gray-700 bg-black px-2 py-1 text-xs [color-scheme:dark]"
+            className="rounded-md border border-line bg-paper px-2 py-1 text-xs [color-scheme:dark]"
           >
             <option value="all" className={OPTION_CLS}>All sections</option>
             {sections.map((s) => <option key={s._id} value={s._id} className={OPTION_CLS}>{s.title}</option>)}
           </select>
-          <span className="text-xs text-gray-500">to</span>
+          <span className="text-xs text-stone">to</span>
           <ModeSelect value={bulkMode} onChange={setBulkMode} />
           <button
             onClick={applyBulk}
             disabled={!selectedList.length}
-            className="rounded-md bg-gray-800 px-2.5 py-1 text-xs hover:bg-gray-700 disabled:opacity-50"
+            className="rounded-md bg-paper px-2.5 py-1 text-xs hover:bg-line disabled:opacity-50"
           >
             Apply
           </button>
         </div>
 
         <div className="ml-auto flex items-center gap-2">
-          {savedMsg && <span className="flex items-center gap-1 text-xs text-green-400"><Check size={13} />{savedMsg}</span>}
+          {savedMsg && <span className="flex items-center gap-1 text-xs text-[#2f6f6a]"><Check size={13} />{savedMsg}</span>}
           {dirtyUsers.length > 0 && (
             <button
               onClick={() => { setMatrix(initial); setSavedMsg(""); }}
-              className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-gray-400 hover:bg-gray-800 hover:text-white"
+              className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-stone hover:bg-paper hover:text-char"
             >
               <RotateCcw size={13} /> Discard
             </button>
@@ -201,7 +201,7 @@ export function PermissionsMatrix({
           <button
             onClick={save}
             disabled={saving || !dirtyUsers.length}
-            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md bg-rust px-3 py-1.5 text-xs font-medium hover:bg-rust-dark disabled:opacity-50"
           >
             {saving && <Loader2 className="animate-spin" size={13} />}
             Save changes{dirtyUsers.length ? ` (${dirtyUsers.length})` : ""}
@@ -210,20 +210,20 @@ export function PermissionsMatrix({
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-lg border border-gray-800">
+      <div className="overflow-x-auto rounded-lg border border-line">
         <table className="w-full text-xs">
-          <thead className="bg-black text-gray-400">
+          <thead className="bg-paper text-stone">
             <tr>
-              <th className="sticky left-0 z-10 bg-black px-3 py-2 text-left font-medium">
+              <th className="sticky left-0 z-10 bg-paper px-3 py-2 text-left font-medium">
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={allVisibleSelected} onChange={toggleAll} className="accent-indigo-600" />
+                  <input type="checkbox" checked={allVisibleSelected} onChange={toggleAll} className="accent-[#c4622d]" />
                   User
                 </label>
               </th>
               {sections.map((s) => (
                 <th key={s._id} className="px-3 py-2 text-left font-medium align-top min-w-[150px]">
-                  <div className="text-gray-200">{s.title}</div>
-                  <div className="text-[10px] text-gray-500 mb-1">pages {s.pageStart}–{s.pageEnd}</div>
+                  <div className="text-char">{s.title}</div>
+                  <div className="text-[10px] text-stone mb-1">pages {s.pageStart}–{s.pageEnd}</div>
                   <ModeSelect
                     value=""
                     placeholder={selectedList.length ? "Set selected…" : "Set all…"}
@@ -234,19 +234,19 @@ export function PermissionsMatrix({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-800">
+          <tbody className="divide-y divide-line">
             {visible.length === 0 && (
-              <tr><td colSpan={sections.length + 1} className="px-3 py-6 text-center text-gray-500">No matching users</td></tr>
+              <tr><td colSpan={sections.length + 1} className="px-3 py-6 text-center text-stone">No matching users</td></tr>
             )}
             {visible.map((u) => {
               const isSel = selected.has(u);
               return (
-                <tr key={u} className={isSel ? "bg-indigo-950/20" : "hover:bg-gray-900/50"}>
-                  <td className={`sticky left-0 z-10 px-3 py-2 ${isSel ? "bg-[#0d0f1f]" : "bg-gray-950"}`}>
+                <tr key={u} className={isSel ? "bg-rust/5" : "hover:bg-paper"}>
+                  <td className={`sticky left-0 z-10 px-3 py-2 ${isSel ? "bg-paper-2" : "bg-paper-2"}`}>
                     <label className="flex items-center gap-2 cursor-pointer">
-                      <input type="checkbox" checked={isSel} onChange={() => toggleUser(u)} className="accent-indigo-600" />
-                      <span className="text-gray-200 truncate max-w-[220px]">{u}</span>
-                      {dirtySet.has(u) && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" title="Unsaved changes" />}
+                      <input type="checkbox" checked={isSel} onChange={() => toggleUser(u)} className="accent-[#c4622d]" />
+                      <span className="text-char truncate max-w-[220px]">{u}</span>
+                      {dirtySet.has(u) && <span className="w-1.5 h-1.5 rounded-full bg-[#d9a441] shrink-0" title="Unsaved changes" />}
                     </label>
                   </td>
                   {sections.map((s) => (

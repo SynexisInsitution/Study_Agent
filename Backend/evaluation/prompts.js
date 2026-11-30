@@ -24,12 +24,14 @@ Rules:
 - Each question must be answerable in 30–60 seconds of speech.
 - Write a concise reference answer (2–4 sentences) using ONLY the material.
 - List 2–4 key points a good answer must mention.
+- Name the exact concept each question tests in 2–6 words (e.g. "Diameter of a binary tree", "Newton's third law"). Never use the chapter or document title as the concept.
 
 Return JSON:
 {
   "questions": [
     {
       "topicRef": "T1",
+      "concept": "specific concept tested",
       "question": "spoken question text",
       "referenceAnswer": "model answer",
       "keyPoints": ["point 1", "point 2"]
@@ -87,3 +89,13 @@ Return JSON:
   "weakTopics": ["topic titles to revise"],
   "nextSteps": ["concrete revision action"]
 }`;
+
+/** Name the specific concept each existing question tests (used to relabel old vivas). */
+export const conceptLabelsPrompt = ({ questions }) => `
+For each viva question below, name the exact concept it tests in 2–6 words
+(e.g. "Diameter of a binary tree", "Anagram check", "Newton's third law").
+Never return a chapter, book or document title.
+
+${questions.map((q, i) => `${i + 1}. [context: ${q.topic || "none"}] ${q.question}`).join("\n")}
+
+Return JSON: { "concepts": ["concept for 1", "concept for 2", ...] }`;

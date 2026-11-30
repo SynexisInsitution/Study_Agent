@@ -45,11 +45,11 @@ export function UserPermissionCard({
   }
 
   return (
-    <div className="rounded-lg border border-gray-800 bg-black p-3">
+    <div className="rounded-lg border border-line bg-paper p-3">
       <div className="mb-2 flex items-center justify-between">
         <span className="text-sm font-medium">{email}</span>
         <button onClick={save} disabled={saving}
-          className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1 text-xs hover:bg-indigo-700 disabled:opacity-50">
+          className="inline-flex items-center gap-1 rounded-md bg-rust px-3 py-1 text-xs hover:bg-rust-dark disabled:opacity-50">
           {saving ? <Loader2 className="animate-spin" size={12} /> : null}
           {saved ? "Saved" : "Save"}
         </button>
@@ -57,13 +57,13 @@ export function UserPermissionCard({
       <div className="space-y-1.5">
         {sections.map((s) => (
           <div key={s._id} className="flex items-center justify-between gap-2">
-            <span className="text-xs text-gray-300">
-              {s.title} <span className="text-gray-500">({s.pageStart}–{s.pageEnd})</span>
+            <span className="text-xs text-char">
+              {s.title} <span className="text-stone">({s.pageStart}–{s.pageEnd})</span>
             </span>
             <select
               value={modes[s._id] || "none"}
               onChange={(e) => setMode(s._id, e.target.value as Mode)}
-              className="rounded-md border border-gray-700 bg-gray-950 px-2 py-1 text-xs"
+              className="rounded-xl border border-line bg-paper-2 px-2 py-1 text-xs"
             >
               <option value="none">No access</option>
               <option value="assign">Assign (chat)</option>

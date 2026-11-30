@@ -92,31 +92,31 @@ export function PermissionsTab({
   return (
     <div className="space-y-6">
       {/* Sections */}
-      <section className="rounded-xl border border-gray-800 bg-gray-950 p-4">
+      <section className="rounded-xl border border-line bg-paper-2 p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-medium">Sections (page ranges)</h2>
-          <button onClick={suggestFromChapters} className="text-xs text-indigo-400 hover:underline">
+          <button onClick={suggestFromChapters} className="text-xs text-rust hover:underline">
             Suggest from chapters
           </button>
         </div>
 
         {sections.length === 0 && (
-          <p className="mb-3 text-sm text-gray-500">
+          <p className="mb-3 text-sm text-stone">
             No sections yet. Add page ranges like 1–10, 11–20. Each section is parsed on its
             own the moment you add it — the whole PDF is never parsed at once.
           </p>
         )}
 
-        <ul className="mb-4 divide-y divide-gray-800">
+        <ul className="mb-4 divide-y divide-line">
           {sections.map((s) => (
             <li key={s._id} className="flex items-center justify-between gap-3 py-2">
               <span className="text-sm">
                 <span className="font-medium">{s.title}</span>{" "}
-                <span className="text-gray-500">pages {s.pageStart}–{s.pageEnd}</span>
+                <span className="text-stone">pages {s.pageStart}–{s.pageEnd}</span>
               </span>
               <div className="flex items-center gap-3">
                 <SectionStatus section={s} onReparse={() => reparse(s._id)} />
-                <button onClick={() => removeSection(s._id)} className="text-gray-500 hover:text-red-400">
+                <button onClick={() => removeSection(s._id)} className="text-stone hover:text-rust">
                   <Trash2 size={16} />
                 </button>
               </div>
@@ -126,40 +126,40 @@ export function PermissionsTab({
 
         <form onSubmit={addSection} className="flex flex-wrap items-end gap-2">
           <div className="flex-1 min-w-[160px]">
-            <label className="block text-xs text-gray-500">Name</label>
+            <label className="block text-xs text-stone">Name</label>
             <input value={nsTitle} onChange={(e) => setNsTitle(e.target.value)} placeholder="Section 1"
-              className="w-full rounded-md border border-gray-700 bg-black px-2 py-1 text-sm" />
+              className="w-full rounded-md border border-line bg-paper px-2 py-1 text-sm" />
           </div>
           <div className="w-20">
-            <label className="block text-xs text-gray-500">From page</label>
+            <label className="block text-xs text-stone">From page</label>
             <input type="number" min={1} value={nsStart} onChange={(e) => setNsStart(e.target.value)}
-              className="w-full rounded-md border border-gray-700 bg-black px-2 py-1 text-sm" />
+              className="w-full rounded-md border border-line bg-paper px-2 py-1 text-sm" />
           </div>
           <div className="w-20">
-            <label className="block text-xs text-gray-500">To page</label>
+            <label className="block text-xs text-stone">To page</label>
             <input type="number" min={1} value={nsEnd} onChange={(e) => setNsEnd(e.target.value)}
-              className="w-full rounded-md border border-gray-700 bg-black px-2 py-1 text-sm" />
+              className="w-full rounded-md border border-line bg-paper px-2 py-1 text-sm" />
           </div>
           <button type="submit" disabled={savingSection}
-            className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1.5 text-sm hover:bg-indigo-700 disabled:opacity-50">
+            className="inline-flex items-center gap-1 rounded-md bg-rust px-3 py-1.5 text-sm hover:bg-rust-dark disabled:opacity-50">
             {savingSection ? <Loader2 className="animate-spin" size={14} /> : <Plus size={14} />} Add
           </button>
         </form>
       </section>
 
       {/* Per-user permissions */}
-      <section className="rounded-xl border border-gray-800 bg-gray-950 p-4">
+      <section className="rounded-xl border border-line bg-paper-2 p-4">
         <h2 className="mb-1 font-medium">Permissions per user</h2>
-        <p className="mb-4 text-xs text-gray-500">
+        <p className="mb-4 text-xs text-stone">
           Sections are parsed when you create them, so their topics are ready either way.
           Tick users to change many at once, or use a column&apos;s dropdown to set that section for everyone.
           <b> Assign</b> = they can chat about it. <b>Assign fully</b> = chat + read those PDF pages.
         </p>
 
         {assignedTo.length === 0 ? (
-          <p className="text-sm text-gray-500">Assign a user first (Assigned Users tab).</p>
+          <p className="text-sm text-stone">Assign a user first (Assigned Users tab).</p>
         ) : sections.length === 0 ? (
-          <p className="text-sm text-gray-500">Add at least one section above.</p>
+          <p className="text-sm text-stone">Add at least one section above.</p>
         ) : (
           <PermissionsMatrix
             // Remount (reset edits) only when users, section ids or saved grants change —
@@ -176,21 +176,21 @@ export function PermissionsTab({
       </section>
 
       {/* Knowledge graph */}
-      <section className="rounded-xl border border-gray-800 bg-gray-950 p-4">
+      <section className="rounded-xl border border-line bg-paper-2 p-4">
         <div className="mb-2 flex items-center gap-2">
-          <Network className="text-indigo-400" size={18} />
+          <Network className="text-rust" size={18} />
           <h2 className="font-medium">Knowledge graph</h2>
         </div>
-        <p className="mb-3 text-sm text-gray-400">
+        <p className="mb-3 text-sm text-stone">
           Build the prerequisite links once. A user scoped to (say) Section 2 can still get a needed
           definition from Section 1 — pulled from the graph, without an LLM call, without unlocking the
           rest of the book.
         </p>
         <button onClick={onBuildGraph} disabled={buildingGraph}
-          className="inline-flex items-center gap-1 rounded-md border border-indigo-500 px-3 py-1.5 text-sm text-indigo-300 hover:bg-indigo-950 disabled:opacity-50">
+          className="inline-flex items-center gap-1 rounded-md border border-rust px-3 py-1.5 text-sm text-rust hover:bg-rust/10 disabled:opacity-50">
           {buildingGraph ? <Loader2 className="animate-spin" size={14} /> : <Network size={14} />} Build knowledge graph
         </button>
-        {graphMsg && <p className="mt-2 text-sm text-gray-400">{graphMsg}</p>}
+        {graphMsg && <p className="mt-2 text-sm text-stone">{graphMsg}</p>}
       </section>
     </div>
   );

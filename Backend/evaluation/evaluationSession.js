@@ -7,7 +7,8 @@ import mongoose from "mongoose";
 
 const questionSchema = new mongoose.Schema(
   {
-    topicTitle: String,
+    topicTitle: String, // specific concept tested
+    parentTopic: { type: String, default: null }, // outline heading the question came from
     question: { type: String, required: true },
     referenceAnswer: String,
     keyPoints: [String],

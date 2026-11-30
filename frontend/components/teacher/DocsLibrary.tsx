@@ -1,0 +1,110 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { FileText, Upload, Search, School, Layers, Users, Loader2, AlertTriangle } from "lucide-react";
+import api from "@/lib/axios/api";
+import { Loader } from "@/components/brand/Logo";
+import { PageHeader, Empty, errMsg, btn } from "./classrooms";
+
+export type DocRow = {
+  _id: string; fileName: string; fileSize?: number; uploadedAt: string; pages: number | null;
+  sections: number; parsed: number; parsing: number; failed: number; topics: number; students: number;
+  classes: { _id: string; name: string; archived: boolean; sections: number; students: number }[];
+};
+
+const fmtSize = (b?: number) => (!b ? "" : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
+
+export function DocStatus({ d }: { d: Pick<DocRow, "sections" | "parsed" | "parsing" | "failed"> }) {
+  if (!d.sections) return <span className="text-[11px] font-label rounded-full bg-[#d9a441]/15 text-[#8a6417] px-2 py-0.5">No sections yet</span>;
+  if (d.parsing) return <span className="text-[11px] font-label rounded-full bg-line text-stone px-2 py-0.5 inline-flex items-center gap-1"><Loader2 size={10} className="animate-spin" />Parsing {d.parsed}/{d.sections}</span>;
+  if (d.failed) return <span className="text-[11px] font-label rounded-full bg-rust/12 text-rust px-2 py-0.5 inline-flex items-center gap-1"><AlertTriangle size={10} />{d.failed} failed</span>;
+  return <span className="text-[11px] font-label rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2 py-0.5">Ready · {d.parsed}/{d.sections}</span>;
+}
+
+export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly?: boolean }) {
+  const [docs, setDocs] = useState<DocRow[] | null>(null);
+  const [classes, setClasses] = useState<{ _id: string; name: string; students: number }[]>([]);
+  const [error, setError] = useState("");
+  const [q, setQ] = useState("");
+  const [cls, setCls] = useState("all");
+
+  useEffect(() => {
+    api.get("/api/teacher/docs").then((r) => { setDocs(r.data.docs); setClasses(r.data.classrooms); }).catch((e) => setError(errMsg(e, "Couldn't load docs")));
+  }, []);
+
+  if (error) return <div className="p-6"><p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p></div>;
+  if (!docs) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
+
+  const base = unassignedOnly ? docs.filter((d) => !d.classes.length) : docs;
+  const shown = base
+    .filter((d) => cls === "all" || (cls === "none" ? !d.classes.length : d.classes.some((c) => c._id === cls)))
+    .filter((d) => d.fileName.toLowerCase().includes(q.trim().toLowerCase()));
+  const totals = { topics: base.reduce((n, d) => n + d.topics, 0), sections: base.reduce((n, d) => n + d.sections, 0), unassigned: docs.filter((d) => !d.classes.length).length };
+
+  return (
+    <div className="w-full px-5 lg:px-8 py-6 space-y-5">
+      <PageHeader
+        crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Docs", href: "/teacher/docs" }, ...(unassignedOnly ? [{ label: "Unassigned" }] : [])]}
+        title={unassignedOnly ? "Unassigned docs" : "All docs"}
+        sub={unassignedOnly ? "Docs not assigned to any classroom yet" : `${docs.length} docs · ${totals.sections} sections · ${totals.topics} topics · ${totals.unassigned} unassigned`}
+        actions={<Link href="/teacher/docs/upload" className={btn.primary}><Upload size={15} /> Upload doc</Link>}
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
+        {!unassignedOnly && (
+          <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Classroom" className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
+            <option value="all">All classrooms</option>
+            {classes.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+            <option value="none">Not assigned</option>
+          </select>
+        )}
+        <label className="flex items-center gap-2 rounded-lg border border-line bg-paper-2 px-3 py-2 flex-1 min-w-[200px] max-w-sm focus-within:border-rust">
+          <Search size={14} className="text-stone" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search docs…" className="bg-transparent outline-none text-sm w-full" />
+        </label>
+        <span className="text-xs text-stone ml-auto">{shown.length} shown</span>
+      </div>
+
+      {!base.length ? (
+        <Empty title={unassignedOnly ? "Every doc is assigned to a class" : "No docs yet"}>
+          {!unassignedOnly && <>Upload a PDF, split it into sections, then assign sections to classrooms.<div className="mt-5"><Link href="/teacher/docs/upload" className={btn.primary}><Upload size={15} /> Upload doc</Link></div></>}
+        </Empty>
+      ) : (
+        <div className="grid md:grid-cols-2 2xl:grid-cols-3 gap-4">
+          {shown.map((d) => (
+            <Link key={d._id} href={`/teacher/docs/${d._id}`} className="card p-5 hover:border-rust/50 transition-colors flex flex-col group">
+              <div className="flex items-start gap-3">
+                <span className="w-11 h-11 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><FileText size={20} /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold truncate group-hover:text-rust" title={d.fileName}>{d.fileName}</p>
+                  <p className="text-xs text-stone mt-0.5">Uploaded {new Date(d.uploadedAt).toLocaleDateString()}{d.fileSize ? ` · ${fmtSize(d.fileSize)}` : ""}</p>
+                </div>
+                <DocStatus d={d} />
+              </div>
+              <div className="grid grid-cols-3 gap-2 mt-4 text-center">
+                {[[Layers, d.sections, "sections"], [FileText, d.topics, "topics"], [Users, d.students, "students"]].map(([I, v, l], i) => {
+                  const Icon = I as typeof Layers;
+                  return (
+                    <div key={i} className="rounded-lg bg-paper py-2">
+                      <p className="font-label font-bold text-lg leading-none flex items-center justify-center gap-1.5"><Icon size={13} className="text-stone" />{v as number}</p>
+                      <p className="text-[11px] text-stone mt-1">{l as string}</p>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-4 pt-3 border-t border-line flex flex-wrap gap-1.5 min-h-[28px]">
+                {d.classes.length ? d.classes.map((c) => (
+                  <span key={c._id} className={`text-[11px] rounded-full px-2 py-0.5 inline-flex items-center gap-1 ${c.archived ? "bg-line text-stone" : "bg-[#2f6f6a]/10 text-[#2f6f6a]"}`}>
+                    <School size={10} />{c.name} · {c.sections} sec
+                  </span>
+                )) : <span className="text-[11px] text-[#8a6417]">Not assigned to any classroom</span>}
+              </div>
+            </Link>
+          ))}
+          {!shown.length && <p className="text-sm text-stone">No docs match.</p>}
+        </div>
+      )}
+    </div>
+  );
+}

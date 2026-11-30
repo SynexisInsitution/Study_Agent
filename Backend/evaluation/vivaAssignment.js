@@ -16,6 +16,8 @@ const vivaAssignmentSchema = new mongoose.Schema(
     answerTimeSec: { type: Number, default: 90, min: 20, max: 300 }, // max speaking time per answer
     groupIds: [String],
     studentEmails: { type: [String], index: true }, // lowercase
+    dueAt: { type: Date, default: null },
+    reviewedAt: { type: Date, default: null }, // teacher marked submissions as reviewed
   },
   { timestamps: true }
 );

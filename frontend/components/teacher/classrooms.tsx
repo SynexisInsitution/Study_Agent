@@ -1,0 +1,97 @@
+"use client";
+
+// Classroom data + shared UI for teacher pages.
+// Backed by the existing StudentGroup API (/api/groups) until a Classroom model lands.
+
+import Link from "next/link";
+import api from "@/lib/axios/api";
+
+export type Member = { name: string; email: string };
+export type ClassroomSummary = { _id: string; name: string; description?: string; memberCount: number; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null };
+export type Classroom = { _id: string; name: string; description?: string; members: Member[]; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null };
+export type Doc = { _id: string; fileName: string; assignedTo?: string[]; uploadedAt?: string };
+
+export const CLASSROOMS_CHANGED = "synexis:classrooms-changed";
+export const notifyClassroomsChanged = () => window.dispatchEvent(new Event(CLASSROOMS_CHANGED));
+
+export const errMsg = (e: unknown, fallback: string) =>
+  (e as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
+
+export const classroomApi = {
+  list: async (archived = false) => (await api.get("/api/groups", { params: archived ? { archived: "true" } : {} })).data.groups as ClassroomSummary[],
+  get: async (id: string) => (await api.get(`/api/groups/${id}`)).data.group as Classroom,
+  create: async (body: { name: string; description?: string; members: Member[] }) =>
+    (await api.post("/api/groups", body)).data.group as Classroom,
+  setArchived: async (id: string, archived: boolean) => (await api.patch(`/api/groups/${id}`, { archived })).data.group as Classroom,
+  update: async (id: string, body: Partial<{ name: string; description: string; members: Member[] }>) =>
+    (await api.patch(`/api/groups/${id}`, body)).data.group as Classroom,
+  remove: async (id: string) => api.delete(`/api/groups/${id}`),
+  docs: async () => (await api.get("/api/files")).data.files as Doc[],
+};
+
+/** "a@x.com, B Name <b@y.com>\nc@z.com" → members */
+export function parseMembers(text: string): { members: Member[]; invalid: string[] } {
+  const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const members: Member[] = [];
+  const invalid: string[] = [];
+  for (const raw of text.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean)) {
+    const m = raw.match(/^(.*?)\s*<([^>]+)>$/);
+    const email = (m ? m[2] : raw).trim().toLowerCase();
+    const name = m ? m[1].trim() : "";
+    if (re.test(email)) members.push({ name, email });
+    else invalid.push(raw);
+  }
+  return { members, invalid };
+}
+
+// ─── Shared UI ─────────────────────────────────────────────────────────────
+export function PageHeader({ crumbs, title, sub, actions }: {
+  crumbs: { label: string; href?: string }[]; title: string; sub?: string; actions?: React.ReactNode;
+}) {
+  return (
+    <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="min-w-0">
+        <nav aria-label="Breadcrumb" className="font-label text-xs uppercase tracking-[0.18em] text-stone flex flex-wrap gap-2">
+          {crumbs.map((c, i) => (
+            <span key={i} className="flex gap-2">
+              {i > 0 && <span>/</span>}
+              {c.href ? <Link href={c.href} className="hover:text-rust">{c.label}</Link> : <span className="text-rust">{c.label}</span>}
+            </span>
+          ))}
+        </nav>
+        <h1 className="font-label font-bold text-2xl tracking-tight mt-1.5 truncate">{title}</h1>
+        {sub && <p className="text-stone mt-1">{sub}</p>}
+      </div>
+      {actions && <div className="flex gap-2 shrink-0">{actions}</div>}
+    </header>
+  );
+}
+
+export const btn = {
+  primary: "font-label rounded-lg inline-flex items-center gap-2 bg-rust text-paper-2 px-4 py-2.5 text-sm hover:bg-rust-dark transition-colors disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed",
+  ghost: "font-label inline-flex items-center gap-2 card px-4 py-2.5 text-sm hover:border-rust hover:text-rust transition-colors cursor-pointer disabled:opacity-40",
+  danger: "font-label rounded-lg inline-flex items-center gap-2 border border-rust/50 text-rust px-4 py-2.5 text-sm hover:bg-rust hover:text-paper-2 transition-colors cursor-pointer disabled:opacity-40",
+};
+
+export const input = "w-full bg-paper border border-line rounded-lg px-3 py-2.5 text-sm outline-none focus:border-rust";
+
+export function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
+  return (
+    <div className="card p-4">
+      <p className="text-xs font-medium text-stone">{label}</p>
+      <p className="font-label font-bold text-[28px] leading-none mt-2">{value}</p>
+      {hint && <p className="text-xs text-stone mt-1">{hint}</p>}
+    </div>
+  );
+}
+
+export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-dashed border-line bg-paper-2 p-10 text-center">
+      <p className="font-label font-semibold">{title}</p>
+      {children && <div className="text-sm text-stone mt-2">{children}</div>}
+    </div>
+  );
+}
+
+export const initials = (m: Member) => (m.name || m.email).trim()[0]?.toUpperCase() || "?";

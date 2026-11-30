@@ -16,7 +16,7 @@ export default function FileDashboardPage() {
   const d = useDashboard(fileId);
 
   return (
-    <div className="h-full overflow-y-auto bg-gradient-to-b from-neutral-950 via-neutral-900 to-neutral-950 flex flex-col">
+    <div className="h-full overflow-y-auto bg-paper flex flex-col">
       <DashboardHeader
         fileName={d.fileName}
         isOwner={d.isOwner}

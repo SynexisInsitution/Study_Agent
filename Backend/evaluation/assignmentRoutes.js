@@ -9,6 +9,7 @@
  *   POST   /evaluation/assignments/:id/start      student: start an attempt → viva session
  */
 import express from "express";
+import { notify, actorName } from "../services/notify.js";
 import mongoose from "mongoose";
 import UserFile from "../models/userFile.js";
 import PermissionSection from "../models/permissionSection.js";
@@ -125,7 +126,7 @@ router.get("/evaluation/assignments", async (req, res) => {
 router.post("/evaluation/assignments", async (req, res) => {
   try {
     const { userId } = me(req);
-    const { fileId, sectionId, title, emails = [], groupIds = [], count, difficulty, answerTimeSec } = req.body || {};
+    const { fileId, sectionId, title, emails = [], groupIds = [], count, difficulty, answerTimeSec, dueAt } = req.body || {};
     if (!(await ownsFile(fileId, userId))) return res.status(403).json({ success: false, message: "Only the owner can assign" });
 
     const sectionTitle = await sectionTitleOf(fileId, sectionId);
@@ -143,8 +144,16 @@ router.post("/evaluation/assignments", async (req, res) => {
       answerTimeSec: clampTime(answerTimeSec),
       groupIds: students.groupIds,
       studentEmails: students.emails,
+      dueAt: dueAt && !isNaN(new Date(dueAt)) ? new Date(dueAt) : null,
     });
 
+    const by = await actorName(userId);
+    await notify(students.emails, {
+      type: "viva_assigned", actorName: by,
+      title: `New viva: ${a.title}`,
+      body: `${a.count} questions · ${a.difficulty}${sectionTitle ? ` · ${sectionTitle}` : ""}${a.dueAt ? ` · due ${a.dueAt.toDateString()}` : ""}`,
+      link: "/student", data: { assignmentId: String(a._id), fileId: String(fileId) },
+    });
     res.json({ success: true, assignment: { _id: String(a._id), title: a.title, studentCount: students.emails.length } });
   } catch (err) {
     fail(res, err, "Could not create assignment");
@@ -164,6 +173,8 @@ router.patch("/evaluation/assignments/:id", async (req, res) => {
     if (b.count !== undefined) a.count = clampCount(b.count);
     if (b.difficulty !== undefined) a.difficulty = cleanDifficulty(b.difficulty);
     if (b.answerTimeSec !== undefined) a.answerTimeSec = clampTime(b.answerTimeSec);
+    if (b.dueAt !== undefined) a.dueAt = b.dueAt && !isNaN(new Date(b.dueAt)) ? new Date(b.dueAt) : null;
+    if (b.reviewed !== undefined) a.reviewedAt = b.reviewed ? new Date() : null;
     if (b.sectionId !== undefined) {
       a.sectionTitle = await sectionTitleOf(a.fileId, b.sectionId);
       a.sectionId = b.sectionId || null;
