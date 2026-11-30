@@ -21,6 +21,11 @@ const classDocAssignmentSchema = new mongoose.Schema(
     fileId: { type: String, required: true, index: true },
     groupId: { type: String, required: true, index: true },
     sections: { type: [sectionSchema], default: [] },
+    // Per-student exceptions inside this class: mode "none" blocks the section for that student
+    overrides: {
+      type: [new mongoose.Schema({ email: { type: String, lowercase: true }, sectionId: String, mode: { type: String, enum: ["none", "assign", "see", "full"] } }, { _id: false })],
+      default: [],
+    },
   },
   { timestamps: true }
 );

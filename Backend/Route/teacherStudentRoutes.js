@@ -10,6 +10,7 @@ import ChatSession from "../models/chatSession.js";
 import ChatMessage from "../models/chatMessage.js";
 import EvaluationSession from "../evaluation/evaluationSession.js";
 import VivaAssignment from "../evaluation/vivaAssignment.js";
+import { Homework, HomeworkSubmission } from "../models/homework.js";
 import { requireRole } from "../middleware/requireRole.js";
 import Notification from "../models/notification.js";
 import { notify, actorName } from "../services/notify.js";
@@ -386,6 +387,19 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
       docs,
       vivas,
       assignments: assignmentRows,
+      homework: await (async () => {
+        const hw = await Homework.find({ ownerId: teacherId, studentEmails: email }).sort({ createdAt: -1 }).lean();
+        const subs = await HomeworkSubmission.find({ email, homeworkId: { $in: hw.map((h) => String(h._id)) } }).lean();
+        return hw.map((h) => {
+          const s = subs.find((x) => x.homeworkId === String(h._id));
+          const pastDue = h.dueAt && new Date(h.dueAt) < new Date();
+          return {
+            _id: String(h._id), title: h.title, maxMarks: h.maxMarks, dueAt: h.dueAt, assignedAt: h.createdAt,
+            status: s ? (s.marks != null ? "graded" : "submitted") : pastDue ? "missing" : "pending",
+            marks: s ? s.marks : pastDue ? 0 : null, submittedAt: s?.submittedAt || null, late: !!(s && h.dueAt && s.submittedAt > h.dueAt), fileName: s?.fileName || "",
+          };
+        });
+      })(),
       chats: chats.slice(0, 15).map((c) => ({ chatId: c.chatId, title: c.title || "Untitled chat", doc: fileName[c.fileId] || "", updatedAt: c.updatedAt })),
     });
   } catch (err) {

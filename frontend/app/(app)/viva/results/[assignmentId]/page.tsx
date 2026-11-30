@@ -1,9 +1,12 @@
 "use client";
 
-import { useParams } from "next/navigation";
-import { VivaResults } from "@/src/viva";
+import { useEffect } from "react";
+import { useParams, useRouter } from "next/navigation";
 
-export default function VivaResultsPage() {
+/** Old results URL → the teacher results page. */
+export default function VivaResultsRedirect() {
   const { assignmentId } = useParams<{ assignmentId: string }>();
-  return <VivaResults assignmentId={assignmentId} />;
+  const router = useRouter();
+  useEffect(() => { router.replace(`/teacher/vivas/results/${assignmentId}`); }, [router, assignmentId]);
+  return null;
 }

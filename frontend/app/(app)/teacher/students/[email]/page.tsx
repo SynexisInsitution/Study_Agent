@@ -24,6 +24,7 @@ type Profile = {
       topics: { title: string; subtopics: number; score: number | null; answers: number; lastTested: string | null; missedPoints: number }[] }[];
   }[];
   vivas: { _id: string; doc: string; assignment: string; score: number | null; difficulty: string; date: string; summary: string; strengths: string[]; weakTopics: string[]; integrity: { tabSwitches: number; fullscreenExits: number } }[];
+  homework?: { _id: string; title: string; maxMarks: number; dueAt: string | null; assignedAt: string; status: "graded" | "submitted" | "missing" | "pending"; marks: number | null; submittedAt: string | null; late: boolean; fileName: string }[];
   assignments: { _id: string; title: string; doc: string; section: string; difficulty: string; assignedAt: string; status: "not_started" | "in_progress" | "completed"; score: number | null }[];
   chats: { chatId: string; title: string; doc: string; updatedAt: string }[];
   classStats: { classroom: string; classAvg: number | null; rank: number | null; ranked: number; size: number; percentile: number | null }[];
@@ -365,7 +366,38 @@ export default function StudentProfilePage() {
         )}
 
         {tab === "Assignments" && (
-          p.assignments.length ? (
+          <div className="space-y-5">
+          {(p.homework || []).length ? (
+            <div className="card overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="font-label text-[11px] uppercase tracking-[0.15em] text-stone text-left">
+                    {["Assignment", "Due", "Submitted", "Status", "Marks"].map((h) => <th key={h} className="font-normal px-4 py-3">{h}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.homework!.map((h) => (
+                    <tr key={h._id} className="border-t border-line hover:bg-paper/50">
+                      <td className="px-4 py-3">
+                        <Link href={h.submittedAt ? `/teacher/assignments/${h._id}/${encodeURIComponent(email)}` : `/teacher/assignments/${h._id}`} className="hover:text-rust">{h.title}</Link>
+                        {h.fileName && <span className="block text-xs text-stone truncate max-w-[240px]">{h.fileName}</span>}
+                      </td>
+                      <td className="px-4 py-3 text-stone">{h.dueAt ? fmt(h.dueAt) : "—"}</td>
+                      <td className="px-4 py-3 text-stone">{h.submittedAt ? fmt(h.submittedAt) : "—"}{h.late && <span className="block text-xs text-rust">late</span>}</td>
+                      <td className="px-4 py-3">
+                        <span className={`font-label text-xs px-2 py-1 border ${h.status === "graded" ? "border-[#2f6f6a]/40 text-[#2f6f6a]" : h.status === "submitted" ? "border-[#d9a441]/60 text-[#8a6417]" : h.status === "missing" ? "border-rust bg-rust text-paper-2" : "border-line text-stone"}`}>
+                          {h.status === "submitted" ? "to grade" : h.status === "pending" ? "not submitted" : h.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-label">{h.marks == null ? "—" : `${h.marks}/${h.maxMarks}`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <Empty title="No assignments for this student yet" />}
+          <h3 className="font-semibold pt-2">Vivas assigned</h3>
+          {p.assignments.length ? (
             <div className="card overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -390,7 +422,8 @@ export default function StudentProfilePage() {
                 </tbody>
               </table>
             </div>
-          ) : <Empty title="No assignments for this student yet" />
+          ) : <p className="text-sm text-stone">No vivas assigned.</p>}
+          </div>
         )}
 
         {tab === "Activity" && (

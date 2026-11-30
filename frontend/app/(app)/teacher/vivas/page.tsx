@@ -157,7 +157,7 @@ export default function VivasPage() {
                           <button onClick={() => patch(r._id, { reviewed: true })} disabled={busy === r._id} title="Mark submissions as reviewed"
                             className="font-label text-xs rounded-lg border border-line bg-paper-2 px-2.5 py-1.5 inline-flex items-center gap-1 hover:border-[#2f6f6a] hover:text-[#2f6f6a] cursor-pointer"><CheckCheck size={13} /> Reviewed</button>
                         )}
-                        <Link href={`/viva/results/${r._id}`} className="font-label text-xs rounded-lg bg-rust text-white px-2.5 py-1.5 inline-flex items-center gap-1 hover:bg-rust-dark"><BarChart3 size={13} /> Results</Link>
+                        <Link href={`/teacher/vivas/results/${r._id}`} className="font-label text-xs rounded-lg bg-rust text-white px-2.5 py-1.5 inline-flex items-center gap-1 hover:bg-rust-dark"><BarChart3 size={13} /> Results</Link>
                       </div>
                     </td>
                   </tr>

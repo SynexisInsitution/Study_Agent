@@ -108,7 +108,7 @@ body {
 @utility card {
   background: var(--color-paper-2);
   border: 1px solid var(--color-line);
-  border-radius: 14px;
+  border-radius: 0;
   box-shadow: 0 1px 2px rgba(28, 26, 23, 0.04), 0 6px 20px rgba(28, 26, 23, 0.04);
 }
 
@@ -122,3 +122,9 @@ input[type="date"], input[type="datetime-local"] { color-scheme: light; cursor: 
 [data-theme="dark"] input[type="date"], [data-theme="dark"] input[type="datetime-local"] { color-scheme: dark; }
 input[type="date"]::-webkit-calendar-picker-indicator,
 input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.75; }
+
+/* Sharp look inside the app: boxes, buttons, inputs and icon tiles are square.
+   Pills/avatars (rounded-full) stay round. */
+.app-surface .rounded-sm, .app-surface .rounded, .app-surface .rounded-md,
+.app-surface .rounded-lg, .app-surface .rounded-xl, .app-surface .rounded-2xl, .app-surface .rounded-3xl,
+.app-surface [class*="rounded-b-"], .app-surface [class*="rounded-t-"] { border-radius: 0 !important; }

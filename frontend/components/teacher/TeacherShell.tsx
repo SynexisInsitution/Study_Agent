@@ -82,27 +82,6 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
-    id: "usage", label: "Usage", Icon: BarChart3, base: `${T}/usage`,
-    groups: [{ links: [
-      { label: "Overview", href: `${T}/usage` },
-      { label: "By classroom", href: `${T}/usage/classrooms` },
-      { label: "By student", href: `${T}/usage/students` },
-      { label: "By doc", href: `${T}/usage/docs` },
-      { label: "AI usage", href: `${T}/usage/ai` },
-      { label: "Exports", href: `${T}/usage/exports` },
-    ] }],
-  },
-  {
-    id: "ai", label: "AI", Icon: Sparkles, base: `${T}/ai`,
-    action: { label: "New chat", href: `${T}/ai` },
-    groups: [{ links: [
-      { label: "Chat with a doc", href: `${T}/ai` },
-      { label: "Generate materials", href: `${T}/ai/generate` },
-      { label: "Ask about my class", href: `${T}/ai/insights` },
-      { label: "Student preview", href: `${T}/ai/preview` },
-    ] }],
-  },
-  {
     id: "inbox", label: "Inbox", Icon: Inbox, base: `${T}/inbox`,
     groups: [{ links: [
       { label: "All", href: `${T}/inbox` },

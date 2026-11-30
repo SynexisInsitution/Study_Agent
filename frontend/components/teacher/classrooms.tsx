@@ -54,7 +54,7 @@ export function parseMembers(text: string): { members: Member[]; invalid: string
 
 // ─── Shared UI ─────────────────────────────────────────────────────────────
 export function PageHeader({ crumbs, title, sub, actions }: {
-  crumbs: { label: string; href?: string }[]; title: string; sub?: string; actions?: React.ReactNode;
+  crumbs: { label: string; href?: string }[]; title: React.ReactNode; sub?: React.ReactNode; actions?: React.ReactNode;
 }) {
   return (
     <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">

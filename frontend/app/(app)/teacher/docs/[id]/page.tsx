@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { FileText, Layers, Users, School, Settings2, ExternalLink, ChevronRight, Loader2 } from "lucide-react";
+import { FileText, Layers, Users, School, Settings2, ExternalLink, ChevronRight, Loader2, Check, Plus } from "lucide-react";
 import api from "@/lib/axios/api";
+import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms";
 import { DocStatus } from "@/components/teacher/DocsLibrary";
@@ -32,6 +33,23 @@ export default function DocPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Assigned classrooms");
   // draft: classId -> sectionId -> mode | undefined
 
+  // Give / take away one section for one class (the class keeps its other sections)
+  const [toggling, setToggling] = useState("");
+  const [secTab, setSecTab] = useState("all"); // Sections & topics: "all" or a classroom id
+  const [confirm, dialog] = useConfirm();
+  const toggleSection = async (c: ClassA, sid: string, on: boolean) => {
+    const next = on ? c.sections.filter((x) => x.sectionId !== sid) : [...c.sections, { sectionId: sid, mode: "assign" as Mode }];
+    if (!next.length) return confirm({
+      title: `Remove this doc from ${c.name}?`, message: "That was the class's last section, so the class loses the doc entirely.",
+      confirmLabel: "Remove from class", tone: "warning", icon: "alert",
+      onConfirm: async () => { await api.delete(`/api/teacher/docs/${id}/classes/${c._id}`); load(); },
+    });
+    setToggling(`${c._id}:${sid}`);
+    try {
+      await api.put(`/api/teacher/docs/${id}/classes/${c._id}`, { sections: next });
+      load();
+    } finally { setToggling(""); }
+  };
   const load = useCallback(() => {
     api.get(`/api/teacher/docs/${id}`).then((r) => {
       setD(r.data);
@@ -63,6 +81,7 @@ export default function DocPage() {
         sub={`Uploaded ${new Date(d.doc.uploadedAt).toLocaleDateString()}`}
         actions={<>
           <Link href={`/dashboard/${id}`} className={btn.ghost}><ExternalLink size={15} /> Open</Link>
+          <Link href={`/access/${id}?view=sections`} className={btn.ghost}><Settings2 size={15} /> Manage sections</Link>
         </>}
       />
 
@@ -92,23 +111,51 @@ export default function DocPage() {
 
       {tab === "Sections & topics" && (
         <div className="space-y-3">
+          {dialog}
           <div className="flex items-center gap-3">
             <DocStatus d={{ sections: d.sections.length, parsed, parsing, failed }} />
             <span className="text-xs text-stone">{totalTopics} topics extracted</span>
-            <Link href={`/access/${id}?view=sections`} className="ml-auto font-label text-xs text-rust hover:underline">Add / edit sections →</Link>
           </div>
-          {d.sections.map((s) => {
+          {d.classes.length > 0 && secTab === "all" && <p className="text-xs text-stone">Each section shows your classrooms. <b className="text-char">Filled</b> = that class studies it; click a class to add or remove the section for it.</p>}
+          {d.classes.length > 0 && (
+            <div className="flex flex-wrap gap-1 border-b border-line">
+              {[{ _id: "all", name: "All sections", n: d.sections.length }, ...d.classes.map((c) => ({ _id: c._id, name: c.name, n: c.sections.length }))].map((t) => (
+                <button key={t._id} onClick={() => setSecTab(t._id)}
+                  className={`px-3 py-2 -mb-px border-b-2 text-sm inline-flex items-center gap-1.5 cursor-pointer ${secTab === t._id ? "border-rust text-rust" : "border-transparent text-stone hover:text-char"}`}>
+                  {t._id !== "all" && <School size={13} />}{t.name}<span className="font-label text-[10px] opacity-70">{t.n}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {secTab !== "all" && !d.sections.some((s) => d.classes.find((c) => c._id === secTab)?.sections.some((x) => x.sectionId === s._id)) && (
+            <p className="text-sm text-stone">This classroom has no sections of this doc yet. Add them from <b className="text-char">Manage sections</b>.</p>
+          )}
+          {d.sections.filter((s) => secTab === "all" || d.classes.find((c) => c._id === secTab)?.sections.some((x) => x.sectionId === s._id)).map((s) => {
             const usedBy = d.classes.filter((c) => c.sections.some((x) => x.sectionId === s._id));
             return (
               <details key={s._id} className="card group" open={d.sections.length <= 3}>
                 <summary className="list-none cursor-pointer p-4 flex flex-wrap items-center gap-3">
                   <ChevronRight size={15} className="text-stone group-open:rotate-90 transition-transform" />
-                  <span className="font-medium flex-1 min-w-0 truncate">{s.title}</span>
+                  {secTab === "all"
+                    ? <span className="font-medium flex-1 min-w-0 truncate">{s.title}</span>
+                    : <Link href={`/teacher/docs/${id}/sections/${s._id}?class=${secTab}`} onClick={(e) => e.stopPropagation()} className="font-medium flex-1 min-w-0 truncate hover:text-rust hover:underline underline-offset-4">{s.title} →</Link>}
                   <span className="font-label text-[11px] text-stone">pp. {s.pageStart}–{s.pageEnd}</span>
                   {s.parseStatus === "parsing" ? <span className="text-[11px] font-label text-stone inline-flex items-center gap-1"><Loader2 size={11} className="animate-spin" />{s.parseProgress ?? 0}%</span>
                     : s.parseStatus !== "parsed" ? <span className="text-[11px] font-label text-rust">{s.parseStatus}</span> : null}
                   <span className="text-[11px] font-label rounded-full bg-paper px-2 py-0.5">{s.topics.length} topics</span>
-                  <span className="flex gap-1">{usedBy.map((c) => <span key={c._id} className="text-[10px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-1.5 py-0.5">{c.name}</span>)}</span>
+                  <span className="flex flex-wrap gap-1" title="Click a class to give or take away this section">
+                    {d.classes.map((c) => {
+                      const on = usedBy.includes(c);
+                      return (
+                        <button key={c._id} disabled={toggling === `${c._id}:${s._id}`}
+                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleSection(c, s._id, on); }}
+                          className={`text-[11px] rounded-full border px-2 py-0.5 inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 ${on ? "bg-[#2f6f6a] border-[#2f6f6a] text-white" : "border-line text-stone hover:border-[#2f6f6a] hover:text-[#2f6f6a]"}`}>
+                          {toggling === `${c._id}:${s._id}` ? <Loader2 size={10} className="animate-spin" /> : on ? <Check size={10} /> : <Plus size={10} />}{c.name}
+                        </button>
+                      );
+                    })}
+                    {!d.classes.length && <span className="text-[11px] text-stone">Assign the doc to a classroom first</span>}
+                  </span>
                 </summary>
                 {s.topics.length > 0 ? (
                   <ul className="border-t border-line divide-y divide-line">

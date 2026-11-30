@@ -45,15 +45,26 @@ export default function SubmissionPage() {
     if (!sub) return;
     setBusy(true); setMsg("");
     try {
-      await api.patch(`/api/homework/${id}/submissions/${sub._id}`, { marks: marks === "" ? null : Number(marks), feedback });
-      setMsg("Saved."); if (next && idx < subs.length - 1) go(idx + 1);
+      const m = marks === "" ? null : Number(marks);
+      await api.patch(`/api/homework/${id}/submissions/${sub._id}`, { marks: m, feedback });
+      // reflect the new grade right away (badge, counts)
+      setD((p) => p && { ...p, students: p.students.map((x) => (x.email === email && x.submission ? { ...x, submission: { ...x.submission, marks: m, feedback } } : x)) });
+      setMsg("Saved.");
+      if (next) {
+        // next submission still waiting for a grade, after this one, wrapping around; none left → back to the list
+        const order = [...subs.slice(idx + 1), ...subs.slice(0, idx)];
+        const n = order.find((x) => x.submission!.marks == null);
+        if (n) router.push(`/teacher/assignments/${id}/${encodeURIComponent(n.email)}`);
+        else router.push(`/teacher/assignments/${id}`);
+      }
     } catch (e) { setMsg(errMsg(e, "Couldn't save")); } finally { setBusy(false); }
   };
 
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-4">
-      <PageHeader crumbs={[{ label: "Assignments", href: "/teacher/assignments" }, { label: h.title, href: `/teacher/assignments/${id}` }, { label: st?.name || email }]}
-        title={st?.name || email} sub={email}
+      <PageHeader crumbs={[{ label: "Assignments", href: "/teacher/assignments" }, { label: h.title, href: `/teacher/assignments/${id}` }, { label: st?.name || email, href: `/teacher/students/${encodeURIComponent(email)}` }]}
+        title={<Link href={`/teacher/students/${encodeURIComponent(email)}`} className="hover:text-rust hover:underline underline-offset-4" title="Open student profile">{st?.name || email}</Link>}
+        sub={<Link href={`/teacher/students/${encodeURIComponent(email)}`} className="hover:text-rust">{email} · view profile →</Link>}
         actions={<div className="flex items-center gap-1">
           <button onClick={() => go(idx - 1)} disabled={idx <= 0} className={btn.ghost} aria-label="Previous submission"><ChevronLeft size={15} /></button>
           <span className="font-label text-xs text-stone px-2">{idx + 1} / {subs.length}</span>
@@ -92,7 +103,7 @@ export default function SubmissionPage() {
               {msg && <p className="text-xs text-stone">{msg}</p>}
               <div className="flex gap-2">
                 <button onClick={() => save()} disabled={busy} className={`${btn.ghost} flex-1 justify-center`}>Save</button>
-                <button onClick={() => save(true)} disabled={busy || idx >= subs.length - 1} className={`${btn.primary} flex-1 justify-center`}>{busy && <Loader size={14} />} Save &amp; next</button>
+                <button onClick={() => save(true)} disabled={busy} className={`${btn.primary} flex-1 justify-center`}>{busy && <Loader size={14} />} {subs.some((x) => x.email !== email && x.submission!.marks == null) ? "Save & next" : "Save & finish"}</button>
               </div>
             </div>
             <div className="card p-5 space-y-2">

@@ -155,7 +155,7 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
                         <div className="flex flex-wrap gap-1.5">{v.pending.map((p) => <Link key={p.email} href={`/teacher/students/${encodeURIComponent(p.email)}`} className="text-xs rounded-full border border-line px-2.5 py-1 hover:border-rust hover:text-rust">{p.name}</Link>)}</div>
                       </div>
                     ) : <p className="text-xs text-[#2f6f6a]">Everyone has completed it.</p>}
-                    <Link href="/teacher/vivas" className="text-xs text-rust hover:underline">See results →</Link>
+                    <Link href={`/teacher/vivas/results/${i._id}`} className="text-xs text-rust hover:underline">See results →</Link>
                   </div>
                 )}
               </details>

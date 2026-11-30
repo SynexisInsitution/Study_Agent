@@ -41,7 +41,10 @@ async function syncDocAccess(file, teacherId, affectedEmails = []) {
       const u = (union[m.email] ||= {});
       for (const s of a.sections) {
         const k = String(s.sectionId);
-        if (!u[k] || RANK[s.mode] > RANK[u[k]]) u[k] = s.mode;
+        const o = (a.overrides || []).find((x) => x.email === m.email && x.sectionId === k);
+        const mode = o ? o.mode : s.mode;
+        if (mode === "none") continue;
+        if (!u[k] || RANK[mode] > RANK[u[k]]) u[k] = mode;
       }
     }
   }
@@ -135,6 +138,8 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
         _id: a.groupId, name: gById[a.groupId].name, archived: !!gById[a.groupId].archived, students: gById[a.groupId].members.length,
         sections: a.sections.map((s) => ({ sectionId: String(s.sectionId), mode: s.mode })), updatedAt: a.updatedAt, createdAt: a.createdAt,
         emails: gById[a.groupId].members.map((m) => m.email),
+        members: gById[a.groupId].members.map((m) => ({ email: m.email, name: m.name || "" })),
+        overrides: a.overrides || [],
       })),
       classrooms: groups.filter((g) => !g.archived).map((g) => ({ _id: String(g._id), name: g.name, students: g.members.length })),
       access: grants.map((g) => ({ email: g.grantedToEmail, sections: g.sections.map((s) => ({ sectionId: String(s.sectionId), mode: s.mode })) })),
@@ -210,4 +215,40 @@ router.post("/teacher/docs/:id/sync", isTeacher, async (req, res) => {
 });
 
 export { syncDocAccess };
+/**
+ * PUT /api/teacher/docs/:id/classes/:groupId/overrides
+ * { email, sectionId, mode: "none"|"assign"|"see"|"full"|null } — null clears the exception.
+ * Also accepts { sectionId, mode } without email to change the class default for that section.
+ */
+router.put("/teacher/docs/:id/classes/:groupId/overrides", isTeacher, async (req, res) => {
+  try {
+    const file = await ownFile(req, res);
+    if (!file) return;
+    const teacherId = String(req.dbUser._id);
+    const a = await ClassDocAssignment.findOne({ fileId: String(file._id), groupId: req.params.groupId });
+    if (!a) return res.status(404).json({ success: false, message: "Doc isn't assigned to this class" });
+    const group = await StudentGroup.findOne({ _id: req.params.groupId, ownerId: teacherId }).lean();
+    if (!group) return res.status(404).json({ success: false, message: "Classroom not found" });
+    const { email, sectionId, mode } = req.body || {};
+    const sid = String(sectionId || "");
+    if (!a.sections.some((s) => String(s.sectionId) === sid)) return res.status(400).json({ success: false, message: "Section isn't open to this class" });
+    if (!email) {
+      if (!["assign", "see", "full"].includes(mode)) return res.status(400).json({ success: false, message: "Bad mode" });
+      a.sections.forEach((s) => { if (String(s.sectionId) === sid) s.mode = mode; });
+      a.markModified("sections");
+    } else {
+      const e = String(email).toLowerCase();
+      if (!group.members.some((m) => m.email === e)) return res.status(400).json({ success: false, message: "Not a student of this class" });
+      a.overrides = (a.overrides || []).filter((o) => !(o.email === e && o.sectionId === sid));
+      if (mode && ["none", "assign", "see", "full"].includes(mode)) a.overrides.push({ email: e, sectionId: sid, mode });
+    }
+    await a.save();
+    const r = await syncDocAccess(file, teacherId, email ? [String(email).toLowerCase()] : group.members.map((m) => m.email));
+    res.json({ success: true, ...r });
+  } catch (err) {
+    console.error("overrides:", err);
+    res.status(500).json({ success: false, message: "Couldn't update access" });
+  }
+});
+
 export default router;

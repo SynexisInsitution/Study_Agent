@@ -18,6 +18,7 @@ export type Section = {
   parseProgress?: number;
   topicsCreated?: number;
   parseError?: string | null;
+  createdAt?: string;
 };
 
 export type MySection = Section & { mode: GrantMode };

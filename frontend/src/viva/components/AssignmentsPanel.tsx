@@ -89,7 +89,7 @@ export function AssignmentsPanel({ fileId, sections }: { fileId: string; section
             return (
               <div
                 key={a._id}
-                onClick={() => isOwner && router.push(`/viva/results/${a._id}`)}
+                onClick={() => isOwner && router.push(`/teacher/vivas/results/${a._id}`)}
                 className={`p-4 rounded-xl bg-paper-2 border border-line hover:border-line transition-colors ${isOwner ? "cursor-pointer" : ""}`}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -114,7 +114,7 @@ export function AssignmentsPanel({ fileId, sections }: { fileId: string; section
                 <div className="flex gap-2 mt-4" onClick={(e) => e.stopPropagation()}>
                   {isOwner ? (
                     <>
-                      <button onClick={() => router.push(`/viva/results/${a._id}`)} className="flex-1 px-3 py-2 rounded-lg bg-paper hover:bg-line text-char text-sm font-medium flex items-center justify-center gap-2">
+                      <button onClick={() => router.push(`/teacher/vivas/results/${a._id}`)} className="flex-1 px-3 py-2 rounded-lg bg-paper hover:bg-line text-char text-sm font-medium flex items-center justify-center gap-2">
                         <BarChart3 size={14} /> Results
                       </button>
                       <button onClick={() => { setEditing(a); setShowModal(true); }} title="Edit settings" className="px-3 py-2 rounded-lg bg-paper hover:bg-line text-char">
