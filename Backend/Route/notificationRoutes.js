@@ -76,7 +76,7 @@ router.get("/student/classrooms", async (req, res) => {
   try {
     const email = meEmail(req);
     const [groups, pending] = await Promise.all([
-      StudentGroup.find({ "members.email": email, archived: { $ne: true } }).lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).lean(),
       Notification.find({ email, type: "class_invite", status: "pending" }).select("data").lean(),
     ]);
     const pendingIds = new Set(pending.map((p) => String(p.data?.groupId)));

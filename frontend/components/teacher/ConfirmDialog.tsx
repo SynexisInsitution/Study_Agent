@@ -15,6 +15,8 @@ export type ConfirmOptions = {
   icon?: Icon;
   /** Optional async work to run while the dialog shows a spinner. Throwing shows the error in the dialog. */
   onConfirm?: () => Promise<unknown>;
+  /** Optional middle action (e.g. "Unlink only"). Runs, then closes. */
+  alt?: { label: string; onClick: () => Promise<unknown> };
 };
 
 const ICONS = { archive: Archive, restore: ArchiveRestore, delete: Trash2, alert: AlertTriangle };
@@ -76,7 +78,7 @@ export function useConfirm() {
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       <button aria-label="Close" onClick={() => close(false)} className="absolute inset-0 bg-char/40 backdrop-blur-[2px] animate-[fadeIn_.15s_ease-out] cursor-default" />
       <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg"
-        className="relative w-full max-w-md card shadow-[0_24px_60px_rgba(28,26,23,0.25)] animate-[popIn_.18s_ease-out]">
+        className={`relative w-full ${opts.alt ? "max-w-lg" : "max-w-md"} card shadow-[0_24px_60px_rgba(28,26,23,0.25)] animate-[popIn_.18s_ease-out]`}>
         <button onClick={() => close(false)} aria-label="Close" className="absolute top-3 right-3 w-8 h-8 rounded-lg flex items-center justify-center text-stone hover:bg-paper hover:text-char cursor-pointer">
           <X size={16} />
         </button>
@@ -88,11 +90,19 @@ export function useConfirm() {
             {error && <p role="alert" className="mt-3 text-sm text-rust">{error}</p>}
           </div>
         </div>
-        <div className="px-6 py-4 border-t border-line bg-paper/60 rounded-b-[14px] flex justify-end gap-2">
+        <div className="px-6 py-4 border-t border-line bg-paper/60 rounded-b-[14px] flex flex-wrap items-center justify-end gap-2 [&>button]:whitespace-nowrap">
           <button onClick={() => close(false)} disabled={busy}
-            className="font-label text-sm rounded-lg border border-line bg-paper-2 px-4 py-2.5 hover:border-char/30 disabled:opacity-40 cursor-pointer">
+            className={opts.alt
+              ? "mr-auto font-label text-sm text-stone hover:text-char px-1 py-2.5 disabled:opacity-40 cursor-pointer"
+              : "font-label text-sm rounded-lg border border-line bg-paper-2 px-4 py-2.5 hover:border-char/30 disabled:opacity-40 cursor-pointer"}>
             {opts.cancelLabel || "Cancel"}
           </button>
+          {opts.alt && (
+            <button onClick={async () => { try { await opts.alt!.onClick(); close(false); } catch (e) { setError(e instanceof Error ? e.message : "Something went wrong"); } }} disabled={busy}
+              className="font-label text-sm rounded-lg border border-line bg-paper-2 px-4 py-2.5 hover:border-rust hover:text-rust disabled:opacity-40 cursor-pointer">
+              {opts.alt.label}
+            </button>
+          )}
           <button ref={confirmBtn} onClick={accept} disabled={busy}
             className={`font-label text-sm rounded-lg px-4 py-2.5 inline-flex items-center gap-2 disabled:opacity-70 cursor-pointer ${tone.button}`}>
             {busy && <Loader size={16} className="text-current" />}{opts.confirmLabel || "Confirm"}

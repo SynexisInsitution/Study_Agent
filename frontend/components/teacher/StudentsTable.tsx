@@ -6,8 +6,9 @@ import { ArrowUpRight, ArrowDownRight, Search, Download, ChevronUp, ChevronDown,
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, errMsg, btn } from "./classrooms";
+import AddStudentsModal from "./AddStudentsModal";
 
-type Row = { email: string; name: string; classes: string[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null };
+type Row = { email: string; name: string; classes: string[]; groups?: { _id: string; name: string }[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null };
 type Status = "on_track" | "struggling" | "inactive" | "never_active" | "not_tested";
 type SortKey = "name" | "avgScore" | "vivas" | "chats" | "lastActive" | "delta";
 
@@ -44,6 +45,9 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
   const [status, setStatus] = useState<"all" | "needs" | Status>(preset.status || "all");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "avgScore", dir: -1 });
   const [band, setBand] = useState<[number, number] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [note, setNote] = useState("");
   useEffect(() => {
     const m = new URLSearchParams(window.location.search).get("band")?.match(/^(\d+)-(\d+)$/);
     if (m) setTimeout(() => setBand([Number(m[1]), Number(m[2])]), 0);
@@ -60,7 +64,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
         }
       })
       .catch((e) => setError(errMsg(e, "Couldn't load students")));
-  }, [preset.classId]);
+  }, [preset.classId, tick]);
 
   const withStatus = useMemo(() => (rows || []).map((r) => ({ ...r, status: statusOf(r) })), [rows]);
   const inBand = (r: Row) => !band || (r.avgScore != null && r.avgScore >= band[0] && (band[1] >= 100 ? r.avgScore <= 100 : r.avgScore < band[1]));
@@ -117,8 +121,13 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
         crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Students", href: "/teacher/students" }, ...(crumb !== "Students" ? [{ label: crumb }] : [])]}
         title={title}
         sub={sub || `${inClass.length} students${cls === "all" ? ` across ${classes.length} classrooms` : ` in ${cls}`}${classAvg != null ? ` · class average ${classAvg}%` : ""}`}
-        actions={<Link href="/teacher/classrooms" className={btn.primary}><UserPlus size={15} /> Add students</Link>}
+        actions={<>
+          <Link href="/teacher/students/groups" className={btn.ghost}>Groups</Link>
+          <button onClick={() => setAdding(true)} className={btn.primary}><UserPlus size={15} /> Add students</button>
+        </>}
       />
+      <AddStudentsModal open={adding} onClose={() => setAdding(false)} onDone={(m) => { setNote(m); setTick((t) => t + 1); }} />
+      {note && <p className="rounded-lg border border-[#2f6f6a]/30 bg-[#2f6f6a]/5 text-[#2f6f6a] px-4 py-2.5 text-sm flex justify-between">{note}<button onClick={() => setNote("")} className="cursor-pointer">×</button></p>}
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         {tiles.map((t) => (
@@ -158,7 +167,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
             <thead>
               <tr className="text-xs text-stone text-left border-b border-line">
                 <Th k="name">Student</Th>
-                <th className="font-medium px-4 py-3 hidden lg:table-cell">Classrooms</th>
+                <th className="font-medium px-4 py-3 hidden lg:table-cell">Classes &amp; groups</th>
                 <th className="font-medium px-4 py-3">Status</th>
                 <Th k="avgScore">Avg score</Th>
                 <Th k="delta" className="hidden md:table-cell">Trend</Th>
@@ -184,9 +193,13 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
                     </td>
                     <td className="px-4 py-3 hidden lg:table-cell">
                       <div className="flex flex-wrap gap-1">
-                        {r.classes.length ? r.classes.map((c) => (
+                        {r.classes.map((c) => (
                           <button key={c} onClick={() => setCls(c)} className="text-[11px] rounded-full border border-line px-2 py-0.5 hover:border-rust hover:text-rust cursor-pointer">{c}</button>
-                        )) : <span className="text-[11px] text-stone">Shared doc only</span>}
+                        ))}
+                        {(r.groups || []).map((g) => (
+                          <Link key={g._id} href={`/teacher/students/groups/${g._id}`} className="text-[11px] rounded-full bg-[#6b5ca5]/10 text-[#6b5ca5] px-2 py-0.5 hover:bg-[#6b5ca5]/20">{g.name}</Link>
+                        ))}
+                        {!r.classes.length && !r.groups?.length && <span className="text-[11px] text-stone">Shared doc only</span>}
                       </div>
                     </td>
                     <td className="px-4 py-3"><span className={`text-[11px] font-label rounded-full px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap ${st.cls}`}><st.icon size={11} />{st.label}</span></td>

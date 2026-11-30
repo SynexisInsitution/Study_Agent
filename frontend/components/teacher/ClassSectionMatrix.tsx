@@ -4,9 +4,9 @@
 // different set of sections; students get the union of their classes.
 // Used on the teacher doc page and on Manage access.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Plus, Settings2, RefreshCw, Trash2, Loader2, Info, Check } from "lucide-react";
+import { Plus, Settings2, RefreshCw, Trash2, Loader2, Info, Check, ChevronDown, School } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { Empty, btn, errMsg } from "./classrooms";
@@ -32,7 +32,6 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
   const [draft, setDraft] = useState<Record<string, Record<string, Mode>>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
-  const [adding, setAdding] = useState("");
   const [confirm, dialog] = useConfirm();
 
   const load = useCallback(() => {
@@ -57,7 +56,6 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
   if (error) return <p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>;
   if (!d) return <div className="py-16 flex justify-center"><Loader size={40} /></div>;
 
-  const available = d.classrooms.filter((c) => !columns.some((x) => x._id === c._id));
   const original = (cid: string) => Object.fromEntries((d.classes.find((c) => c._id === cid)?.sections || []).map((s) => [s.sectionId, s.mode]));
   const dirty = (cid: string) => JSON.stringify(Object.entries(draft[cid] || {}).sort()) !== JSON.stringify(Object.entries(original(cid)).sort());
 
@@ -113,21 +111,17 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
                 <h3 className="font-semibold">Which classroom studies which sections</h3>
                 <p className="text-xs text-stone mt-0.5">Pick a mode per cell. Students get the union of their classes&apos; sections.</p>
               </div>
-              {available.length > 0 && (
-                <div className="flex gap-2">
-                  <select value={adding} onChange={(e) => setAdding(e.target.value)} className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
-                    <option value="">Add a classroom…</option>
-                    {available.map((c) => <option key={c._id} value={c._id}>{c.name} ({c.students})</option>)}
-                  </select>
-                  <button disabled={!adding} onClick={() => { setDraft((p) => ({ ...p, [adding]: Object.fromEntries(d.sections.map((s) => [s._id, "assign" as Mode])) })); setAdding(""); }}
-                    className={btn.primary}><Plus size={15} /> Add</button>
-                </div>
-              )}
+              <AssignMenu classes={d.classrooms} assigned={new Set(columns.map((x) => x._id))}
+                onPick={(cid) => setDraft((p) => ({ ...p, [cid]: Object.fromEntries(d.sections.map((x) => [x._id, "assign" as Mode])) }))} />
               <button onClick={sync} title="Re-apply after roster changes" className={btn.ghost}><RefreshCw size={14} /> Sync</button>
             </header>
 
             {!columns.length ? (
-              <div className="p-8 text-center text-sm text-stone">Not assigned to any classroom yet. Add one above.</div>
+              <div className="p-8 text-center text-sm text-stone">
+                {d.classrooms.length
+                  ? <>Not assigned to any classroom yet. Use <b className="text-char">Assign to a classroom</b> above.</>
+                  : <>You don&apos;t have any classrooms yet. <Link href="/teacher/classrooms/new" className="text-rust font-medium hover:underline">Create a classroom →</Link> then come back to assign sections.</>}
+              </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -202,5 +196,49 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
           </section>
         )}
     </>
+  );
+}
+
+/** "Assign to a classroom" drop-down: your classrooms (already-assigned ones ticked) + a create link. */
+function AssignMenu({ classes, assigned, onPick }: { classes: { _id: string; name: string; students: number }[]; assigned: Set<string>; onPick: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  return (
+    <div ref={box} className="relative">
+      <button onClick={() => setOpen((o) => !o)} className={btn.primary}>
+        <School size={15} /> Assign to a classroom <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute right-0 z-30 mt-1.5 w-72 card p-1.5 shadow-lg animate-[popIn_.12s_ease]">
+          {classes.length ? (
+            <ul className="max-h-64 overflow-y-auto">
+              {classes.map((c) => {
+                const on = assigned.has(c._id);
+                return (
+                  <li key={c._id}>
+                    <button disabled={on} onClick={() => { onPick(c._id); setOpen(false); }}
+                      className="w-full text-left rounded-md px-3 py-2 text-sm flex items-center gap-2 hover:bg-paper cursor-pointer disabled:cursor-default disabled:hover:bg-transparent">
+                      <School size={13} className={on ? "text-stone" : "text-[#2f6f6a]"} />
+                      <span className={`flex-1 truncate ${on ? "text-stone" : ""}`}>{c.name}</span>
+                      {on ? <span className="text-[11px] text-stone inline-flex items-center gap-1"><Check size={11} /> assigned</span>
+                        : <span className="font-label text-[11px] text-stone">{c.students}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <p className="px-3 py-2.5 text-xs text-stone">No classrooms yet.</p>}
+          <Link href="/teacher/classrooms/new" className="mt-1 border-t border-line pt-2 px-3 pb-1.5 text-sm text-rust flex items-center gap-2 hover:underline">
+            <Plus size={13} /> New classroom
+          </Link>
+        </div>
+      )}
+    </div>
   );
 }

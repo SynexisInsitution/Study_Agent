@@ -21,6 +21,11 @@ const studentGroupSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 120 },
     description: { type: String, trim: true, default: "", maxlength: 500 },
     members: { type: [memberSchema], default: [] },
+    // "classroom" = a class students join; "group" = a reusable named list of
+    // students that can be linked into classrooms.
+    kind: { type: String, enum: ["classroom", "group"], default: "classroom", index: true },
+    // On classrooms: groups whose members are kept in this roster
+    linkedGroups: { type: [String], default: [] },
     // Archived classes are hidden from lists, panels and dashboards; data is kept.
     archived: { type: Boolean, default: false, index: true },
     archivedAt: { type: Date, default: null },

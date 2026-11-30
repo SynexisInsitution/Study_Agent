@@ -61,6 +61,7 @@ export const SECTIONS: Section[] = [
         { label: "All students", href: `${T}/students` },
         { label: "Needs help", href: `${T}/students/needs-help` },
         { label: "Inactive", href: `${T}/students/inactive` },
+        { label: "Groups", href: `${T}/students/groups` },
         { label: "Join requests", href: `${T}/students/requests` },
         { label: "Compare", href: `${T}/students/compare` },
       ] },
@@ -75,7 +76,7 @@ export const SECTIONS: Section[] = [
         { label: "All assignments", href: `${T}/assignments` },
       ] },
       { title: "Tools", links: [
-        { label: "Groups", href: `${T}/assignments/groups` },
+        { label: "Groups", href: `${T}/students/groups` },
         { label: "Question bank", href: `${T}/assignments/questions` },
         { label: "Rubrics", href: `${T}/assignments/rubrics` },
         { label: "Templates", href: `${T}/assignments/templates` },

@@ -40,11 +40,11 @@ router.get("/groups", async (req, res) => {
   try {
     const ownerId = String(req.user.userId);
     const groups = await StudentGroup.aggregate([
-      { $match: { ownerId, archived: req.query.archived === "true" ? true : { $ne: true } } },
+      { $match: { ownerId, archived: req.query.archived === "true" ? true : { $ne: true }, kind: req.query.kind === "group" ? "group" : { $ne: "group" } } },
       { $sort: { updatedAt: -1 } },
       {
         $project: {
-          name: 1, description: 1, createdAt: 1, updatedAt: 1, archived: 1, archivedAt: 1,
+          name: 1, description: 1, createdAt: 1, updatedAt: 1, archived: 1, archivedAt: 1, kind: 1, linkedGroups: 1,
           memberCount: { $size: "$members" },
         },
       },
@@ -89,8 +89,9 @@ router.post("/groups", async (req, res) => {
       name,
       description: String(req.body?.description ?? "").trim(),
       members,
+      kind: req.body?.kind === "group" ? "group" : "classroom",
     });
-    if (members.length) {
+    if (members.length && group.kind !== "group") {
       const by = await actorName(req.user.userId);
       await notify(members.map((m) => m.email), {
         type: "class_invite", status: "pending", actorName: by,
@@ -148,25 +149,9 @@ router.patch("/groups/:groupId", async (req, res) => {
     ).lean();
     if (!group) return res.status(404).json({ success: false, message: "Group not found" });
 
-    // Invite new members, tell removed ones
     if (before) {
-      const was = new Set(before.members.map((m) => m.email));
-      const now = new Set(group.members.map((m) => m.email));
-      const added = [...now].filter((e) => !was.has(e));
-      const removed = [...was].filter((e) => !now.has(e));
-      const by = (added.length || removed.length) ? await actorName(req.user.userId) : "";
-      if (added.length) await notify(added, { type: "class_invite", status: "pending", actorName: by, title: `${by} invited you to join ${group.name}`, body: group.description || "", link: "/student", data: { groupId: String(group._id), groupName: group.name } });
-      if (removed.length) await notify(removed, { type: "class_removed", actorName: by, title: `You were removed from ${group.name}`, link: "/student", data: { groupId: String(group._id), groupName: group.name } });
-    }
-
-    // Keep doc access in step with the roster for docs assigned to this class
-    if (before) {
-      const affected = [...new Set([...before.members, ...group.members].map((m) => m.email))];
-      const assigns = await ClassDocAssignment.find({ groupId: String(group._id) }).select("fileId").lean();
-      for (const a of assigns) {
-        const file = await UserFile.findOne({ _id: a.fileId, userId: String(req.user.userId) });
-        if (file) await syncDocAccess(file, String(req.user.userId), affected).catch((e) => console.error("doc sync:", e.message));
-      }
+      if (group.kind === "group") await propagateGroup(group, before.members, req.user.userId);
+      else await afterRosterChange(group, before.members, req.user.userId);
     }
     res.json({ success: true, group });
   } catch (err) {
@@ -185,11 +170,106 @@ router.delete("/groups/:groupId", async (req, res) => {
     if (!isId(groupId)) return res.status(400).json({ success: false, message: "Invalid group id" });
     const deleted = await StudentGroup.findOneAndDelete({ _id: groupId, ownerId: String(req.user.userId) });
     if (!deleted) return res.status(404).json({ success: false, message: "Group not found" });
+    await StudentGroup.updateMany({ linkedGroups: String(groupId) }, { $pull: { linkedGroups: String(groupId) } });
     res.json({ success: true });
   } catch (err) {
     console.error("DELETE /groups/:id error:", err);
     res.status(500).json({ success: false, message: "Failed to delete group" });
   }
+});
+
+/** Classroom roster changed: invite new students, tell removed ones, resync doc access. */
+async function afterRosterChange(group, beforeMembers, userId) {
+  const was = new Set(beforeMembers.map((m) => m.email));
+  const now = new Set(group.members.map((m) => m.email));
+  const added = [...now].filter((e) => !was.has(e));
+  const removed = [...was].filter((e) => !now.has(e));
+  if (!added.length && !removed.length) return;
+  const by = await actorName(userId);
+  if (added.length) await notify(added, { type: "class_invite", status: "pending", actorName: by, title: `${by} invited you to join ${group.name}`, body: group.description || "", link: "/student", data: { groupId: String(group._id), groupName: group.name } });
+  if (removed.length) await notify(removed, { type: "class_removed", actorName: by, title: `You were removed from ${group.name}`, link: "/student", data: { groupId: String(group._id), groupName: group.name } });
+  const affected = [...new Set([...added, ...removed])];
+  const assigns = await ClassDocAssignment.find({ groupId: String(group._id) }).select("fileId").lean();
+  for (const a of assigns) {
+    const file = await UserFile.findOne({ _id: a.fileId, userId: String(userId) });
+    if (file) await syncDocAccess(file, String(userId), affected).catch((e) => console.error("doc sync:", e.message));
+  }
+}
+
+/** A linked group changed: add its new members to linked classrooms; remove members that left
+ *  unless another linked group still has them. */
+async function propagateGroup(group, beforeMembers, userId) {
+  const was = new Set(beforeMembers.map((m) => m.email));
+  const now = new Map(group.members.map((m) => [m.email, m]));
+  const added = [...now.keys()].filter((e) => !was.has(e));
+  const removed = [...was].filter((e) => !now.has(e));
+  if (!added.length && !removed.length) return;
+  const classes = await StudentGroup.find({ ownerId: String(userId), kind: { $ne: "group" }, linkedGroups: String(group._id) });
+  for (const c of classes) {
+    const others = await StudentGroup.find({ _id: { $in: c.linkedGroups.filter((g) => g !== String(group._id)) } }).select("members").lean();
+    const keep = new Set(others.flatMap((o) => o.members.map((m) => m.email)));
+    const prev = c.members.map((m) => ({ name: m.name, email: m.email }));
+    const have = new Set(c.members.map((m) => m.email));
+    c.members = [
+      ...c.members.filter((m) => !removed.includes(m.email) || keep.has(m.email)),
+      ...added.filter((e) => !have.has(e)).map((e) => ({ name: now.get(e).name, email: e })),
+    ];
+    await c.save();
+    await afterRosterChange(c, prev, userId);
+  }
+}
+
+// POST /api/groups/:groupId/link  body: { groupIds: string[] } — link groups into a classroom (adds members)
+router.post("/groups/:groupId/link", async (req, res) => {
+  try {
+    const userId = String(req.user.userId);
+    const c = isId(req.params.groupId) && await StudentGroup.findOne({ _id: req.params.groupId, ownerId: userId, kind: { $ne: "group" } });
+    if (!c) return res.status(404).json({ success: false, message: "Classroom not found" });
+    const ids = (req.body?.groupIds || []).filter(isId);
+    const groups = await StudentGroup.find({ _id: { $in: ids }, ownerId: userId, kind: "group" }).lean();
+    if (!groups.length) return res.status(400).json({ success: false, message: "No groups to link" });
+    const prev = c.members.map((m) => ({ name: m.name, email: m.email }));
+    const have = new Set(c.members.map((m) => m.email));
+    let added = 0;
+    for (const g of groups) for (const m of g.members) if (!have.has(m.email)) { c.members.push({ name: m.name, email: m.email }); have.add(m.email); added++; }
+    c.linkedGroups = [...new Set([...(c.linkedGroups || []), ...groups.map((g) => String(g._id))])];
+    await c.save();
+    await afterRosterChange(c, prev, userId);
+    res.json({ success: true, added, group: c });
+  } catch (err) {
+    console.error("POST /groups/:id/link error:", err);
+    res.status(500).json({ success: false, message: "Failed to link groups" });
+  }
+});
+
+// DELETE /api/groups/:groupId/link/:linkedId?removeMembers=1 — unlink a group from a classroom
+router.delete("/groups/:groupId/link/:linkedId", async (req, res) => {
+  try {
+    const userId = String(req.user.userId);
+    const c = isId(req.params.groupId) && await StudentGroup.findOne({ _id: req.params.groupId, ownerId: userId });
+    if (!c) return res.status(404).json({ success: false, message: "Classroom not found" });
+    c.linkedGroups = (c.linkedGroups || []).filter((g) => g !== req.params.linkedId);
+    const prev = c.members.map((m) => ({ name: m.name, email: m.email }));
+    if (req.query.removeMembers === "1") {
+      const g = await StudentGroup.findById(req.params.linkedId).select("members").lean();
+      const others = await StudentGroup.find({ _id: { $in: c.linkedGroups } }).select("members").lean();
+      const keep = new Set(others.flatMap((o) => o.members.map((m) => m.email)));
+      const drop = new Set((g?.members || []).map((m) => m.email).filter((e) => !keep.has(e)));
+      c.members = c.members.filter((m) => !drop.has(m.email));
+    }
+    await c.save();
+    await afterRosterChange(c, prev, userId);
+    res.json({ success: true, group: c });
+  } catch (err) {
+    console.error("DELETE /groups/:id/link error:", err);
+    res.status(500).json({ success: false, message: "Failed to unlink" });
+  }
+});
+
+// GET /api/groups/:groupId/links — classrooms a group is linked into
+router.get("/groups/:groupId/links", async (req, res) => {
+  const classes = await StudentGroup.find({ ownerId: String(req.user.userId), linkedGroups: req.params.groupId }).select("name archived").lean();
+  res.json({ success: true, classrooms: classes.map((c) => ({ _id: String(c._id), name: c.name, archived: !!c.archived })) });
 });
 
 export default router;

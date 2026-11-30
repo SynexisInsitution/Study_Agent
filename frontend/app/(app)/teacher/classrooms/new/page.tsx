@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import api from "@/lib/axios/api";
 import { useRouter } from "next/navigation";
 import { classroomApi, notifyClassroomsChanged, PageHeader, btn, input, errMsg } from "@/components/teacher/classrooms";
 import StudentPicker, { isBlocked, type PickedStudent } from "@/components/teacher/StudentPicker";
 import { Loader } from "@/components/brand/Logo";
-import { Users, Eye, School, CheckCircle2, CircleDashed, ShieldAlert, Mail } from "lucide-react";
+import { FileText, Users, Eye, School, CheckCircle2, CircleDashed, ShieldAlert, Mail } from "lucide-react";
 
 export default function NewClassroomPage() {
   const router = useRouter();
@@ -14,6 +16,11 @@ export default function NewClassroomPage() {
   const [students, setStudents] = useState<PickedStudent[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Optional: docs to assign (all sections, "assign" mode) once the class exists
+  const [docs, setDocs] = useState<{ _id: string; fileName: string; sections: number; pages: number | null }[] | null>(null);
+  const [docIds, setDocIds] = useState<Set<string>>(new Set());
+  useEffect(() => { api.get("/api/teacher/docs").then((r) => setDocs(r.data.docs || [])).catch(() => setDocs([])); }, []);
+  const toggleDoc = (id: string) => setDocIds((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const blocked = students.filter(isBlocked).length;
   const checking = students.some((s) => s.status === "checking");
@@ -30,6 +37,14 @@ export default function NewClassroomPage() {
         description: description.trim(),
         members: students.map(({ name, email }) => ({ name, email })),
       });
+      // Groups added via "Add from group" stay linked, so later changes sync
+      const gids = [...new Set(students.filter((x) => x.fromGroup && !isBlocked(x)).map((x) => x.fromGroup!._id))];
+      if (gids.length) await classroomApi.link(c._id, gids);
+      for (const fid of docIds) {
+        const { data } = await api.get(`/api/teacher/docs/${fid}`);
+        const sections = (data.sections || []).map((x: { _id: string }) => ({ sectionId: x._id, mode: "assign" }));
+        if (sections.length) await api.put(`/api/teacher/docs/${fid}/classes/${c._id}`, { sections });
+      }
       notifyClassroomsChanged();
       router.push(`/teacher/classrooms/${c._id}`);
     } catch (err) {
@@ -60,9 +75,37 @@ export default function NewClassroomPage() {
           </div>
           <StudentPicker value={students} onChange={setStudents} />
         </section>
+        <section className="p-6 border-t border-line">
+          <div className="flex items-baseline justify-between mb-3">
+            <h2 className="font-semibold">Docs <span className="text-stone font-normal text-sm">(optional)</span></h2>
+            <span className="text-xs text-stone">Students get every section of the docs you tick. Fine-tune per section later.</span>
+          </div>
+          {docs === null ? <div className="py-4 flex justify-center"><Loader size={22} /></div>
+            : !docs.length ? <p className="text-sm text-stone">No docs yet. <Link href="/teacher/docs/upload" className="text-rust">Upload one →</Link></p>
+            : (
+              <ul className="grid sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto">
+                {docs.map((d) => {
+                  const on = docIds.has(d._id);
+                  const none = !d.sections;
+                  return (
+                    <li key={d._id}>
+                      <label className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors ${none ? "opacity-50 cursor-not-allowed border-line" : on ? "border-rust bg-rust/5 cursor-pointer" : "border-line hover:border-rust/50 cursor-pointer"}`}>
+                        <input type="checkbox" disabled={none} checked={on} onChange={() => toggleDoc(d._id)} className="accent-[#c4622d] w-4 h-4" />
+                        <FileText size={15} className="text-rust shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{d.fileName}</span>
+                          <span className="block text-[11px] text-stone">{none ? "No sections yet — split it first" : `${d.sections} section${d.sections === 1 ? "" : "s"}${d.pages ? ` · ${d.pages} pages` : ""}`}</span>
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+        </section>
         {error && <p role="alert" className="mx-6 mb-4 rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>}
         <footer className="px-6 py-4 border-t border-line bg-paper/60 flex items-center justify-end gap-3">
-          <span className="text-xs text-stone mr-auto">{students.length ? `${students.length - blocked} students will be added` : "You can add students later too"}</span>
+          <span className="text-xs text-stone mr-auto">{students.length ? `${students.length - blocked} students will be added` : "You can add students later too"}{docIds.size ? ` · ${docIds.size} doc${docIds.size === 1 ? "" : "s"} assigned` : ""}</span>
           <button type="button" onClick={() => router.back()} className={btn.ghost}>Cancel</button>
           <button type="submit" disabled={!name.trim() || busy || checking || blocked > 0} className={btn.primary}>
             {busy && <Loader size={16} />} Create classroom
@@ -99,7 +142,7 @@ export default function NewClassroomPage() {
               <span className="w-10 h-10 rounded-xl bg-rust/10 text-rust flex items-center justify-center"><School size={18} /></span>
               <div className="min-w-0">
                 <p className="font-semibold truncate">{name.trim() || "Classroom name"}</p>
-                <p className="text-xs text-stone truncate">{description.trim() || "Your teacher hasn't added a description yet."}</p>
+                <p className="text-xs text-stone truncate">{description.trim() || "You haven't added a description yet."}</p>
               </div>
             </div>
             <div className="px-5 py-3 text-xs text-stone flex items-center gap-2"><Mail size={12} /> New students get an invite to join by email.</div>

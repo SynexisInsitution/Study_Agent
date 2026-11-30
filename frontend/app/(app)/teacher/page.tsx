@@ -191,33 +191,24 @@ export default function TeacherHome() {
           </Card>
 
           <div className="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4">
-            {/* Matrix */}
-            <Card title="Performance matrix · class × topic" icon={<Sparkles size={15} />}>
-              {d.matrix.topics.length ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full border-separate border-spacing-1 text-xs">
-                    <thead>
-                      <tr>
-                        <th />
-                        {d.matrix.topics.map((t) => (
-                          <th key={t} className="font-label font-normal text-stone text-left align-bottom px-1 max-w-[90px]"><span className="line-clamp-2" title={t}>{t}</span></th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {d.matrix.rows.map((r) => (
-                        <tr key={r.classroom}>
-                          <td className="font-label text-[11px] pr-2 whitespace-nowrap">{r.classroom}</td>
-                          {r.cells.map((v, i) => (
-                            <td key={i} className="h-9 min-w-[44px] text-center font-label font-semibold rounded-md" style={heat(v)} title={`${r.classroom} · ${d.matrix.topics[i]}: ${v ?? "no data"}`}>
-                              {v ?? "·"}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <p className="text-[11px] text-stone mt-2">Average viva score per topic. Darker terracotta = weaker.</p>
+            {/* Class vs average score */}
+            <Card title="Classrooms · average score" icon={<Sparkles size={15} />}>
+              {d.classrooms.some((c) => c.avgScore != null) ? (
+                <div className="space-y-3">
+                  {[...d.classrooms].sort((x, y) => (y.avgScore ?? -1) - (x.avgScore ?? -1)).map((c) => {
+                    const v = c.avgScore;
+                    const tone = v == null ? "bg-line" : v >= 75 ? "bg-[#2f6f6a]" : v >= 50 ? "bg-[#d39b3a]" : "bg-rust";
+                    return (
+                      <Link key={c._id} href={`/teacher/classrooms/${c._id}`} className="group block" title={`${c.name}: ${v ?? "no vivas yet"}${v != null ? "%" : ""} · ${c.students} students · ${c.completion}% tried viva`}>
+                        <div className="flex justify-between gap-2 text-sm">
+                          <span className="truncate group-hover:text-rust">{c.name}</span>
+                          <span className="font-label text-xs text-stone shrink-0">{c.students} students · <b className="text-char">{v == null ? "—" : `${v}%`}</b></span>
+                        </div>
+                        <div className="h-2.5 rounded-full bg-paper mt-1.5 overflow-hidden"><div className={`h-full rounded-full ${tone} transition-all`} style={{ width: `${v ?? 0}%` }} /></div>
+                      </Link>
+                    );
+                  })}
+                  {k.avgScore != null && <p className="text-[11px] text-stone pt-1">Overall average <b className="text-char">{k.avgScore}%</b> · green ≥75, amber 50–74, rust &lt;50. Click a class to open it.</p>}
                 </div>
               ) : <p className="text-sm text-stone">Fills in once students complete vivas on your docs.</p>}
             </Card>

@@ -7,8 +7,8 @@ import Link from "next/link";
 import api from "@/lib/axios/api";
 
 export type Member = { name: string; email: string };
-export type ClassroomSummary = { _id: string; name: string; description?: string; memberCount: number; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null };
-export type Classroom = { _id: string; name: string; description?: string; members: Member[]; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null };
+export type ClassroomSummary = { _id: string; name: string; description?: string; memberCount: number; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null; kind?: "classroom" | "group"; linkedGroups?: string[] };
+export type Classroom = { _id: string; name: string; description?: string; members: Member[]; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null; kind?: "classroom" | "group"; linkedGroups?: string[] };
 export type Doc = { _id: string; fileName: string; assignedTo?: string[]; uploadedAt?: string };
 
 export const CLASSROOMS_CHANGED = "synexis:classrooms-changed";
@@ -27,6 +27,14 @@ export const classroomApi = {
     (await api.patch(`/api/groups/${id}`, body)).data.group as Classroom,
   remove: async (id: string) => api.delete(`/api/groups/${id}`),
   docs: async () => (await api.get("/api/files")).data.files as Doc[],
+  // Groups: reusable named student lists that can be linked into classrooms
+  groups: async () => (await api.get("/api/groups", { params: { kind: "group" } })).data.groups as ClassroomSummary[],
+  createGroup: async (body: { name: string; description?: string; members: Member[] }) =>
+    (await api.post("/api/groups", { ...body, kind: "group" })).data.group as Classroom,
+  link: async (classId: string, groupIds: string[]) => (await api.post(`/api/groups/${classId}/link`, { groupIds })).data as { added: number; group: Classroom },
+  unlink: async (classId: string, groupId: string, removeMembers: boolean) =>
+    (await api.delete(`/api/groups/${classId}/link/${groupId}`, { params: removeMembers ? { removeMembers: "1" } : {} })).data.group as Classroom,
+  linksOf: async (groupId: string) => (await api.get(`/api/groups/${groupId}/links`)).data.classrooms as { _id: string; name: string; archived: boolean }[],
 };
 
 /** "a@x.com, B Name <b@y.com>\nc@z.com" → members */

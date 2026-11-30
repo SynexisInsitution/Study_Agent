@@ -10,6 +10,8 @@ import ChatMessage from "../models/chatMessage.js";
 import EvaluationSession from "../evaluation/evaluationSession.js";
 import VivaAssignment from "../evaluation/vivaAssignment.js";
 import { requireRole } from "../middleware/requireRole.js";
+import Notification from "../models/notification.js";
+import { notify, actorName } from "../services/notify.js";
 import { askJSON } from "../evaluation/evaluation.js";
 import { conceptLabelsPrompt } from "../evaluation/prompts.js";
 
@@ -45,6 +47,54 @@ const pct = (score, max) => (max > 0 ? Math.round((score / max) * 100) : null);
 const avg = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 
 /**
+ * GET /api/teacher/invites — every class invitation this teacher sent, one row
+ * per (student, classroom) with the latest status. A student in 3 classes has 3 rows.
+ */
+router.get("/teacher/invites", requireRole("teacher", "institution_admin"), async (req, res) => {
+  try {
+    const classes = await StudentGroup.find({ ownerId: String(req.user.userId), kind: { $ne: "group" } }).select("name members archived").lean();
+    const byId = new Map(classes.map((c) => [String(c._id), c]));
+    const notes = await Notification.find({ type: "class_invite", "data.groupId": { $in: [...byId.keys()] } }).sort({ createdAt: -1 }).lean();
+    const seen = new Set();
+    const rows = [];
+    for (const n of notes) {
+      const gid = String(n.data?.groupId);
+      const key = `${n.email}|${gid}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const c = byId.get(gid);
+      const m = c.members.find((x) => x.email === n.email);
+      if (!m) continue; // removed from class since
+      rows.push({ email: n.email, name: m.name || "", classId: gid, className: c.name, archived: !!c.archived, status: n.status || "pending", sentAt: n.createdAt, respondedAt: n.status && n.status !== "pending" ? n.updatedAt : null });
+    }
+    const emails = [...new Set(rows.map((r) => r.email))];
+    const users = await User.find({ email: { $in: emails } }).select("email name").lean();
+    const hasAccount = new Map(users.map((u) => [u.email, u.name]));
+    rows.forEach((r) => { r.hasAccount = hasAccount.has(r.email); if (!r.name) r.name = hasAccount.get(r.email) || ""; });
+    res.json({ success: true, invites: rows });
+  } catch (err) {
+    console.error("invites:", err);
+    res.status(500).json({ success: false, message: "Failed to load invitations" });
+  }
+});
+
+/** POST /api/teacher/invites/resend { email, classId } — re-send a pending/declined invite. */
+router.post("/teacher/invites/resend", requireRole("teacher", "institution_admin"), async (req, res) => {
+  try {
+    const email = String(req.body?.email || "").toLowerCase().trim();
+    const c = await StudentGroup.findOne({ _id: req.body?.classId, ownerId: String(req.user.userId), kind: { $ne: "group" } }).lean();
+    if (!c || !c.members.some((m) => m.email === email)) return res.status(404).json({ success: false, message: "Student isn't in that classroom" });
+    await Notification.deleteMany({ email, type: "class_invite", "data.groupId": String(c._id), status: "pending" });
+    const by = await actorName(req.user.userId);
+    await notify([email], { type: "class_invite", status: "pending", actorName: by, title: `${by} invited you to join ${c.name}`, body: c.description || "", link: "/student", data: { groupId: String(c._id), groupName: c.name } });
+    res.json({ success: true });
+  } catch (err) {
+    console.error("resend invite:", err);
+    res.status(500).json({ success: false, message: "Failed to resend" });
+  }
+});
+
+/**
  * GET /api/teacher/students/:email
  * Everything a teacher can see about one of THEIR students: classrooms, docs
  * (with granted sections), viva results, per-doc and per-topic performance,
@@ -56,7 +106,7 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
     const email = String(req.params.email || "").trim().toLowerCase();
 
     const [groups, files] = await Promise.all([
-      StudentGroup.find({ ownerId: teacherId, "members.email": email }).select("name members archived").lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId, "members.email": email }).select("name members archived").lean(),
       UserFile.find({ userId: teacherId, assignedTo: email }).select("fileName uploadedAt").lean(),
     ]);
 
@@ -356,7 +406,7 @@ router.get("/teacher/overview", requireRole("teacher", "institution_admin"), asy
     const now = Date.now();
 
     const [groups, files, assignments] = await Promise.all([
-      StudentGroup.find({ ownerId: teacherId }).select("name description members updatedAt archived").lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name description members updatedAt archived").lean(),
       UserFile.find({ userId: teacherId }).select("fileName assignedTo uploadedAt").lean(),
       VivaAssignment.find({ ownerId: teacherId }).select("title fileId studentEmails createdAt").lean(),
     ]);
@@ -435,15 +485,18 @@ router.get("/teacher/overview", requireRole("teacher", "institution_admin"), asy
     });
 
     // Students in my world = class members ∪ anyone I shared a doc with
-    const myEmails = new Set([...groups.flatMap((g) => g.members.map((m) => m.email)), ...files.flatMap((f) => f.assignedTo || []).map((e) => e.toLowerCase())]);
+    const studentGroups = await StudentGroup.find({ kind: "group", ownerId: teacherId }).select("name members").lean();
+    const myEmails = new Set([...groups.flatMap((g) => g.members.map((m) => m.email)), ...studentGroups.flatMap((g) => g.members.map((m) => m.email)), ...files.flatMap((f) => f.assignedTo || []).map((e) => e.toLowerCase())]);
     const classOf = {};
+    const groupOf = {};
     groups.forEach((g) => g.members.forEach((m) => (classOf[m.email] ||= []).push(g.name)));
+    studentGroups.forEach((g) => g.members.forEach((m) => { (groupOf[m.email] ||= []).push({ _id: String(g._id), name: g.name }); if (m.name && !nameOf[m.email]) nameOf[m.email] = m.name; }));
     const studentRows = [...myEmails].map((e) => {
       const x = st[e] || { scores: [], chats: 0, last: 0 };
       const sorted = [...x.scores].sort((a, b) => a.when - b.when);
       const half = Math.floor(sorted.length / 2);
       const delta = sorted.length >= 2 ? (avg(sorted.slice(half).map((s) => s.p)) - avg(sorted.slice(0, half).map((s) => s.p))) : null;
-      return { email: e, name: nameOf[e] || "", classes: classOf[e] || [], avgScore: studentAvg(e), vivas: x.scores.length, chats: x.chats, lastActive: x.last ? new Date(x.last) : null, delta };
+      return { email: e, name: nameOf[e] || "", classes: classOf[e] || [], groups: groupOf[e] || [], avgScore: studentAvg(e), vivas: x.scores.length, chats: x.chats, lastActive: x.last ? new Date(x.last) : null, delta };
     });
 
     const withScore = studentRows.filter((r) => r.avgScore != null);
@@ -530,7 +583,7 @@ router.get("/teacher/overview", requireRole("teacher", "institution_admin"), asy
     let logClasses = [];
     if (full) {
       const [allGroups, allFiles] = await Promise.all([
-        StudentGroup.find({ ownerId: teacherId }).select("name members createdAt archived archivedAt").lean(),
+        StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members createdAt archived archivedAt").lean(),
         UserFile.find({ userId: teacherId }).select("fileName uploadedAt createdAt").lean(),
       ]);
       const allIds = allFiles.map((f) => String(f._id));
@@ -800,7 +853,7 @@ router.get("/teacher/vivas/:sessionId", requireRole("teacher", "institution_admi
     const [assignment, section, classes] = await Promise.all([
       s.assignmentId ? VivaAssignment.findById(s.assignmentId).select("title difficulty count answerTimeSec sectionTitle createdAt").lean() : null,
       s.sectionId && /^[a-f0-9]{24}$/i.test(s.sectionId) ? PermissionSection.findById(s.sectionId).select("title pageStart pageEnd").lean() : null,
-      StudentGroup.find({ ownerId: teacherId, "members.email": email }).select("name").lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId, "members.email": email }).select("name").lean(),
     ]);
 
     // Per-question timing: time between consecutive answers (first one from session start)
@@ -877,7 +930,7 @@ router.get("/teacher/assignments", requireRole("teacher", "institution_admin"), 
     const DAY = 864e5, now = Date.now();
     const [list, groups] = await Promise.all([
       VivaAssignment.find({ ownerId: teacherId }).sort({ createdAt: -1 }).lean(),
-      StudentGroup.find({ ownerId: teacherId }).select("name members archived").lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members archived").lean(),
     ]);
     const ids = list.map((a) => String(a._id));
     const fileIds = [...new Set(list.map((a) => a.fileId))];
@@ -942,7 +995,7 @@ router.get("/teacher/topics/detail", requireRole("teacher", "institution_admin")
       .select("userId userEmail fileId sectionId assignmentId questions completedAt createdAt").lean();
     const users = await User.find({ _id: { $in: sessions.map((x) => x.userId).filter((i) => /^[a-f0-9]{24}$/i.test(i || "")) } }).select("name email").lean();
     const byId = Object.fromEntries(users.map((u) => [String(u._id), u]));
-    const groups = await StudentGroup.find({ ownerId: teacherId }).select("name members").lean();
+    const groups = await StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members").lean();
 
     const answers = [];
     for (const s of sessions) {

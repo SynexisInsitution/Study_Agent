@@ -30,7 +30,7 @@ async function ownFile(req, res) {
 async function syncDocAccess(file, teacherId, affectedEmails = []) {
   const fileId = String(file._id);
   const assignments = await ClassDocAssignment.find({ fileId }).lean();
-  const groups = await StudentGroup.find({ _id: { $in: assignments.map((a) => a.groupId) }, ownerId: teacherId }).select("members archived").lean();
+  const groups = await StudentGroup.find({ kind: { $ne: "group" }, _id: { $in: assignments.map((a) => a.groupId) }, ownerId: teacherId }).select("members archived").lean();
   const groupById = Object.fromEntries(groups.map((g) => [String(g._id), g]));
 
   const union = {}; // email -> { sectionId: mode }
@@ -79,7 +79,7 @@ router.get("/teacher/docs", isTeacher, async (req, res) => {
       PermissionSection.find({ fileId: { $in: ids } }).select("fileId parseStatus topicsCreated").lean(),
       Topic.aggregate([{ $match: { fileId: { $in: ids }, level: 0 } }, { $group: { _id: "$fileId", n: { $sum: 1 } } }]),
       ClassDocAssignment.find({ fileId: { $in: ids } }).lean(),
-      StudentGroup.find({ ownerId: teacherId }).select("name members archived").lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members archived").lean(),
     ]);
     const tc = Object.fromEntries(topicCounts.map((t) => [t._id, t.n]));
     const gName = Object.fromEntries(groups.map((g) => [String(g._id), g]));
@@ -114,7 +114,7 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
       PermissionSection.find({ fileId }).sort({ order: 1, pageStart: 1 }).lean(),
       Topic.find({ fileId, level: { $lte: 1 } }).select("sectionId level parentTopicId title summary").lean(),
       ClassDocAssignment.find({ fileId }).lean(),
-      StudentGroup.find({ ownerId: teacherId }).select("name members archived").lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members archived").lean(),
       SectionGrant.find({ fileId, status: "active" }).lean(),
     ]);
     const gById = Object.fromEntries(groups.map((g) => [String(g._id), g]));
