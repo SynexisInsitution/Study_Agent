@@ -27,6 +27,7 @@ import evaluationRoutes from "../evaluation/evaluationRoutes.js";
 import assignmentRoutes from "../evaluation/assignmentRoutes.js";
 import homeworkRoutes from "./homeworkRoutes.js";
 import streamRoutes from "./streamRoutes.js";
+import { paginate } from "../middleware/paginate.js";
 import { verifyToken } from "../middleware/authMiddleware.js";
 console.log("Route loaded");
 router.use("/auth", authRoutes);
@@ -78,10 +79,10 @@ router.get("/chat/:chatId/history", getChatHistory);
 router.get("/chats", getChatSessions);
 
 // Chats by file — GET /api/chats/file/:fileId
-router.get("/chats/file/:fileId", getChatsByFile);
+router.get("/chats/file/:fileId", paginate("chats"), getChatsByFile);
 
 // Chats by folder — GET /api/chats/folder/:folderId
-router.get("/chats/folder/:folderId", getChatsByFolder);
+router.get("/chats/folder/:folderId", paginate("chats"), getChatsByFolder);
 
 // Single chat title — GET /api/chat/:chatId/title
 router.get("/chat/:chatId/title", getChatTitle);

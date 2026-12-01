@@ -25,6 +25,10 @@ import { buildConceptEdges } from "../services/knowledgeGraphService.js";
 import { getScopedGraphContext } from "../services/scopedRetrievalService.js";
 import { parseSection } from "../services/sectionParseService.js";
 import { getFileBuffer } from "../services/s3Service.js";
+import { ensureTotalPages } from "../services/pageCount.js";
+import { detectSections } from "../services/sectionImportService.js";
+import ClassDocAssignment from "../models/classDocAssignment.js";
+import { paginate } from "../middleware/paginate.js";
 import { PDFDocument } from "pdf-lib";
 
 const router = express.Router();
@@ -33,7 +37,7 @@ const router = express.Router();
 
 async function loadFile(fileId) {
   if (!mongoose.isValidObjectId(fileId)) return null;
-  return UserFile.findById(fileId).select("_id userId fileName assignedTo s3Key").lean();
+  return UserFile.findById(fileId).select("_id userId fileName assignedTo s3Key totalPages").lean();
 }
 
 const VALID_MODES = new Set(["assign", "see", "full"]);
@@ -166,8 +170,9 @@ router.post("/access/:fileId/sections", async (req, res) => {
     if (Number(pageEnd) < Number(pageStart)) {
       return res.status(400).json({ success: false, error: "pageEnd must be >= pageStart" });
     }
-    if (file.totalPages && Number(pageEnd) > file.totalPages) {
-      return res.status(400).json({ success: false, error: `This PDF has only ${file.totalPages} pages` });
+    const totalPages = await ensureTotalPages(file);
+    if (totalPages && Number(pageEnd) > totalPages) {
+      return res.status(400).json({ success: false, error: `This PDF has only ${totalPages} pages` });
     }
 
     const section = await PermissionSection.create({
@@ -177,19 +182,91 @@ router.post("/access/:fileId/sections", async (req, res) => {
       pageStart: Number(pageStart),
       pageEnd: Number(pageEnd),
       order: Number(order) || 0,
-      parseStatus: "parsing", // parsing kicks off immediately below
+      parseStatus: "unparsed", // teacher starts parsing with the Parse button
       parseProgress: 0,
     });
-
-    // Respond right away; parse this section's pages in the background.
     res.json({ success: true, section });
-
-    parseSection(section._id).catch((e) =>
-      console.error(`[access] section ${section._id} parse failed:`, e.message)
-    );
   } catch (err) {
     console.error("[access] create section:", err.message);
     if (!res.headersSent) res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Import sections: detect page ranges from the PDF (bookmarks, else headings
+// found by text extraction). Only allowed while the doc has no sections.
+// Creates "unparsed" sections — nothing is parsed here.
+router.post("/access/:fileId/sections/import", async (req, res) => {
+  try {
+    const file = await loadFile(req.params.fileId);
+    if (!file) return res.status(404).json({ success: false, error: "File not found" });
+    if (!requireOwner(file, req, res)) return;
+    if (await PermissionSection.exists({ fileId: String(file._id) })) {
+      return res.status(409).json({ success: false, error: "This doc already has sections" });
+    }
+    const { sections, source } = await detectSections(await getFileBuffer(file.s3Key));
+    if (!sections.length) {
+      return res.status(422).json({ success: false, error: "Couldn't find chapters or headings in this PDF (it may be scanned). Add sections manually." });
+    }
+    const created = await PermissionSection.insertMany(sections.map((x, i) => ({
+      fileId: String(file._id), userId: String(req.user.userId),
+      title: x.title, pageStart: x.pageStart, pageEnd: x.pageEnd, order: i,
+      parseStatus: "unparsed", parseProgress: 0,
+    })));
+    res.json({ success: true, source, sections: created });
+  } catch (err) {
+    console.error("[access] import sections:", err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Merge 2+ continuous, UNPARSED sections into one. Body: { sectionIds: [], title? }
+// Classroom access moves to the new section (highest mode wins).
+router.post("/access/:fileId/sections/merge", async (req, res) => {
+  try {
+    const file = await loadFile(req.params.fileId);
+    if (!file) return res.status(404).json({ success: false, error: "File not found" });
+    if (!requireOwner(file, req, res)) return;
+    const ids = [...new Set((req.body?.sectionIds || []).map(String))];
+    if (ids.length < 2) return res.status(400).json({ success: false, error: "Pick at least two sections" });
+    const secs = await PermissionSection.find({ _id: { $in: ids }, fileId: String(file._id) }).sort({ pageStart: 1 }).lean();
+    if (secs.length !== ids.length) return res.status(404).json({ success: false, error: "Some sections were not found" });
+    if (secs.some((x) => (x.parseStatus || "unparsed") !== "unparsed")) {
+      return res.status(400).json({ success: false, error: "Only sections that haven't been parsed can be merged" });
+    }
+    for (let i = 1; i < secs.length; i++) {
+      if (secs[i].pageStart > secs[i - 1].pageEnd + 1) {
+        return res.status(400).json({ success: false, error: "Sections must be continuous (no page gap between them)" });
+      }
+    }
+    const title = String(req.body?.title || "").trim() || secs[0].title;
+    const merged = await PermissionSection.create({
+      fileId: String(file._id), userId: String(req.user.userId), title,
+      pageStart: secs[0].pageStart, pageEnd: Math.max(...secs.map((x) => x.pageEnd)),
+      order: Math.min(...secs.map((x) => x.order || 0)), parseStatus: "unparsed", parseProgress: 0,
+    });
+
+    // Move classroom access to the merged section.
+    const RANK = { see: 1, assign: 2, full: 3 };
+    const assigns = await ClassDocAssignment.find({ fileId: String(file._id), "sections.sectionId": { $in: ids } });
+    for (const a of assigns) {
+      const hit = a.sections.filter((x) => ids.includes(String(x.sectionId)));
+      const mode = hit.reduce((m, x) => (RANK[x.mode] > RANK[m] ? x.mode : m), "see");
+      a.sections = [...a.sections.filter((x) => !ids.includes(String(x.sectionId))), { sectionId: merged._id, mode }];
+      a.overrides = (a.overrides || []).filter((o) => !ids.includes(String(o.sectionId)));
+      await a.save();
+    }
+    const grants = await SectionGrant.find({ fileId: String(file._id), "sections.sectionId": { $in: ids } });
+    for (const g of grants) {
+      const hit = g.sections.filter((x) => ids.includes(String(x.sectionId)));
+      const mode = hit.reduce((m, x) => (RANK[x.mode] > (RANK[m] || 0) ? x.mode : m), hit[0].mode);
+      g.sections = [...g.sections.filter((x) => !ids.includes(String(x.sectionId))), { sectionId: merged._id, mode }];
+      await g.save();
+    }
+    await PermissionSection.deleteMany({ _id: { $in: ids } });
+    res.json({ success: true, section: merged });
+  } catch (err) {
+    console.error("[access] merge sections:", err.message);
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -338,7 +415,7 @@ router.post("/access/:fileId/grants/bulk", async (req, res) => {
   }
 });
 
-router.get("/access/:fileId/grants", async (req, res) => {
+router.get("/access/:fileId/grants", paginate("grants"), async (req, res) => {
   try {
     const file = await loadFile(req.params.fileId);
     if (!file) return res.status(404).json({ success: false, error: "File not found" });

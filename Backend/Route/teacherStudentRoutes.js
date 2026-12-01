@@ -15,6 +15,7 @@ import { requireRole } from "../middleware/requireRole.js";
 import Notification from "../models/notification.js";
 import { notify, actorName } from "../services/notify.js";
 import { askJSON } from "../evaluation/evaluation.js";
+import { paginate } from "../middleware/paginate.js";
 import { conceptLabelsPrompt } from "../evaluation/prompts.js";
 
 /**
@@ -52,7 +53,7 @@ const avg = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.l
  * GET /api/teacher/invites — every class invitation this teacher sent, one row
  * per (student, classroom) with the latest status. A student in 3 classes has 3 rows.
  */
-router.get("/teacher/invites", requireRole("teacher", "institution_admin"), async (req, res) => {
+router.get("/teacher/invites", paginate("invites"), requireRole("teacher", "institution_admin"), async (req, res) => {
   try {
     const classes = await StudentGroup.find({ ownerId: String(req.user.userId), kind: { $ne: "group" } }).select("name members archived").lean();
     const byId = new Map(classes.map((c) => [String(c._id), c]));
@@ -944,7 +945,7 @@ router.get("/teacher/vivas/:sessionId", requireRole("teacher", "institution_admi
  * GET /api/teacher/assignments — every viva assignment with progress and a status
  * used by the Assignments table: overdue · due_week · review · completed · active.
  */
-router.get("/teacher/assignments", requireRole("teacher", "institution_admin"), async (req, res) => {
+router.get("/teacher/assignments", paginate("assignments"), requireRole("teacher", "institution_admin"), async (req, res) => {
   try {
     const teacherId = String(req.dbUser._id);
     const DAY = 864e5, now = Date.now();

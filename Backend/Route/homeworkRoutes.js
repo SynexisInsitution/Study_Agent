@@ -7,6 +7,7 @@ import UserFile from "../models/userFile.js";
 import User from "../models/user.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { notify, actorName } from "../services/notify.js";
+import { paginate } from "../middleware/paginate.js";
 import { uploadFileToS3, getFileDownloadUrl, deleteFileFromS3 } from "../services/s3Service.js";
 
 /**
@@ -71,7 +72,7 @@ router.post("/homework", isTeacher, async (req, res) => {
   }
 });
 
-router.get("/homework", isTeacher, async (req, res) => {
+router.get("/homework", paginate("homework"), isTeacher, async (req, res) => {
   try {
     const ownerId = String(req.dbUser._id);
     const list = await Homework.find({ ownerId }).sort({ createdAt: -1 }).lean();
@@ -206,7 +207,7 @@ router.patch("/homework/:id/submissions/:sid", isTeacher, async (req, res) => {
 });
 
 // ── Student ─────────────────────────────────────────────────────────────────
-router.get("/student/homework", async (req, res) => {
+router.get("/student/homework", paginate("homework"), async (req, res) => {
   try {
     const email = meEmail(req);
     const list = await Homework.find({ studentEmails: email }).sort({ createdAt: -1 }).lean();

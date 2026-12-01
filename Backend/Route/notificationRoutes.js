@@ -6,13 +6,14 @@ import UserFile from "../models/userFile.js";
 import User from "../models/user.js";
 import VivaAssignment from "../evaluation/vivaAssignment.js";
 import ClassDocAssignment from "../models/classDocAssignment.js";
+import { paginate } from "../middleware/paginate.js";
 import { syncDocAccess } from "./teacherDocRoutes.js";
 
 const router = express.Router();
 const meEmail = (req) => String(req.user?.email || "").toLowerCase();
 
 // GET /api/notifications — latest 100 + unread count
-router.get("/notifications", async (req, res) => {
+router.get("/notifications", paginate("items"), async (req, res) => {
   try {
     const email = meEmail(req);
     // Clean up pending invites to classrooms that no longer exist
@@ -80,7 +81,7 @@ router.post("/notifications/:id/respond", async (req, res) => {
 });
 
 // GET /api/student/classrooms — classes I've joined (or were added to before invites existed)
-router.get("/student/classrooms", async (req, res) => {
+router.get("/student/classrooms", paginate("classrooms"), async (req, res) => {
   try {
     const email = meEmail(req);
     const [groups, pending] = await Promise.all([

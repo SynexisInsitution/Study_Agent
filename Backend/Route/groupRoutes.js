@@ -5,6 +5,7 @@ import { syncDocAccess } from "./teacherDocRoutes.js";
 import { notify, actorName } from "../services/notify.js";
 import mongoose from "mongoose";
 import StudentGroup from "../models/studentGroup.js";
+import { paginate } from "../middleware/paginate.js";
 import Notification from "../models/notification.js";
 
 const router = express.Router();
@@ -37,7 +38,7 @@ function cleanMembers(raw) {
 const isId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 // GET /api/groups — all groups I own (summary, no member list)
-router.get("/groups", async (req, res) => {
+router.get("/groups", paginate("groups"), async (req, res) => {
   try {
     const ownerId = String(req.user.userId);
     const groups = await StudentGroup.aggregate([

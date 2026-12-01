@@ -6,6 +6,7 @@ import { ArrowUpRight, ArrowDownRight, Search, Download, ChevronUp, ChevronDown,
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, errMsg, btn } from "./classrooms";
+import { pageList, usePageState } from "@/components/ui/Pager";
 import AddStudentsModal from "./AddStudentsModal";
 
 type Row = { email: string; name: string; classes: string[]; groups?: { _id: string; name: string }[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null };
@@ -37,6 +38,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
   title: string; sub?: string; crumb: string;
   preset?: { status?: "needs" | Status; classId?: string };
 }) {
+  const pageState = usePageState();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [classes, setClasses] = useState<{ _id: string; name: string; students: number }[]>([]);
   const [error, setError] = useState("");
@@ -115,6 +117,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
     { key: "never_active", label: "Never active", icon: <CircleDashed size={15} /> },
   ];
 
+  const paged = pageList(shown, pageState);
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader
@@ -163,6 +166,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
         <Empty title="No students yet">Create a classroom and add students to see them here.</Empty>
       ) : (
         <section className="card overflow-x-auto">
+          <>
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-stone text-left border-b border-line">
@@ -177,7 +181,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
               </tr>
             </thead>
             <tbody>
-              {shown.map((r) => {
+              {paged.items.map((r) => {
                 const st = STATUS[r.status];
                 const rank = ranked.findIndex((x) => x.email === r.email);
                 return (
@@ -223,6 +227,8 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
               })}
             </tbody>
           </table>
+          {paged.pager}
+          </>
           {!shown.length && <p className="p-6 text-sm text-stone">No students match these filters.</p>}
         </section>
       )}

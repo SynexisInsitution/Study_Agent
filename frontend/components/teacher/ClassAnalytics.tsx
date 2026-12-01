@@ -102,6 +102,27 @@ export function ClassOverviewTab({ d }: { d: ClassOverview }) {
         <Panel title="Student status" icon={<Activity size={15} />}>
           <Donut center={k.students} sub="students" size={140} parts={(Object.keys(STATUS) as ClassStudent["status"][]).map((s, i) => ({
             label: STATUS[s].label, value: d.statusCount[s] || 0, color: ["#2f6f6a", "#c4622d", "#d9a441", "#b9b2a8", "#8a8178"][i],
+            // hover a legend row → list of students in that status
+            detail: (() => {
+              const list = d.students.filter((x) => x.status === s);
+              return (
+                <>
+                  <p className="font-label text-[10px] uppercase tracking-wider text-stone mb-1.5">{STATUS[s].label} · {list.length}</p>
+                  {list.length ? (
+                    <ul className="space-y-0.5">
+                      {list.map((x) => (
+                        <li key={x.email}>
+                          <Link href={sHref(x.email)} className="block truncate rounded px-1.5 py-1 -mx-1.5 hover:bg-paper hover:text-rust" title={x.email}>
+                            {x.name || x.email}
+                            {x.name && <span className="block text-[11px] text-stone truncate">{x.email}</span>}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="text-xs text-stone">No students here.</p>}
+                </>
+              );
+            })(),
           }))} />
         </Panel>
       </div>

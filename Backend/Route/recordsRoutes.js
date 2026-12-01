@@ -1,12 +1,13 @@
 import express from "express";
 import Folder from "../models/FolderSchema.js";
 import UserFile from "../models/userFile.js";
+import { paginate } from "../middleware/paginate.js";
 import Topic from "../models/topic.js";
 
 const router = express.Router();
 
 // GET /api/records — All files with performance summary for this user
-router.get("/records", async (req, res) => {
+router.get("/records", paginate("records"), async (req, res) => {
   try {
     const userId = req.user.userId;
     const userEmail = req.user.email;

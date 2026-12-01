@@ -11,6 +11,7 @@ import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { btn, input, errMsg } from "./classrooms";
 import { useConfirm } from "./ConfirmDialog";
+import { pageList, usePageState } from "@/components/ui/Pager";
 import { useRef } from "react";
 
 type Item =
@@ -33,6 +34,7 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 type VivaStat = { _id: string; target: number; completed: number; avgScore: number | null; pending: { email: string; name: string }[] };
 
 export default function ClassStream({ classId, className, vivas = [] }: { classId: string; className: string; vivas?: VivaStat[] }) {
+  const pageState = usePageState();
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const f = () => { box.current?.focus(); box.current?.scrollIntoView({ behavior: "smooth", block: "center" }); };
@@ -82,6 +84,7 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
 
   if (!items) return <div className="py-16 flex justify-center"><Loader size={40} /></div>;
   const shown = filter === "all" ? items : items.filter((i) => i.kind === filter);
+  const paged = pageList(shown, pageState);
 
   return (
     <div className="grid xl:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start">
@@ -108,7 +111,7 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
         {/* Feed */}
         {!shown.length ? (
           <div className="card p-10 text-center text-sm text-stone">Nothing here yet. Post an announcement, or create an assignment or viva.</div>
-        ) : shown.map((i) => (
+        ) : <>{paged.items.map((i) => (
           <div key={`wrap-${i.kind}-${i._id}`}>
             {((): React.ReactNode => {
           const K = KIND[i.kind];
@@ -193,7 +196,7 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
             })()}
             <Comments classId={classId} item={i} reload={load} />
           </div>
-        ))}
+        ))}{paged.pager}</>}
       </div>
 
       <aside className="space-y-4 xl:sticky xl:top-6">

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FilePen, Upload, CheckCircle2, ChevronDown, FileText } from "lucide-react";
 import api from "@/lib/axios/api";
+import { pageList, usePageState } from "@/components/ui/Pager";
 import { Loader } from "@/components/brand/Logo";
 
 type HW = {
@@ -13,6 +14,7 @@ type HW = {
 };
 
 export default function StudentHomework() {
+  const pageState = usePageState();
   const [rows, setRows] = useState<HW[] | null>(null);
   const [open, setOpen] = useState("");
   const [busy, setBusy] = useState("");
@@ -38,10 +40,11 @@ export default function StudentHomework() {
   if (!rows) return <div className="py-4 flex justify-center"><Loader size={22} /></div>;
   if (!rows.length) return null;
 
+  const paged = pageList(rows, pageState);
   return (
     <div className="card divide-y divide-line">
       <input ref={fileRef} type="file" hidden accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => upload(e.target.files?.[0])} />
-      {rows.map((h) => {
+      {paged.items.map((h) => {
         const s = h.submission; const ex = open === h._id;
         const overdue = !s && h.dueAt && new Date(h.dueAt) < new Date();
         return (
@@ -72,6 +75,7 @@ export default function StudentHomework() {
           </div>
         );
       })}
+      {paged.pager}
     </div>
   );
 }

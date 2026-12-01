@@ -16,6 +16,18 @@ export async function createSection(
   return res.data;
 }
 
+/** Detect section page ranges from the PDF (bookmarks / headings). Creates unparsed sections. */
+export async function importSections(fileId: string) {
+  const res = await api.post(`/api/access/${fileId}/sections/import`);
+  return res.data as { success: boolean; source: "outline" | "text"; sections: unknown[] };
+}
+
+/** Merge 2+ continuous unparsed sections into one. */
+export async function mergeSections(fileId: string, sectionIds: string[], title?: string) {
+  const res = await api.post(`/api/access/${fileId}/sections/merge`, { sectionIds, title });
+  return res.data;
+}
+
 export async function deleteSection(fileId: string, sectionId: string) {
   const res = await api.delete(`/api/access/${fileId}/sections/${sectionId}`);
   return res.data;

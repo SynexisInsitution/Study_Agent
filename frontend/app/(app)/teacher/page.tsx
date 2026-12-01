@@ -59,8 +59,8 @@ function Spark({ data }: { data: (number | null)[] }) {
   );
 }
 
-function Kpi({ label, value, sub, icon, delta, href }: { label: string; value: React.ReactNode; sub?: string; icon: React.ReactNode; delta?: number | null; href: string }) {
-  return (
+function Kpi({ label, value, sub, icon, delta, href, detail }: { label: string; value: React.ReactNode; sub?: string; icon: React.ReactNode; delta?: number | null; href: string; detail?: React.ReactNode }) {
+  const card = (
     <Link href={href} className="card p-4 flex flex-col gap-2 min-w-0 group transition hover:border-rust/40 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(28,26,23,0.08)]">
       <div className="flex items-center justify-between text-stone">
         <span className="text-xs font-medium truncate group-hover:text-rust">{label} <span className="opacity-0 group-hover:opacity-100 transition">→</span></span>
@@ -76,6 +76,55 @@ function Kpi({ label, value, sub, icon, delta, href }: { label: string; value: R
       </div>
       {sub && <span className="text-[11px] text-stone truncate">{sub}</span>}
     </Link>
+  );
+  if (!detail) return card;
+  // Hover the card → list popover (pt-1 bridge keeps it open while moving in)
+  return (
+    <div className="relative group/kpi min-w-0">
+      {card}
+      <div role="tooltip" className="invisible opacity-0 group-hover/kpi:visible group-hover/kpi:opacity-100 transition absolute left-0 top-full z-30 pt-1 w-72">
+        <div className="card p-3 max-h-72 overflow-y-auto shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">{detail}</div>
+      </div>
+    </div>
+  );
+}
+
+const PER_PAGE = 5;
+function HoverList({ title, items, empty }: { title: string; items: { key: string; label: string; sub?: string; more?: string[]; href: string }[] | null; empty: string }) {
+  const [page, setPage] = useState(0);
+  const pages = items ? Math.max(1, Math.ceil(items.length / PER_PAGE)) : 1;
+  const p = Math.min(page, pages - 1);
+  const shown = items ? items.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE) : [];
+  return (
+    <>
+      <p className="font-label text-[10px] uppercase tracking-wider text-stone mb-1.5">{title}{items ? ` · ${items.length}` : ""}</p>
+      {items === null ? <p className="text-xs text-stone">Loading…</p> : items.length ? (
+        <>
+          <ul className="space-y-0.5">
+            {shown.map((x) => (
+              <li key={x.key}>
+                <Link href={x.href} className="block rounded px-1.5 py-1 -mx-1.5 hover:bg-paper hover:text-rust" title={[x.label, x.sub, ...(x.more || [])].filter(Boolean).join(" · ")}>
+                  <span className="block truncate">{x.label}</span>
+                  {(x.sub || x.more?.length) && (
+                    <span className="flex items-center gap-1 text-[11px] text-stone min-w-0">
+                      <span className="truncate">{x.sub}</span>
+                      {!!x.more?.length && <span className="shrink-0 rounded bg-line px-1 font-label">+{x.more.length}</span>}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {pages > 1 && (
+            <div className="mt-2 pt-2 border-t border-line flex items-center justify-between text-xs text-stone">
+              <button onClick={() => setPage(p - 1)} disabled={p === 0} className="px-1.5 py-0.5 rounded hover:bg-paper hover:text-char disabled:opacity-30 cursor-pointer disabled:cursor-default">← Prev</button>
+              <span className="font-label">{p + 1} / {pages}</span>
+              <button onClick={() => setPage(p + 1)} disabled={p >= pages - 1} className="px-1.5 py-0.5 rounded hover:bg-paper hover:text-char disabled:opacity-30 cursor-pointer disabled:cursor-default">Next →</button>
+            </div>
+          )}
+        </>
+      ) : <p className="text-xs text-stone">{empty}</p>}
+    </>
   );
 }
 
@@ -96,12 +145,17 @@ function StudentLine({ s, right }: { s: Student; right: React.ReactNode }) {
 
 export default function TeacherHome() {
   const [d, setD] = useState<Overview | null>(null);
+  const [allStudents, setAllStudents] = useState<{ email: string; name: string; classes: string[] }[] | null>(null);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
 
   useEffect(() => {
     try { setTimeout(() => setName((JSON.parse(localStorage.getItem("user") || "{}").name || "").split(" ")[0]), 0); } catch {}
     api.get("/api/teacher/overview").then((r) => setD(r.data)).catch((e) => setError(errMsg(e, "Couldn't load your dashboard")));
+    // full student list, only for the Students card hover
+    api.get("/api/teacher/overview", { params: { full: "1" } })
+      .then((r) => setAllStudents((r.data.students || []).map((x: { email: string; name?: string; classes?: string[] }) => ({ email: x.email, name: x.name || "", classes: x.classes || [] }))))
+      .catch(() => setAllStudents([]));
   }, []);
 
   const hour = new Date().getHours();
@@ -133,8 +187,10 @@ export default function TeacherHome() {
       {/* KPI strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
         <Kpi label="Avg score" href="/teacher/home/performance" value={k.avgScore == null ? "—" : `${k.avgScore}%`} sub="across all students" icon={<TrendingUp size={15} />} />
-        <Kpi label="Students" href="/teacher/students" value={k.students} sub={`${k.active7} active this week`} icon={<Users size={15} />} />
-        <Kpi label="Classrooms" href="/teacher/classrooms" value={k.classrooms} sub={`${k.assignments} assignments`} icon={<School size={15} />} />
+        <Kpi label="Students" href="/teacher/students" value={k.students} sub={`${k.active7} active this week`} icon={<Users size={15} />}
+          detail={<HoverList title="Students" empty="No students yet." items={allStudents && allStudents.map((x) => ({ key: x.email, label: x.name || x.email, sub: [x.name ? x.email : "", x.classes[0] || ""].filter(Boolean).join(" · "), more: x.classes.slice(1), href: href(x.email) }))} />} />
+        <Kpi label="Classrooms" href="/teacher/classrooms" value={k.classrooms} sub={`${k.assignments} assignments`} icon={<School size={15} />}
+          detail={<HoverList title="Classrooms" empty="No classrooms yet." items={d.classrooms.map((c) => ({ key: c._id, label: c.name, sub: `${c.students} students · ${c.docs} docs`, href: `/teacher/classrooms/${c._id}` }))} />} />
         <Kpi label="Vivas this week" href="/teacher/home/activity" value={k.vivasThisWeek} sub={`${k.vivas} all time`} delta={k.vivasThisWeek - k.vivasLastWeek} icon={<Mic size={15} />} />
         <Kpi label="AI chats" href="/teacher/home/activity" value={k.chats} sub="by students on your docs" icon={<MessageSquare size={15} />} />
         <Kpi label="Docs" href="/teacher/docs" value={k.docs} sub="uploaded" icon={<FileText size={15} />} />

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Loader2, CheckCircle2, AlertTriangle, RefreshCw } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, RefreshCw, Play } from "lucide-react";
 import type { Section } from "../types";
 
 export function SectionStatus({ section, onReparse }: { section: Section; onReparse: () => void }) {
@@ -45,9 +45,10 @@ export function SectionStatus({ section, onReparse }: { section: Section; onRepa
   return (
     <button
       onClick={onReparse}
-      className="inline-flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 text-xs text-char hover:bg-line"
+      title="Not parsed yet — extract topics from these pages"
+      className="inline-flex items-center gap-1 rounded-full bg-rust px-3 py-1 text-xs text-paper-2 hover:bg-rust-dark cursor-pointer"
     >
-      <RefreshCw size={12} /> Parse
+      <Play size={11} /> Parse
     </button>
   );
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
-  LogOut, PanelLeftClose, Plus, Search, ChevronRight, X, Menu, CalendarDays,
+  LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays,
 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { LogoMark } from "@/components/brand/Logo";
@@ -279,7 +279,6 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
                       <Link href={href} title={it.name} className={`group flex items-center gap-2 px-2.5 py-2 text-sm transition-colors ${
                         pathname.startsWith(href) ? "bg-rust/10 text-rust font-medium rounded-md" : "text-char hover:bg-paper rounded-md"
                       }`}>
-                        <ChevronRight size={13} className="text-stone shrink-0" />
                         <span className="truncate flex-1">{it.name}</span>
                         {it.meta && <span className="font-label text-[11px] text-stone">{it.meta}</span>}
                       </Link>

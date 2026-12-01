@@ -6,18 +6,21 @@ import { Plus, FilePen, School, UsersRound, CalendarClock } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms";
+import { usePaged } from "@/components/ui/Pager";
 import { openCreateHomework, HOMEWORK_CHANGED } from "@/components/teacher/CreateHomeworkModal";
 
 export type HomeworkRow = { _id: string; title: string; questions: number; maxMarks: number; dueAt: string | null; createdAt: string; doc: string; targets: { _id: string; name: string; kind: string }[]; students: number; submitted: number; graded: number };
 
 export function HomeworkList({ rows, classId }: { rows: HomeworkRow[]; classId?: string }) {
   const shown = classId ? rows.filter((r) => r.targets.some((t) => t._id === classId)) : rows;
+  const paged = usePaged(shown);
   if (!shown.length)
     return <Empty title="No assignments yet">Create one with questions; students upload their answers as PDF or Word.
       <div className="mt-5"><button onClick={() => openCreateHomework({ classId })} className={btn.primary}><Plus size={15} /> Create assignment</button></div></Empty>;
   return (
+    <>
     <div className="card divide-y divide-line">
-      {shown.map((r) => {
+      {paged.items.map((r) => {
         const pct = r.students ? Math.round((r.submitted / r.students) * 100) : 0;
         const overdue = r.dueAt && new Date(r.dueAt) < new Date();
         return (
@@ -44,6 +47,8 @@ export function HomeworkList({ rows, classId }: { rows: HomeworkRow[]; classId?:
         );
       })}
     </div>
+    {paged.pager}
+    </>
   );
 }
 

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Search, Download, BarChart3, CheckCheck, CalendarClock, AlertTriangle, ClipboardList, Eye, CheckCircle2, Plus, FileText } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
+import { pageList, usePageState } from "@/components/ui/Pager";
 import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms";
 
 type Status = "overdue" | "due_week" | "review" | "completed" | "active";
@@ -38,6 +39,7 @@ const dueText = (d: string | null) => {
 const toInput = (d: string | null) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
 export default function VivasPage() {
+  const pageState = usePageState();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [classes, setClasses] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -76,6 +78,7 @@ export default function VivasPage() {
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "vivas.csv"; a.click();
   };
 
+  const paged = pageList(shown, pageState);
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader
@@ -114,6 +117,7 @@ export default function VivasPage() {
         </Empty>
       ) : (
         <section className="card overflow-x-auto">
+          <>
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-stone text-left border-b border-line">
@@ -121,7 +125,7 @@ export default function VivasPage() {
               </tr>
             </thead>
             <tbody>
-              {shown.map((r) => {
+              {paged.items.map((r) => {
                 const pc = (n: number) => (r.target ? (n / r.target) * 100 : 0);
                 return (
                   <tr key={r._id} className="border-t border-line first:border-t-0 hover:bg-paper/50 align-top">
@@ -166,6 +170,8 @@ export default function VivasPage() {
               })}
             </tbody>
           </table>
+          {paged.pager}
+          </>
           {!shown.length && <p className="p-6 text-sm text-stone">No vivas match these filters.</p>}
         </section>
       )}

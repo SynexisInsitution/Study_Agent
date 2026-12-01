@@ -5,6 +5,7 @@ import {
   Download, Trash2, Pencil, Check, X, UploadCloud, RefreshCw, UserPlus,
   FileText, Loader2, HardDrive, Files as FilesIcon, ArrowUpRight, Search,
 } from "lucide-react";
+import { usePaged } from "@/components/ui/Pager";
 import Link from "next/link";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
@@ -233,6 +234,7 @@ export default function ProfileFileStoragePage() {
     if (!q) return docs;
     return docs.filter((d) => d.fileName.toLowerCase().includes(q));
   }, [docs, search]);
+  const paged = usePaged(filteredDocs);
 
   return (
     <div className="h-full overflow-y-auto bg-gradient-to-b from-neutral-950 via-neutral-950 to-black">
@@ -397,8 +399,9 @@ export default function ProfileFileStoragePage() {
             <p className="mt-1 text-sm text-neutral-500">{search ? "Try a different search." : "Upload a PDF to get started."}</p>
           </div>
         ) : (
+          <>
           <div className="space-y-2.5">
-            {filteredDocs.map((doc) => (
+            {paged.items.map((doc) => (
               <div
                 key={doc._id}
                 className="group flex items-center gap-3 rounded-xl border border-neutral-800 bg-neutral-900/50 p-3.5 transition-colors hover:border-neutral-700 hover:bg-neutral-900"
@@ -466,6 +469,8 @@ export default function ProfileFileStoragePage() {
               </div>
             ))}
           </div>
+          {paged.pager}
+          </>
         )}
         </div>
         </div>

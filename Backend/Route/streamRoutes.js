@@ -9,6 +9,7 @@ import ClassDocAssignment from "../models/classDocAssignment.js";
 import VivaAssignment from "../evaluation/vivaAssignment.js";
 import { Homework } from "../models/homework.js";
 import { requireRole } from "../middleware/requireRole.js";
+import { paginate } from "../middleware/paginate.js";
 import { notify } from "../services/notify.js";
 
 /**
@@ -29,7 +30,7 @@ async function ownClass(req, res) {
   return c;
 }
 
-router.get("/teacher/classrooms/:id/stream", isTeacher, async (req, res) => {
+router.get("/teacher/classrooms/:id/stream", paginate("items"), isTeacher, async (req, res) => {
   try {
     const c = await ownClass(req, res);
     if (!c) return;

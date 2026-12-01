@@ -8,6 +8,8 @@ import Topic from "../models/topic.js";
 import ClassDocAssignment from "../models/classDocAssignment.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { notify } from "../services/notify.js";
+import { paginate } from "../middleware/paginate.js";
+import { ensureTotalPages } from "../services/pageCount.js";
 
 const router = express.Router();
 const isTeacher = requireRole("teacher", "institution_admin");
@@ -73,7 +75,7 @@ async function syncDocAccess(file, teacherId, affectedEmails = []) {
 }
 
 // GET /api/teacher/docs — library with sections, topics and class assignments
-router.get("/teacher/docs", isTeacher, async (req, res) => {
+router.get("/teacher/docs", paginate("docs"), isTeacher, async (req, res) => {
   try {
     const teacherId = String(req.dbUser._id);
     const files = await UserFile.find({ userId: teacherId }).select("fileName fileSize uploadedAt assignedTo totalPages").sort({ uploadedAt: -1 }).lean();
@@ -131,7 +133,7 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
     const legacy = topics.filter((t) => t.level === 0 && !t.sectionId);
     res.json({
       success: true,
-      doc: { _id: fileId, fileName: file.fileName, uploadedAt: file.uploadedAt, fileSize: file.fileSize, pages: file.totalPages || null, students: (file.assignedTo || []).length },
+      doc: { _id: fileId, fileName: file.fileName, uploadedAt: file.uploadedAt, fileSize: file.fileSize, pages: await ensureTotalPages(file), students: (file.assignedTo || []).length },
       sections: sectionRows,
       legacyTopics: legacy.map((t) => ({ title: t.title, summary: t.summary || "" })),
       classes: assigns.filter((a) => gById[a.groupId]).map((a) => ({
@@ -162,11 +164,11 @@ router.put("/teacher/docs/:id/classes/:groupId", isTeacher, async (req, res) => 
     const sections = (req.body?.sections || [])
       .filter((s) => owned.has(String(s?.sectionId)))
       .map((s) => ({ sectionId: s.sectionId, mode: MODES.has(s.mode) ? s.mode : "assign" }));
-    if (!sections.length) return res.status(400).json({ success: false, message: "Pick at least one section" });
+    // Empty list is allowed: the doc stays assigned to the class with every section set to "No access".
 
     const existed = await ClassDocAssignment.exists({ fileId: String(file._id), groupId: String(group._id) });
     const titles = (await PermissionSection.find({ _id: { $in: sections.map((x) => x.sectionId) } }).select("title").lean()).map((x) => x.title);
-    await notify(group.members.map((m) => m.email), {
+    if (sections.length) await notify(group.members.map((m) => m.email), {
       type: "doc_assigned", actorName: req.dbUser.name,
       title: existed ? `Topics updated in ${file.fileName}` : `New material in ${group.name}: ${file.fileName}`,
       body: `Sections open to you: ${titles.join(", ")}`,

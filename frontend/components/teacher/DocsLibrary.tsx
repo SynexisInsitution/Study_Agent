@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FileText, Upload, Search, School, Layers, Users, Loader2, AlertTriangle } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
+import { pageList, usePageState } from "@/components/ui/Pager";
 import { PageHeader, Empty, errMsg, btn } from "./classrooms";
 
 export type DocRow = {
@@ -23,6 +24,7 @@ export function DocStatus({ d }: { d: Pick<DocRow, "sections" | "parsed" | "pars
 }
 
 export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly?: boolean }) {
+  const pageState = usePageState();
   const [docs, setDocs] = useState<DocRow[] | null>(null);
   const [classes, setClasses] = useState<{ _id: string; name: string; students: number }[]>([]);
   const [error, setError] = useState("");
@@ -42,6 +44,7 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
     .filter((d) => d.fileName.toLowerCase().includes(q.trim().toLowerCase()));
   const totals = { topics: base.reduce((n, d) => n + d.topics, 0), sections: base.reduce((n, d) => n + d.sections, 0), unassigned: docs.filter((d) => !d.classes.length).length };
 
+  const paged = pageList(shown, pageState);
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader
@@ -71,8 +74,9 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
           {!unassignedOnly && <>Upload a PDF, split it into sections, then assign sections to classrooms.<div className="mt-5"><Link href="/teacher/docs/upload" className={btn.primary}><Upload size={15} /> Upload doc</Link></div></>}
         </Empty>
       ) : (
+        <>
         <div className="grid md:grid-cols-2 2xl:grid-cols-3 gap-4">
-          {shown.map((d) => (
+          {paged.items.map((d) => (
             <Link key={d._id} href={`/teacher/docs/${d._id}`} className="card p-5 hover:border-rust/50 transition-colors flex flex-col group">
               <div className="flex items-start gap-3">
                 <span className="w-11 h-11 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><FileText size={20} /></span>
@@ -104,6 +108,8 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
           ))}
           {!shown.length && <p className="text-sm text-stone">No docs match.</p>}
         </div>
+        {paged.pager}
+        </>
       )}
     </div>
   );

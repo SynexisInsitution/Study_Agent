@@ -17,6 +17,7 @@ import mongoose from "mongoose";
 import EvaluationSession from "./evaluationSession.js";
 import { speechToText } from "./speechToText.js";
 import { textToSpeech } from "./textToSpeech.js";
+import { paginate } from "../middleware/paginate.js";
 import { startViva, submitAnswer, finishViva, publicView } from "./evaluation.js";
 
 const router = express.Router();
@@ -82,7 +83,7 @@ router.post("/evaluation/start", async (req, res) => {
   }
 });
 
-router.get("/evaluation", async (req, res) => {
+router.get("/evaluation", paginate("sessions"), async (req, res) => {
   try {
     const list = await EvaluationSession.find({ userId: String(req.user.userId) })
       .sort({ createdAt: -1 })

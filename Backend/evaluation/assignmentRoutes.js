@@ -16,6 +16,7 @@ import PermissionSection from "../models/permissionSection.js";
 import StudentGroup from "../models/studentGroup.js";
 import VivaAssignment from "./vivaAssignment.js";
 import EvaluationSession from "./evaluationSession.js";
+import { paginate } from "../middleware/paginate.js";
 import { startViva, publicView } from "./evaluation.js";
 
 const router = express.Router();
@@ -62,7 +63,7 @@ async function ownsFile(fileId, userId) {
 }
 
 // ── List ─────────────────────────────────────────────────────────────────────
-router.get("/evaluation/assignments", async (req, res) => {
+router.get("/evaluation/assignments", paginate("assignments"), async (req, res) => {
   try {
     const { userId, email } = me(req);
     const { fileId } = req.query;

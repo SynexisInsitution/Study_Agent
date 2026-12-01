@@ -2,12 +2,13 @@
 import { useUrlState } from "@/components/teacher/useUrlState";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2, Loader2, School } from "lucide-react";
+import { Plus, Trash2, Loader2, School, Wand2, Merge, X } from "lucide-react";
 import api from "@/lib/axios/api";
 import Link from "next/link";
 import { SectionStatus } from "./SectionStatus";
+import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { PermissionsMatrix } from "./PermissionsMatrix";
-import { buildGraph, createSection, deleteSection, getTopics, reparseSection } from "../services";
+import { buildGraph, createSection, deleteSection, importSections, mergeSections, reparseSection } from "../services";
 import type { GrantByEmail, Section } from "../types";
 
 export function PermissionsTab({
@@ -20,6 +21,7 @@ export function PermissionsTab({
   reload: () => Promise<void>;
   setError: (e: string | null) => void;
 }) {
+  const [confirm, confirmDialog] = useConfirm();
   const [nsTitle, setNsTitle] = useState("");
   const [nsStart, setNsStart] = useState("");
   const [nsEnd, setNsEnd] = useState("");
@@ -28,20 +30,27 @@ export function PermissionsTab({
   // Class-wise access: which classroom studies which section
   type Cls = { _id: string; name: string; sections: { sectionId: string; mode: string }[] };
   const [classes, setClasses] = useState<Cls[] | null>(null);
+  // Keep typed page numbers inside 1..totalPages.
+  const clampPage = (v: string) => {
+    if (v === "") return "";
+    let n = Math.floor(Number(v));
+    if (!Number.isFinite(n) || n < 1) n = 1;
+    if (totalPages && n > totalPages) n = totalPages;
+    return String(n);
+  };
   const [totalPages, setTotalPages] = useState<number | null>(null);
   const [newFor, setNewFor] = useState<Set<string>>(new Set());
   const [tab, setTab] = useUrlState<string>("class", "all"); // "all" or a classroom id
   const [toggling, setToggling] = useState("");
   const loadClasses = useCallback(() => api.get(`/api/teacher/docs/${fileId}`).then((r) => {
     setTotalPages(r.data.doc?.pages || null);
-    const assigned: Cls[] = r.data.classes || [];
-    const all: { _id: string; name: string }[] = r.data.classrooms || [];
-    setClasses(all.map((c) => assigned.find((a) => a._id === c._id) || { ...c, sections: [] }));
+    // Only classrooms this doc is assigned to (Assigned classrooms tab on the doc page).
+    setClasses((r.data.classes || []) as Cls[]);
   }).catch(() => setClasses([])), [fileId]);
   useEffect(() => { loadClasses(); }, [loadClasses]);
   const setFor = async (c: Cls, next: { sectionId: string; mode: string }[]) => {
-    if (next.length) await api.put(`/api/teacher/docs/${fileId}/classes/${c._id}`, { sections: next });
-    else await api.delete(`/api/teacher/docs/${fileId}/classes/${c._id}`);
+    // Always PUT (even empty) so removing a section never unassigns the doc from the class.
+    await api.put(`/api/teacher/docs/${fileId}/classes/${c._id}`, { sections: next });
   };
   const toggle = async (c: Cls, sid: string) => {
     const on = c.sections.some((x) => x.sectionId === sid);
@@ -102,20 +111,55 @@ export function PermissionsTab({
     }
   }
 
-  async function suggestFromChapters() {
+  // ── Selection: merge continuous unparsed sections / bulk delete ──
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [mergeTitle, setMergeTitle] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const toggleSel = (id: string) => setSelected((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const picked = sections.filter((s) => selected.has(s._id)).sort((a, b) => a.pageStart - b.pageStart);
+  const mergeBlock = picked.length < 2 ? "Select 2 or more sections"
+    : picked.some((s) => (s.parseStatus || "unparsed") !== "unparsed") ? "Only unparsed sections can be merged"
+    : picked.some((s, i) => i > 0 && s.pageStart > picked[i - 1].pageEnd + 1) ? "Sections must be continuous (no page gap)"
+    : "";
+  async function onMerge() {
+    if (mergeBlock) return;
+    setBulkBusy(true);
     try {
-      const topics: { level?: number; title: string; pageStart?: number; pageEnd?: number }[] = await getTopics(fileId);
-      const mains = topics.filter((t) => (t.level ?? 0) === 0);
-      let created = 0;
-      for (const [i, t] of mains.entries()) {
-        if (!t.pageStart || !t.pageEnd) continue;
-        await createSection(fileId, { title: t.title, pageStart: t.pageStart, pageEnd: t.pageEnd, order: i });
-        created++;
-      }
-      if (!created) setError("No page numbers on chapters — add sections manually.");
+      await mergeSections(fileId, picked.map((s) => s._id), mergeTitle.trim() || undefined);
+      setSelected(new Set()); setMergeTitle("");
+      await loadClasses(); await reload();
+    } catch (err: unknown) {
+      setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || "Couldn't merge sections");
+    } finally { setBulkBusy(false); }
+  }
+  async function onBulkDelete() {
+    if (!picked.length) return;
+    const ok = await confirm({
+      title: `Delete ${picked.length} section${picked.length > 1 ? "s" : ""}?`,
+      message: <>{picked.map((s) => s.title).join(", ")}. Their topics are deleted and classrooms lose access. This can&apos;t be undone.</>,
+      confirmLabel: "Delete", tone: "danger", icon: "delete",
+    });
+    if (!ok) return;
+    setBulkBusy(true);
+    try {
+      for (const s of picked) await deleteSection(fileId, s._id);
+      setSelected(new Set());
+      await loadClasses(); await reload();
+    } catch (err: unknown) {
+      setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || "Couldn't delete sections");
+    } finally { setBulkBusy(false); }
+  }
+
+  const [importing, setImporting] = useState(false);
+  async function onImport() {
+    setImporting(true);
+    try {
+      await importSections(fileId);
       await reload();
     } catch (err: unknown) {
-      setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || "Could not read chapters");
+      setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || "Couldn't import sections");
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -135,17 +179,26 @@ export function PermissionsTab({
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       {/* Sections */}
       <section className="rounded-xl border border-line bg-paper-2 p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-medium">Sections (page ranges)</h2>
+          <span className="font-label text-xs text-stone">{totalPages ? `Total pages: ${totalPages}` : "Total pages: …"}</span>
         </div>
 
         {sections.length === 0 && (
-          <p className="mb-3 text-sm text-stone">
-            No sections yet. Add page ranges like 1–10, 11–20. Each section is parsed on its
-            own the moment you add it — the whole PDF is never parsed at once.
-          </p>
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-[#2f6f6a]/30 bg-[#2f6f6a]/10 px-4 py-3">
+            <Wand2 size={18} className="text-[#2f6f6a] shrink-0" />
+            <div className="flex-1 min-w-[220px]">
+              <p className="text-sm font-medium text-char">You can start by importing sections</p>
+              <p className="text-xs text-stone">We read the PDF&apos;s chapters and headings to create page ranges. Nothing is parsed yet — you choose what to parse after.</p>
+            </div>
+            <button onClick={onImport} disabled={importing}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#2f6f6a] px-3 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-50 cursor-pointer">
+              {importing ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />} Import sections
+            </button>
+          </div>
         )}
 
         {classes && classes.length > 0 && (
@@ -175,14 +228,35 @@ export function PermissionsTab({
           <p className="mb-3 text-sm text-stone">This classroom has no sections of this doc yet. Add one below or pick an existing one above.</p>
         )}
         {sections.length > 0 && (tab === "all" || classes?.find((x) => x._id === tab)?.sections.length) && (
+          <>
+          {tab === "all" && selected.size > 0 && (
+            <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-line bg-paper px-3 py-2 text-sm">
+              <span className="font-medium">{selected.size} selected</span>
+              <input value={mergeTitle} onChange={(e) => setMergeTitle(e.target.value)} placeholder={picked[0] ? `Merged name (default: ${picked[0].title})` : "Merged name"}
+                className="min-w-[220px] flex-1 rounded-md border border-line bg-paper-2 px-2 py-1 text-sm" />
+              <button onClick={onMerge} disabled={!!mergeBlock || bulkBusy} title={mergeBlock || "Merge into one section"}
+                className="inline-flex items-center gap-1 rounded-md bg-[#2f6f6a] px-3 py-1 text-white disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed">
+                {bulkBusy ? <Loader2 size={13} className="animate-spin" /> : <Merge size={13} />} Merge
+              </button>
+              <button onClick={onBulkDelete} disabled={bulkBusy}
+                className="inline-flex items-center gap-1 rounded-md border border-rust/50 px-3 py-1 text-rust hover:bg-rust hover:text-paper-2 disabled:opacity-40 cursor-pointer">
+                <Trash2 size={13} /> Delete
+              </button>
+              <button onClick={() => setSelected(new Set())} className="text-stone hover:text-char cursor-pointer" title="Clear selection"><X size={15} /></button>
+              {mergeBlock && picked.length > 0 && <span className="w-full text-xs text-stone">{mergeBlock}</span>}
+            </div>
+          )}
           <div className="mb-4 overflow-x-auto">
             <table className="w-full text-sm [&_th]:whitespace-nowrap">
               <thead className="text-left text-[11px] font-label uppercase tracking-[0.08em] text-stone border-b border-line">
-                <tr><th className="py-2 pr-3 font-normal">Section</th><th className="py-2 pr-3 font-normal">Pages</th><th className="py-2 pr-3 font-normal">Created</th><th className="py-2 pr-3 font-normal">{tab === "all" ? "Classroom access" : "Access"}</th><th className="py-2 pr-3 font-normal">Status</th><th /></tr>
+                <tr>{tab === "all" && <th className="py-2 pr-2 w-6"><input type="checkbox" aria-label="Select all"
+                  checked={sections.length > 0 && selected.size === sections.length}
+                  onChange={(e) => setSelected(e.target.checked ? new Set(sections.map((s) => s._id)) : new Set())} className="cursor-pointer" /></th>}<th className="py-2 pr-3 font-normal">Section</th><th className="py-2 pr-3 font-normal">Pages</th><th className="py-2 pr-3 font-normal">Created</th><th className="py-2 pr-3 font-normal">{tab === "all" ? "Classroom access" : "Access"}</th><th className="py-2 pr-3 font-normal">Status</th><th /></tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {sections.filter((s) => tab === "all" || classes?.find((x) => x._id === tab)?.sections.some((y) => y.sectionId === s._id)).map((s) => (
-                  <tr key={s._id} className="align-middle">
+                  <tr key={s._id} className={`align-middle ${selected.has(s._id) ? "bg-[#2f6f6a]/5" : ""}`}>
+                    {tab === "all" && <td className="py-2.5 pr-2"><input type="checkbox" checked={selected.has(s._id)} onChange={() => toggleSel(s._id)} aria-label={`Select ${s.title}`} className="cursor-pointer" /></td>}
                     <td className="py-2.5 pr-3 font-medium">
                       <Link href={`/teacher/docs/${fileId}/sections/${s._id}`} className="hover:text-rust underline-offset-4 hover:underline" title="Topics & tags in this section">{s.title} →</Link>
                     </td>
@@ -190,7 +264,7 @@ export function PermissionsTab({
                     <td className="py-2.5 pr-3 text-stone whitespace-nowrap" title={s.createdAt ? new Date(s.createdAt).toLocaleString() : ""}>{s.createdAt ? new Date(s.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—"}</td>
                     <td className="py-2.5 pr-3">
                       {classes === null ? <Loader2 size={12} className="animate-spin text-stone" />
-                        : !classes.length ? <span className="text-[11px] text-stone">No classrooms yet</span>
+                        : !classes.length ? <Link href={`/teacher/docs/${fileId}`} className="text-[11px] text-stone hover:text-rust">Assign the doc to a classroom first</Link>
                         : (
                           <div className="flex flex-col gap-1">
                             {(tab === "all" ? classes : classes.filter((c) => c._id === tab)).map((c) => {
@@ -216,7 +290,12 @@ export function PermissionsTab({
                     <td className="py-2.5 pr-3"><SectionStatus section={s} onReparse={() => reparse(s._id)} /></td>
                     <td className="py-2.5 text-right whitespace-nowrap">
                       {tab === "all"
-                        ? <button onClick={() => removeSection(s._id)} className="text-stone hover:text-rust" aria-label="Delete section" title="Delete section"><Trash2 size={16} /></button>
+                        ? <button onClick={() => confirm({
+                          title: `Delete “${s.title}”?`,
+                          message: <>Pages {s.pageStart}–{s.pageEnd}. Its topics are deleted and classrooms lose access to it. This can&apos;t be undone.</>,
+                          confirmLabel: "Delete section", tone: "danger", icon: "delete",
+                          onConfirm: () => removeSection(s._id),
+                        })} className="text-stone hover:text-rust" aria-label="Delete section" title="Delete section"><Trash2 size={16} /></button>
                         : <button onClick={() => { const c = classes?.find((x) => x._id === tab); if (c) toggle(c, s._id); }} className="text-xs text-stone hover:text-rust cursor-pointer">Remove from class</button>}
                     </td>
                   </tr>
@@ -224,6 +303,7 @@ export function PermissionsTab({
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         <form onSubmit={addSection} className="flex flex-wrap items-end gap-2">
@@ -234,31 +314,40 @@ export function PermissionsTab({
           </div>
           <div className="w-20">
             <label className="block text-xs text-stone">From page</label>
-            <input type="number" min={1} max={totalPages ?? undefined} value={nsStart} onChange={(e) => setNsStart(e.target.value)}
+            <input type="number" min={1} max={totalPages ?? undefined} value={nsStart} onChange={(e) => { const v = clampPage(e.target.value); e.target.value = v; setNsStart(v); }}
               className="w-full rounded-md border border-line bg-paper px-2 py-1 text-sm" />
           </div>
           <div className="w-20">
             <label className="block text-xs text-stone">To page{totalPages ? ` (max ${totalPages})` : ""}</label>
-            <input type="number" min={nsStart ? Number(nsStart) : 1} max={totalPages ?? undefined} value={nsEnd} onChange={(e) => setNsEnd(e.target.value)}
+            <input type="number" min={nsStart ? Number(nsStart) : 1} max={totalPages ?? undefined} value={nsEnd} onChange={(e) => { const v = clampPage(e.target.value); e.target.value = v; setNsEnd(v); }}
               className="w-full rounded-md border border-line bg-paper px-2 py-1 text-sm" />
           </div>
           {tab === "all" && classes && classes.length > 0 && (
-            <div className="min-w-[180px]">
+            <div className="w-56">
               <label className="block text-xs text-stone">Assign to classroom</label>
-              <details className="relative">
-                <summary className="list-none w-full rounded-md border border-line bg-paper px-2 py-1 text-sm cursor-pointer truncate">
-                  {newFor.size === 0 ? "Don't assign yet" : classes.filter((c) => newFor.has(c._id)).map((c) => c.name).join(", ")}
-                </summary>
-                <div className="absolute z-20 mt-1 w-full min-w-[220px] rounded-md border border-line bg-paper shadow-lg py-1">
-                  {classes.map((c) => (
-                    <label key={c._id} className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-paper-2 cursor-pointer">
-                      <input type="checkbox" checked={newFor.has(c._id)}
-                        onChange={() => setNewFor((prev) => { const n = new Set(prev); if (n.has(c._id)) n.delete(c._id); else n.add(c._id); return n; })} />
-                      <span className="truncate">{c.name}</span>
-                    </label>
-                  ))}
+              <div className="relative group">
+                {(() => {
+                  const picked = classes.filter((c) => newFor.has(c._id));
+                  return (
+                    <div tabIndex={0} className="w-full rounded-md border border-line bg-paper px-2 py-1 text-sm cursor-pointer flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{picked.length ? picked[0].name : "Don't assign yet"}</span>
+                      {picked.length > 1 && <span className="shrink-0 rounded bg-[#2f6f6a]/15 text-[#2f6f6a] px-1.5 text-[11px] font-medium" title={picked.slice(1).map((c) => c.name).join(", ")}>+{picked.length - 1}</span>}
+                    </div>
+                  );
+                })()}
+                {/* opens on hover (and keyboard focus); pt-1 keeps the hover bridge */}
+                <div className="absolute z-20 left-0 top-full w-full min-w-[220px] pt-1 hidden group-hover:block group-focus-within:block">
+                  <div className="rounded-md border border-line bg-paper shadow-lg py-1">
+                    {classes.map((c) => (
+                      <label key={c._id} className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-paper-2 cursor-pointer">
+                        <input type="checkbox" checked={newFor.has(c._id)}
+                          onChange={() => setNewFor((prev) => { const n = new Set(prev); if (n.has(c._id)) n.delete(c._id); else n.add(c._id); return n; })} />
+                        <span className="truncate">{c.name}</span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
-              </details>
+              </div>
             </div>
           )}
           <button type="submit" disabled={savingSection}
