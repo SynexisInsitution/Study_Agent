@@ -288,7 +288,7 @@ export const chatStreamHandler = async (req, res) => {
     messages.push(new HumanMessage(message));
 
     // Langfuse: group every LLM call in this request under one chat session.
-    const lf = lfConfig({ userId, sessionId: chatId });
+    const lf = lfConfig({ userId: req.user.email || userId, sessionId: chatId }); // same user id (email) as every other trace
 
     // ─── SSE headers ──────────────────────────────────────────────────────
     res.setHeader("Content-Type", "text/event-stream");

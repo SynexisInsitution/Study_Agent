@@ -1,3 +1,4 @@
+import { propagateAttributes } from "@langfuse/tracing";
 import jwt from "jsonwebtoken";
 
 export const verifyToken = (req, res, next) => {
@@ -26,7 +27,15 @@ export const verifyToken = (req, res, next) => {
 
     req.user = decoded;
 
-    next();
+    // Langfuse: every LLM / embedding trace created while handling this request (including
+    // background work it starts, e.g. section parsing) is attached to this user, so the
+    // Langfuse "Users" page shows per-teacher / per-student usage and cost.
+    const lfUser = decoded.email || (decoded.userId ? String(decoded.userId) : null);
+    if (!lfUser) return next();
+    propagateAttributes(
+      { userId: lfUser, tags: decoded.role ? [decoded.role] : [], metadata: { appUserId: String(decoded.userId || "") } },
+      () => next()
+    );
 
   } catch (error) {
 
