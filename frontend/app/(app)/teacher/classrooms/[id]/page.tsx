@@ -222,7 +222,7 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
                   <div className="flex items-center gap-3">
                     <Avatar s={{ name: m.name, email: m.email, picture: statOf(m.email)?.picture }} />
                     <div className="min-w-0">
-                      <Link href={`/teacher/students/${encodeURIComponent(m.email)}`} className="truncate block hover:text-rust hover:underline underline-offset-4">{m.name || m.email}</Link>
+                      <Link href={`/teacher/students/${encodeURIComponent(m.email)}`} className="truncate block hover:text-rust hover:underline underline-offset-4">{m.name || <span className="text-stone">Not signed in yet</span>}</Link>
                       <p className="text-xs text-stone truncate md:hidden">{m.email}</p>
                     </div>
                   </div>
@@ -360,7 +360,16 @@ function Docs({ classId, all, direct, size, reload }: { classId: string; all: Te
     return () => { window.removeEventListener("open-class-docs", o); window.removeEventListener("keydown", k); };
   }, []);
   const [msg, setMsg] = useState("");
+  const [confirmDoc, docDialog] = useConfirm();
   if (all === null) return <div className="py-16 flex justify-center"><Loader size={36} /></div>;
+
+  // Remove a doc from this classroom (students in it lose access unless another class still gives it)
+  const unassign = (d: { _id: string; fileName: string }) => confirmDoc({
+    title: `Unassign “${d.fileName}”?`,
+    message: <>Students in this classroom lose access to its sections, unless another of their classrooms still has them. The doc itself, its sections and past vivas are kept.</>,
+    confirmLabel: "Unassign", tone: "danger", icon: "delete",
+    onConfirm: async () => { await api.delete(`/api/teacher/docs/${d._id}/classes/${classId}`); reload(); },
+  });
 
   const assigned = all.filter((d) => d.classes.some((x) => x._id === classId));
   const assignable = all.filter((d) => !assigned.includes(d) && d.sections > 0);
@@ -369,10 +378,8 @@ function Docs({ classId, all, direct, size, reload }: { classId: string; all: Te
   const assign = async (fid: string) => {
     setBusy(fid); setMsg("");
     try {
-      const { data } = await api.get(`/api/teacher/docs/${fid}`);
-      const sections = (data.sections || []).map((x: { _id: string }) => ({ sectionId: x._id, mode: "assign" }));
-      if (!sections.length) throw new Error("Split this doc into sections first");
-      await api.put(`/api/teacher/docs/${fid}/classes/${classId}`, { sections });
+      // every section, Chat access — server fills the list (no need to load the doc's sections here)
+      await api.put(`/api/teacher/docs/${fid}/classes/${classId}`, { allSections: true });
       reload();
     } catch (e) { setMsg(errMsg(e, "Couldn't assign")); } finally { setBusy(""); }
   };
@@ -429,6 +436,7 @@ function Docs({ classId, all, direct, size, reload }: { classId: string; all: Te
         </div>
       )}
 
+      {docDialog}
       {assigned.length ? (
         <div className="card divide-y divide-line">
           {assigned.map((d) => {
@@ -436,6 +444,7 @@ function Docs({ classId, all, direct, size, reload }: { classId: string; all: Te
             return row(d, `${a.sections} of ${d.sections} sections open to all ${size} students`, <>
               <Link href={`/teacher/docs/${d._id}`} className={btn.ghost}>Open</Link>
               <Link href={`/access/${d._id}?view=sections`} className={btn.ghost}>Edit sections</Link>
+              <button type="button" onClick={() => unassign(d)} className={btn.danger}>Unassign</button>
             </>);
           })}
         </div>

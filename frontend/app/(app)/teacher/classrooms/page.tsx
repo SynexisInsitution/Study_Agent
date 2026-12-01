@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Users, Archive } from "lucide-react";
+import { Plus, Users, Archive, FileText } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { useServerPage } from "@/components/ui/Pager";
@@ -82,6 +82,16 @@ export default function ClassroomsPage() {
                 </span>
               </div>
               <p className="text-sm text-stone mt-2 line-clamp-2 min-h-[2.5rem]">{c.description || "No description"}</p>
+              {/* assigned docs: first one + "+N" (hover lists the rest) */}
+              <div className="mt-3 flex items-center gap-1.5 min-w-0 text-xs">
+                <FileText size={12} className="text-stone shrink-0" />
+                {c.docs?.length ? (
+                  <>
+                    <span className="truncate rounded-full bg-rust/10 text-rust px-2 py-0.5" title={c.docs[0].fileName}>{c.docs[0].fileName.replace(/\.pdf$/i, "")}</span>
+                    {c.docs.length > 1 && <span className="shrink-0 rounded-full bg-line text-stone px-1.5 py-0.5 font-label" title={c.docs.slice(1).map((d) => d.fileName).join("\n")}>+{c.docs.length - 1}</span>}
+                  </>
+                ) : <span className="text-stone">No docs assigned</span>}
+              </div>
               <p className="font-label text-[11px] uppercase tracking-[0.15em] text-stone mt-5">
                 Updated {c.updatedAt ? new Date(c.updatedAt).toLocaleDateString() : "—"}
               </p>

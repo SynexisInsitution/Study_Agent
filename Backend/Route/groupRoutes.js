@@ -65,6 +65,14 @@ router.get("/groups", async (req, res) => {
       } },
     ]);
     const [all] = await StudentGroup.aggregate([{ $match: match }, { $group: { _id: null, classrooms: { $sum: 1 }, students: { $sum: { $size: "$members" } } } }]);
+    // docs assigned to each classroom on this page (card shows the first + "+N")
+    const gIds = out.items.map((g) => String(g._id));
+    const assigns = gIds.length ? await ClassDocAssignment.find({ groupId: { $in: gIds } }).select("groupId fileId").lean() : [];
+    const files = assigns.length ? await UserFile.find({ _id: { $in: [...new Set(assigns.map((a) => a.fileId))] } }).select("fileName").lean() : [];
+    const fName = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
+    for (const g of out.items) {
+      g.docs = assigns.filter((a) => a.groupId === String(g._id) && fName[a.fileId]).map((a) => ({ _id: a.fileId, fileName: fName[a.fileId] }));
+    }
     res.json({
       success: true,
       groups: out.items,

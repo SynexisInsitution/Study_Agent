@@ -7,7 +7,7 @@ import Link from "next/link";
 import api from "@/lib/axios/api";
 
 export type Member = { name: string; email: string };
-export type ClassroomSummary = { _id: string; name: string; description?: string; memberCount: number; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null; kind?: "classroom" | "group"; linkedGroups?: string[] };
+export type ClassroomSummary = { _id: string; name: string; description?: string; memberCount: number; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null; kind?: "classroom" | "group"; linkedGroups?: string[]; docs?: { _id: string; fileName: string }[] };
 export type Classroom = { _id: string; name: string; description?: string; members: Member[]; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null; kind?: "classroom" | "group"; linkedGroups?: string[] };
 export type Doc = { _id: string; fileName: string; assignedTo?: string[]; uploadedAt?: string };
 

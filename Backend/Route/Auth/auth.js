@@ -1,6 +1,7 @@
 import express from "express";
 import jwt from "jsonwebtoken";
 import User from "../../models/user.js";
+import StudentGroup from "../../models/studentGroup.js";
 import { Institution } from "../../models/institution.js";
 import { OAuth2Client } from "google-auth-library";
 import { verifyToken } from "../../middleware/authMiddleware.js";
@@ -59,6 +60,14 @@ router.post("/", async (req, res) => {
     if (!user) {
       isNewUser = true;
       user = await User.create({ googleId, email, name, profilePicture });
+    }
+    // Fill the Google name into classroom rosters that only had this student's email
+    if (name && email) {
+      StudentGroup.updateMany(
+        { "members.email": String(email).toLowerCase() },
+        { $set: { "members.$[m].name": name } },
+        { arrayFilters: [{ "m.email": String(email).toLowerCase(), $or: [{ "m.name": "" }, { "m.name": null }, { "m.name": { $exists: false } }] }] }
+      ).catch((e) => console.warn("[auth] roster name sync:", e.message));
     }
 
     let inviteError = null;

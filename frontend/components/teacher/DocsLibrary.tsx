@@ -55,13 +55,13 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
 
       <div className="flex flex-wrap items-center gap-2">
         {!unassignedOnly && (
-          <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Classroom" className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
+          <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Classroom" className="w-full sm:w-auto min-w-0 rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
             <option value="all">All classrooms</option>
             {classes.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
             <option value="none">Not assigned</option>
           </select>
         )}
-        <label className="flex items-center gap-2 rounded-lg border border-line bg-paper-2 px-3 py-2 flex-1 min-w-[200px] max-w-sm focus-within:border-rust">
+        <label className="flex items-center gap-2 rounded-lg border border-line bg-paper-2 px-3 py-2 w-full sm:w-auto sm:flex-1 sm:min-w-[200px] sm:max-w-sm focus-within:border-rust">
           <Search size={14} className="text-stone" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search docs…" className="bg-transparent outline-none text-sm w-full" />
         </label>
@@ -74,10 +74,10 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
         </Empty>
       ) : (
         <>
-        <div className="grid md:grid-cols-2 2xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
           {shown.map((d) => (
-            <Link key={d._id} href={`/teacher/docs/${d._id}`} className="card p-5 hover:border-rust/50 transition-colors flex flex-col group">
-              <div className="flex items-start gap-3">
+            <Link key={d._id} href={`/teacher/docs/${d._id}`} className="card p-4 sm:p-5 min-w-0 hover:border-rust/50 transition-colors flex flex-col group">
+              <div className="flex items-start gap-3 min-w-0">
                 <span className="w-11 h-11 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><FileText size={20} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold truncate group-hover:text-rust" title={d.fileName}>{d.fileName}</p>
@@ -98,7 +98,7 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
               </div>
               <div className="mt-4 pt-3 border-t border-line flex flex-wrap gap-1.5 min-h-[28px]">
                 {d.classes.length ? d.classes.map((c) => (
-                  <span key={c._id} className={`text-[11px] rounded-full px-2 py-0.5 inline-flex items-center gap-1 ${c.archived ? "bg-line text-stone" : "bg-[#2f6f6a]/10 text-[#2f6f6a]"}`}>
+                  <span key={c._id} className={`max-w-full truncate text-[11px] rounded-full px-2 py-0.5 inline-flex items-center gap-1 ${c.archived ? "bg-line text-stone" : "bg-[#2f6f6a]/10 text-[#2f6f6a]"}`}>
                     <School size={10} />{c.name} · {c.sections} sec
                   </span>
                 )) : <span className="text-[11px] text-[#8a6417]">Not assigned to any classroom</span>}

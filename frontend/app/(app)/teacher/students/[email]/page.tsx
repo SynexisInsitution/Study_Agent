@@ -4,7 +4,7 @@ import { useUrlState } from "@/components/teacher/useUrlState";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { FileText, MessageSquare, Mic, School, AlertTriangle } from "lucide-react";
+import { FileText, MessageSquare, Mic, School, AlertTriangle, ChevronRight } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, Empty, errMsg } from "@/components/teacher/classrooms";
@@ -37,7 +37,7 @@ type Profile = {
   vsClass: number | null;
 };
 
-const TABS = ["Overview", "Performance", "Subjects & docs", "Vivas", "Assignments", "Activity"] as const;
+const TABS = ["Overview", "Performance", "Subjects", "Vivas", "Assignments", "Activity"] as const;
 type Tab = (typeof TABS)[number];
 
 const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -74,7 +74,7 @@ function DocBreakdown({ d }: { d: Profile["docs"][number] }) {
   const s = d.summary;
   return (
     <article className="card overflow-hidden">
-      <header className="p-5 flex flex-wrap items-start gap-4 border-b border-line">
+      <header className="p-4 sm:p-5 flex flex-wrap items-start gap-4 border-b border-line">
         <span className="w-10 h-10 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0"><FileText size={18} /></span>
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold truncate">{d.fileName}</h3>
@@ -112,8 +112,10 @@ function DocBreakdown({ d }: { d: Profile["docs"][number] }) {
       <div className="p-5 space-y-3">
         {d.groups.length === 0 && <p className="text-sm text-stone">This doc hasn&apos;t been split into sections or topics yet.</p>}
         {d.groups.map((g) => (
-          <details key={g.sectionId} open={!!g.access && g.topics.length <= 12} className={`rounded-xl border border-line ${g.access ? "bg-paper-2" : "bg-paper/60"}`}>
-            <summary className="list-none cursor-pointer p-4 flex flex-wrap items-center gap-3">
+          <details key={g.sectionId} className={`group/sec rounded-xl border border-line ${g.access ? "bg-paper-2" : "bg-paper/60"}`}>
+            {/* closed until tapped — the chevron shows it opens */}
+            <summary className="list-none cursor-pointer p-3 sm:p-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <ChevronRight size={15} className="text-stone shrink-0 transition-transform group-open/sec:rotate-90" />
               <span className="font-medium flex-1 min-w-0 truncate">{g.title}</span>
               {g.pages && <span className="font-label text-[11px] text-stone">pp. {g.pages}</span>}
               {g.access ? (
@@ -121,8 +123,8 @@ function DocBreakdown({ d }: { d: Profile["docs"][number] }) {
               ) : (
                 <span className="font-label text-[11px] px-2 py-0.5 rounded-full bg-line text-stone">locked</span>
               )}
-              <span className="font-label text-xs text-stone w-28 text-right">{g.examined}/{g.topics.length} tested</span>
-              <span className={`font-label text-sm w-12 text-right ${tone(g.avgScore)}`}>{g.avgScore == null ? "—" : `${g.avgScore}%`}</span>
+              <span className="font-label text-xs text-stone sm:w-28 sm:text-right">{g.examined}/{g.topics.length} tested</span>
+              <span className={`font-label text-sm sm:w-12 text-right ${tone(g.avgScore)}`}>{g.avgScore == null ? "—" : `${g.avgScore}%`}</span>
             </summary>
             {g.parseStatus !== "parsed" && <p className="px-4 pb-3 text-xs text-rust">Section is {g.parseStatus}; topics appear once parsing finishes.</p>}
             {g.topics.length > 0 && (
@@ -156,6 +158,7 @@ export default function StudentProfilePage() {
   const [p, setP] = useState<Profile | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useUrlState<Tab>("tab", "Overview");
+  const [subject, setSubject] = useUrlState<string>("subject", ""); // doc shown in the Subjects tab
 
   useEffect(() => {
     api.get(`/api/teacher/students/${encodeURIComponent(email)}`)
@@ -326,12 +329,23 @@ export default function StudentProfilePage() {
           </>
         )}
 
-        {tab === "Subjects & docs" && (
+        {tab === "Subjects" && (
           p.docs.length ? (
             <div className="space-y-4">
-              {p.docs.map((d) => <DocBreakdown key={d._id} d={d} />)}
+              {/* one tab per subject (doc); only the picked one is shown */}
+              {p.docs.length > 1 && (
+                <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">
+                  {p.docs.map((d) => (
+                    <button key={d._id} role="tab" aria-selected={(subject || p.docs[0]._id) === d._id} onClick={() => setSubject(d._id)} title={d.fileName}
+                      className={`max-w-[260px] truncate px-3 py-2 -mb-px border-b-2 text-sm cursor-pointer ${(subject || p.docs[0]._id) === d._id ? "border-rust text-rust" : "border-transparent text-stone hover:text-char"}`}>
+                      {d.fileName.replace(/\.pdf$/i, "")}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {(() => { const d = p.docs.find((x) => x._id === subject) || p.docs[0]; return <DocBreakdown key={d._id} d={d} />; })()}
             </div>
-          ) : <Empty title="No docs shared with this student yet" />
+          ) : <Empty title="No subjects shared with this student yet" />
         )}
 
         {tab === "Vivas" && (
