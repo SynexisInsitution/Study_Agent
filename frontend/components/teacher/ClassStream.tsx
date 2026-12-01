@@ -12,6 +12,7 @@ import { Loader } from "@/components/brand/Logo";
 import { btn, input, errMsg } from "./classrooms";
 import { useConfirm } from "./ConfirmDialog";
 import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
+import { createPortal } from "react-dom";
 import { useRef } from "react";
 
 type Item =
@@ -291,25 +292,46 @@ function EventForm({ classId, day, onClose, onDone }: { classId: string; day: Da
     try { await api.post(`/api/teacher/classrooms/${classId}/events`, { title, startAt: new Date(startAt).toISOString(), endAt: endAt ? new Date(endAt).toISOString() : null, location, description }); onDone(); }
     catch (e) { setError(errMsg(e, "Couldn't create the event")); setBusy(false); }
   };
-  return (
-    <div className="card p-4 space-y-2.5 border-[#3b6ea5]/40 animate-[popIn_.15s_ease]">
-      <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-sm flex items-center gap-2"><CalendarDays size={14} className="text-[#3b6ea5]" /> New event</h3>
-        <button onClick={onClose} aria-label="Close" className="p-1 rounded text-stone hover:bg-paper cursor-pointer"><X size={14} /></button>
+  // Esc closes (unless saving)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [busy, onClose]);
+  if (typeof document === "undefined") return null;
+  // Modal (portal to <body> so no parent layout/overflow can clip it)
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[10vh] bg-char/40 backdrop-blur-[1px]"
+      onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div role="dialog" aria-modal="true" aria-labelledby="new-event-title" className="card w-full max-w-lg shadow-[0_24px_60px_rgba(28,26,23,0.25)] animate-[popIn_.15s_ease]">
+        <header className="px-6 py-4 border-b border-line flex items-center gap-3">
+          <span className="w-10 h-10 rounded-lg bg-[#3b6ea5]/10 text-[#3b6ea5] flex items-center justify-center"><CalendarDays size={18} /></span>
+          <div className="flex-1 min-w-0">
+            <h3 id="new-event-title" className="font-semibold">New event</h3>
+            <p className="text-xs text-stone">Shows on this classroom&apos;s calendar and stream</p>
+          </div>
+          <button onClick={onClose} disabled={busy} aria-label="Close" className="p-1.5 rounded text-stone hover:bg-paper cursor-pointer"><X size={16} /></button>
+        </header>
+        <div className="px-6 py-5 space-y-3">
+          <label className="block text-xs text-stone">Title *
+            <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} placeholder="e.g. Mid-term test, Lab session" className={`${input} mt-1 text-sm`} /></label>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="block text-xs text-stone">Starts *<DateTimePicker clearable={false} value={startAt} onChange={setStartAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} /></label>
+            <label className="block text-xs text-stone">Ends (optional)<DateTimePicker value={endAt} onChange={setEndAt} min={startAt || new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} placeholder="Optional" /></label>
+          </div>
+          <label className="block text-xs text-stone">Location
+            <input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={200} placeholder="Room or meeting link (optional)" className={`${input} mt-1 text-sm`} /></label>
+          <label className="block text-xs text-stone">Details
+            <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={2000} placeholder="Details (optional)" className={`${input} mt-1 text-sm resize-none`} /></label>
+          {error && <p role="alert" className="rounded-lg border border-rust/40 text-rust px-3 py-2 text-sm">{error}</p>}
+        </div>
+        <footer className="px-6 py-4 border-t border-line bg-paper/60 flex justify-end gap-2">
+          <button onClick={onClose} disabled={busy} className={btn.ghost}>Cancel</button>
+          <button onClick={save} disabled={!title.trim() || !startAt || busy} className={btn.primary}>{busy && <Loader size={14} />} Add to calendar</button>
+        </footer>
       </div>
-      <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} placeholder="e.g. Mid-term test, Lab session" className={`${input} !py-2 text-sm`} />
-      <div className="grid grid-cols-1 gap-2">
-        <label className="text-[11px] text-stone">Starts<DateTimePicker clearable={false} value={startAt} onChange={setStartAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} /></label>
-        <label className="text-[11px] text-stone">Ends (optional)<DateTimePicker value={endAt} onChange={setEndAt} min={startAt || new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} placeholder="Optional" /></label>
-      </div>
-      <input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={200} placeholder="Room or meeting link (optional)" className={`${input} !py-2 text-sm`} />
-      <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000} placeholder="Details (optional)" className={`${input} !py-2 text-sm resize-none`} />
-      {error && <p className="text-xs text-rust">{error}</p>}
-      <div className="flex justify-end gap-2">
-        <button onClick={onClose} className={btn.ghost}>Cancel</button>
-        <button onClick={save} disabled={!title.trim() || !startAt || busy} className={btn.primary}>{busy && <Loader size={14} />} Add to calendar</button>
-      </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

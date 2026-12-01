@@ -6,7 +6,7 @@ import DateTimePicker from "@/components/teacher/DateTimePicker";
 // Open with openCreateAssignment({ classId?, fileId? }); links to /teacher/assignments/new are intercepted by TeacherShell.
 
 import { useEffect, useMemo, useState } from "react";
-import { X, ClipboardList, FileText, School, UsersRound, Check, ChevronDown } from "lucide-react";
+import { X, ClipboardList, FileText, School, UsersRound, Check, ChevronDown, Shuffle, ListChecks, Sparkles, Trash2, Plus, Loader2, RefreshCw } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { classroomApi, btn, input, errMsg, notifyClassroomsChanged, type ClassroomSummary } from "./classrooms";
@@ -26,9 +26,14 @@ export default function CreateAssignmentModal() {
   const [classes, setClasses] = useState<ClassInfo[] | null>(null);
   const [fileId, setFileId] = useState("");
   const [sections, setSections] = useState<Section[] | null>(null);
-  const [sectionId, setSectionId] = useState("");
+  const [picked, setPicked] = useState<string[]>([]); // sections the viva covers (≥1 required)
   const [title, setTitle] = useState("");
   const [count, setCount] = useState(5);
+  // Questions: "random" = fresh AI set per student attempt · "fixed" = teacher generates, edits, everyone gets the same set
+  type VQ = { topicTitle?: string; parentTopic?: string; question: string; referenceAnswer?: string; keyPoints: string[]; sourceExcerpt?: string };
+  const [qMode, setQMode] = useState<"random" | "fixed">("random");
+  const [fixedQs, setFixedQs] = useState<VQ[]>([]);
+  const [genBusy, setGenBusy] = useState(false);
   const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard">("medium");
   const [answerTimeSec, setAnswerTimeSec] = useState(90);
   const [dueAt, setDueAt] = useState("");
@@ -41,9 +46,12 @@ export default function CreateAssignmentModal() {
   useEffect(() => {
     const o = async (e: Event) => {
       const d = (e as CustomEvent).detail || {};
-      setOpen(true); setError(""); setTitle(""); setSectionId(""); setDueAt(""); setCount(5); setDifficulty("medium"); setAnswerTimeSec(90);
+      setOpen(true); setError(""); setTitle(""); setPicked([]); setDueAt(""); setCount(5); setQMode("random"); setFixedQs([]); setDifficulty("medium"); setAnswerTimeSec(90);
       setFileId(d.fileId || ""); setFixedClass(d.classId || ""); setTargets(d.classId ? { [d.classId]: { all: true, groups: new Set() } } : {}); setExpanded("");
-      api.get("/api/teacher/docs").then((r) => setDocs(r.data.docs || [])).catch(() => setDocs([]));
+      // From a classroom: only docs assigned to that classroom (server filter ?cls=<classId>)
+      setDocs(null);
+      api.get("/api/teacher/docs", { params: d.classId ? { cls: d.classId, page: 1, limit: 100 } : {} })
+        .then((r) => setDocs(r.data.docs || [])).catch(() => setDocs([]));
       try {
         const [list, groups] = await Promise.all([classroomApi.list(), classroomApi.groups()]);
         const gById = Object.fromEntries(groups.map((g) => [g._id, g]));
@@ -58,9 +66,11 @@ export default function CreateAssignmentModal() {
     return () => window.removeEventListener("open-create-assignment", o);
   }, []);
   useEffect(() => {
-    setSections(null); setSectionId("");
-    if (fileId) api.get(`/api/teacher/docs/${fileId}`).then((r) => setSections(r.data.sections || [])).catch(() => setSections([]));
-  }, [fileId]);
+    setSections(null); setPicked([]); setFixedQs([]); // questions belong to the old doc
+    // Topic list: only sections this classroom studies when opened from a classroom
+    if (fileId) api.get(`/api/teacher/docs/${fileId}/sections`, { params: { page: 1, limit: 100, topics: "1", ...(fixedClass ? { classId: fixedClass } : {}) } })
+      .then((r) => setSections(r.data.sections || [])).catch(() => setSections([]));
+  }, [fileId, fixedClass]);
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && !busy && setOpen(false);
@@ -68,7 +78,9 @@ export default function CreateAssignmentModal() {
     return () => window.removeEventListener("keydown", k);
   }, [open, busy]);
 
-  const section = sections?.find((s) => s._id === sectionId);
+  const pickedSecs = (sections || []).filter((s) => picked.includes(s._id));
+  const coverTopics = pickedSecs.flatMap((s) => s.topics || []);
+  const togglePick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const groupIds = useMemo(() => fixedClass ? [fixedClass] : Object.entries(targets).flatMap(([cid, t]) => (t.all ? [cid] : [...t.groups])), [targets, fixedClass]);
   const reach = useMemo(() => {
     if (!classes) return 0;
@@ -100,7 +112,8 @@ export default function CreateAssignmentModal() {
     setBusy(true); setError("");
     try {
       await api.post("/api/evaluation/assignments", {
-        fileId, sectionId: sectionId || null, title: title.trim(), count, difficulty, answerTimeSec,
+        fileId, sectionIds: picked, title: title.trim(), count, difficulty, answerTimeSec,
+        questionMode: qMode, ...(qMode === "fixed" ? { questions: fixedQs.filter((q) => q.question.trim()) } : {}),
         dueAt: dueAt ? new Date(dueAt).toISOString() : null, groupIds,
       });
       window.dispatchEvent(new Event(ASSIGNMENTS_CHANGED));
@@ -111,7 +124,16 @@ export default function CreateAssignmentModal() {
 
   const label = "block text-xs font-medium text-stone mb-1.5";
   const select = `${input} cursor-pointer`;
-  const ready = fileId && groupIds.length && !busy;
+  const ready = fileId && picked.length > 0 && groupIds.length && !busy && (qMode === "random" || fixedQs.some((q) => q.question.trim()));
+  const generateQs = async () => {
+    setGenBusy(true); setError("");
+    try {
+      const { data } = await api.post("/api/evaluation/assignments/generate-questions", { fileId, sectionIds: picked, count, difficulty });
+      setFixedQs(data.questions || []);
+    } catch (e) { setError(errMsg(e, "Couldn't generate questions")); }
+    finally { setGenBusy(false); }
+  };
+  const editQ = (i: number, patch: Partial<VQ>) => setFixedQs((p) => p.map((q, j) => (j === i ? { ...q, ...patch } : q)));
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[5vh] bg-char/40 animate-[fadeIn_.15s_ease]" onMouseDown={(e) => e.target === e.currentTarget && !busy && setOpen(false)}>
@@ -132,25 +154,37 @@ export default function CreateAssignmentModal() {
           <section className="grid md:grid-cols-2 gap-4">
             <label className="block">
               <span className={label}>Doc *</span>
-              {docs === null ? <div className="py-2"><Loader size={18} /></div> : (
+              {docs === null ? <div className="py-2"><Loader size={18} /></div> : docs.length === 0 && fixedClass ? (
+                <p className="py-2 text-xs text-stone">No doc is assigned to this classroom yet. Assign one from the doc page first.</p>
+              ) : (
                 <select value={fileId} onChange={(e) => setFileId(e.target.value)} className={select}>
                   <option value="">Choose a doc…</option>
                   {docs.map((d) => <option key={d._id} value={d._id}>{d.fileName}</option>)}
                 </select>
               )}
             </label>
-            <label className="block">
-              <span className={label}>Topic</span>
-              <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} disabled={!fileId || sections === null} className={`${select} disabled:opacity-50`}>
-                <option value="">Whole doc</option>
-                {(sections || []).map((s) => <option key={s._id} value={s._id}>{s.title} · pp. {s.pageStart}–{s.pageEnd}</option>)}
-              </select>
-            </label>
-            {section && section.topics?.length > 0 && (
+            <div className="block">
+              <span className={label}>Sections * <span className="normal-case text-stone">{picked.length ? `· ${picked.length} picked` : "· pick one or more"}</span></span>
+              {!fileId ? <p className="py-2 text-xs text-stone">Pick a doc first.</p>
+                : sections === null ? <div className="py-2"><Loader size={18} /></div>
+                : !sections.length ? <p className="py-2 text-xs text-stone">{fixedClass ? "This classroom has no sections of this doc." : "This doc has no sections yet — create them in Manage sections."}</p>
+                : (
+                  <div className="max-h-44 overflow-y-auto rounded-lg border border-line bg-paper divide-y divide-line">
+                    {sections.map((s) => (
+                      <label key={s._id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-paper-2">
+                        <input type="checkbox" checked={picked.includes(s._id)} onChange={() => togglePick(s._id)} />
+                        <span className="truncate flex-1">{s.title}</span>
+                        <span className="font-label text-[10px] text-stone">pp. {s.pageStart}–{s.pageEnd}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+            </div>
+            {coverTopics.length > 0 && (
               <div className="md:col-span-2 flex flex-wrap gap-1.5">
                 <span className="text-[11px] text-stone mr-1 self-center">Covers</span>
-                {section.topics.slice(0, 10).map((t) => <span key={t.title} className="text-[11px] rounded-full bg-paper border border-line px-2 py-0.5">{t.title}</span>)}
-                {section.topics.length > 10 && <span className="text-[11px] text-stone">+{section.topics.length - 10} more</span>}
+                {coverTopics.slice(0, 10).map((t, i) => <span key={`${t.title}-${i}`} className="text-[11px] rounded-full bg-paper border border-line px-2 py-0.5">{t.title}</span>)}
+                {coverTopics.length > 10 && <span className="text-[11px] text-stone">+{coverTopics.length - 10} more</span>}
               </div>
             )}
           </section>
@@ -159,7 +193,7 @@ export default function CreateAssignmentModal() {
           <section className="grid md:grid-cols-2 gap-4">
             <label className="block md:col-span-2">
               <span className={label}>Title</span>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} placeholder={`Viva: ${section?.title || "Whole doc"}`} className={input} />
+              <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} placeholder={`Viva: ${pickedSecs.length ? pickedSecs.map((x) => x.title).slice(0, 2).join(" + ") + (pickedSecs.length > 2 ? ` + ${pickedSecs.length - 2} more` : "") : "pick sections"}`} className={input} />
             </label>
             <div>
               <span className={label}>Difficulty</span>
@@ -184,6 +218,56 @@ export default function CreateAssignmentModal() {
               <span className={label}>Due date (optional)</span>
               <DateTimePicker value={dueAt} onChange={setDueAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} placeholder="No due date" />
             </label>
+          </section>
+
+          {/* Questions: random per student OR one reviewed set */}
+          <section className="space-y-3">
+            <span className={label}>Questions</span>
+            <div className="grid sm:grid-cols-2 gap-2">
+              {([
+                ["random", Shuffle, "Random for each student", "Fresh AI questions from these sections on every attempt — harder to share answers."],
+                ["fixed", ListChecks, "Same set for everyone", "Generate now, edit or add your own, every student gets these."],
+              ] as const).map(([v, I, t, sub]) => (
+                <button key={v} type="button" onClick={() => setQMode(v)}
+                  className={`text-left rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${qMode === v ? "border-rust bg-rust/5" : "border-line hover:border-char/40"}`}>
+                  <span className="flex items-center gap-1.5 text-sm font-medium"><I size={14} className={qMode === v ? "text-rust" : "text-stone"} />{t}</span>
+                  <span className="block text-[11px] text-stone mt-0.5">{sub}</span>
+                </button>
+              ))}
+            </div>
+
+            {qMode === "fixed" && (
+              <div className="rounded-lg border border-line bg-paper p-3 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={generateQs} disabled={!fileId || !picked.length || genBusy}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2f6f6a] px-3 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed">
+                    {genBusy ? <Loader2 size={14} className="animate-spin" /> : fixedQs.length ? <RefreshCw size={14} /> : <Sparkles size={14} />}
+                    {fixedQs.length ? "Regenerate" : "Generate"} {count} question{count === 1 ? "" : "s"}
+                  </button>
+                  <span className="text-[11px] text-stone">{!picked.length ? "Pick sections first." : fixedQs.length ? "Regenerating replaces the list below." : `From ${picked.length} section${picked.length > 1 ? "s" : ""} · ${difficulty}`}</span>
+                </div>
+                {fixedQs.length > 0 && (
+                  <ol className="space-y-2.5">
+                    {fixedQs.map((q, i) => (
+                      <li key={i} className="rounded-md border border-line bg-paper-2 p-2.5 space-y-1.5">
+                        <div className="flex items-start gap-2">
+                          <span className="font-label text-xs text-stone pt-2 w-5 text-right">{i + 1}.</span>
+                          <textarea value={q.question} onChange={(e) => editQ(i, { question: e.target.value })} rows={2} maxLength={1000} placeholder="Question…" className={`${input} resize-none flex-1 text-sm`} />
+                          <button type="button" onClick={() => setFixedQs((p) => p.filter((_, j) => j !== i))} aria-label="Remove question" className="p-2 rounded text-stone hover:text-rust cursor-pointer"><Trash2 size={14} /></button>
+                        </div>
+                        <div className="pl-7">
+                          <textarea value={q.keyPoints.join("\n")} onChange={(e) => editQ(i, { keyPoints: e.target.value.split("\n") })} rows={2}
+                            placeholder="Key points the answer should cover — one per line (used for grading)" className={`${input} resize-none text-xs`} />
+                          {q.topicTitle && <p className="text-[10.5px] text-stone mt-1">Tests: {q.topicTitle}</p>}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                <button type="button" onClick={() => setFixedQs((p) => [...p, { question: "", keyPoints: [] }])} disabled={fixedQs.length >= 10}
+                  className="text-xs text-rust hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"><Plus size={12} /> Add your own question</button>
+              </div>
+            )}
           </section>
 
           {/* 3. Who — hidden when opened from a classroom */}
@@ -239,7 +323,7 @@ export default function CreateAssignmentModal() {
 
         <footer className="px-6 py-4 border-t border-line bg-paper/60 flex items-center gap-2">
           <span className="text-xs text-stone mr-auto inline-flex items-center gap-1.5">
-            <FileText size={12} /> {fileId ? `${count} questions · ${difficulty}` : "Pick a doc"}{groupIds.length ? ` · ~${reach} students` : ""}
+            <FileText size={12} /> {!fileId ? "Pick a doc" : !picked.length ? "Pick at least one section" : `${picked.length} section${picked.length > 1 ? "s" : ""} · ${qMode === "fixed" ? `${fixedQs.filter((q) => q.question.trim()).length} fixed questions` : `${count} random questions`} · ${difficulty}`}{groupIds.length ? ` · ~${reach} students` : ""}
           </span>
           <button onClick={() => setOpen(false)} disabled={busy} className={btn.ghost}>Cancel</button>
           <button onClick={submit} disabled={!ready} className={btn.primary}>{busy && <Loader size={16} />} Create viva</button>

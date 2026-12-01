@@ -14,7 +14,7 @@ export function useRecords() {
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
-    setIsLoading(true);
+    if (page === 1) setIsLoading(true); // later pages append under the list (infinite scroll)
     setError("");
     try {
       const { records: recs, pagination, stats: st } = await fetchRecords(page);

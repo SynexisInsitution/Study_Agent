@@ -86,11 +86,44 @@ export function publicView(session) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 export async function startViva({
-  userId, userEmail, fileId, sectionId = null, count = 5, difficulty = "medium",
+  userId, userEmail, fileId, sectionId = null, sectionIds = [], count = 5, difficulty = "medium",
   assignmentId = null, accessUserId = null, // assignment attempts read material with the OWNER's access
   answerTimeSec = 90,
+  presetQuestions = null, // fixed question set chosen by the teacher (same for every student)
+}) {
+  const scope = [...new Set([...(sectionIds || []), ...(sectionId ? [sectionId] : [])].map(String))];
+  const questions = presetQuestions?.length
+    ? presetQuestions.map((q) => ({
+        topicTitle: q.topicTitle || q.parentTopic || "Question", parentTopic: q.parentTopic || q.topicTitle || "",
+        question: q.question, referenceAnswer: q.referenceAnswer || "", keyPoints: q.keyPoints || [], sourceExcerpt: q.sourceExcerpt || "",
+      }))
+    : await generateVivaQuestions({ userId, userEmail, fileId, sectionIds: scope, count, difficulty, accessUserId });
+
+  return EvaluationSession.create({
+    userId: String(userId),
+    fileId: String(fileId),
+    sectionId: scope[0] || null,
+    sectionIds: scope,
+    assignmentId: assignmentId ? String(assignmentId) : null,
+    userEmail: userEmail ? String(userEmail).toLowerCase() : "",
+    answerTimeSec: Math.min(Math.max(Number(answerTimeSec) || 90, 20), 300),
+    difficulty,
+    questions,
+    maxScore: questions.length * 10,
+  });
+}
+
+/**
+ * Generate viva questions from the given sections (material read with accessUserId's access, else the user's).
+ * Used per attempt (random mode) and by the teacher's "Generate questions" preview (fixed mode).
+ */
+export async function generateVivaQuestions({
+  userId, userEmail, fileId, sectionId = null, sectionIds = [], count = 5, difficulty = "medium", accessUserId = null,
 }) {
   const n = Math.min(Math.max(Number(count) || 5, 1), MAX_QUESTIONS);
+  // one or more sections; legacy callers pass a single sectionId
+  const scopeIds = [...new Set([...(sectionIds || []), ...(sectionId ? [sectionId] : [])].map(String))];
+  sectionId = scopeIds[0] || null;
 
   const access = await resolveChatAccess({
     fileId,
@@ -107,13 +140,13 @@ export async function startViva({
     .select("title summary content level isChunk parentTopicId sectionId pageStart pageEnd")
     .lean();
 
-  const sec = sectionId ? access.byId.get(String(sectionId)) : null;
-  if (sectionId && !sec) throw Object.assign(new Error("Section not found"), { status: 404 });
+  const secs = scopeIds.map((id) => access.byId.get(id));
+  if (secs.some((x) => !x)) throw Object.assign(new Error("Section not found"), { status: 404 });
   const inScope = (t) => {
     if (tierOfTopic(t, access) !== TIER.FULL) return false;
-    if (!sec) return true;
-    if (t.sectionId) return String(t.sectionId) === sec._id;
-    return t.pageStart >= sec.pageStart && t.pageEnd <= sec.pageEnd; // legacy topics
+    if (!secs.length) return true;
+    if (t.sectionId) return secs.some((x) => String(t.sectionId) === x._id);
+    return secs.some((x) => t.pageStart >= x.pageStart && t.pageEnd <= x.pageEnd); // legacy topics
   };
 
   const outlineById = new Map(docs.filter((d) => !d.isChunk).map((d) => [String(d._id), d]));
@@ -133,7 +166,7 @@ export async function startViva({
   const allowed = [...groups.values()].filter((g) => g.parts.join(" ").trim().length > 80);
   if (!allowed.length) {
     throw Object.assign(
-      new Error(sec ? `No parsed text found in "${sec.title}". Make sure the section has finished parsing.` : "No study material you have full access to was found"),
+      new Error(secs.length ? `No parsed text found in ${secs.map((x) => `"${x.title}"`).join(", ")}. Make sure the sections have finished parsing.` : "No study material you have full access to was found"),
       { status: 400 }
     );
   }
@@ -170,20 +203,7 @@ export async function startViva({
     });
 
   if (!questions.length) throw new Error("AI could not generate questions");
-
-  const session = await EvaluationSession.create({
-    userId: String(userId),
-    fileId: String(fileId),
-    sectionId: sectionId ? String(sectionId) : null,
-    assignmentId: assignmentId ? String(assignmentId) : null,
-    userEmail: userEmail ? String(userEmail).toLowerCase() : "",
-    answerTimeSec: Math.min(Math.max(Number(answerTimeSec) || 90, 20), 300),
-    difficulty,
-    questions,
-    maxScore: questions.length * 10,
-  });
-
-  return session;
+  return questions;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

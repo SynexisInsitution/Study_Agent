@@ -5,7 +5,7 @@ import DateTimePicker from "@/components/teacher/DateTimePicker";
 // openCreateHomework({ classId? }) — from a classroom the class is fixed and "Assign to" is hidden.
 
 import { useEffect, useMemo, useState } from "react";
-import { X, FilePen, Plus, Trash2, School, UsersRound, Check, ChevronDown } from "lucide-react";
+import { X, FilePen, Plus, Trash2, School, UsersRound, Check, ChevronDown, Sparkles, PenLine, Loader2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { classroomApi, btn, input, errMsg, type ClassroomSummary } from "./classrooms";
@@ -32,13 +32,41 @@ export default function CreateHomeworkModal() {
   const [expanded, setExpanded] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // ── Questions: "Generate from doc" (AI, from parsed sections) and/or "Write your own" ──
+  const [qMode, setQMode] = useState<"generate" | "custom">("generate");
+  const [genDoc, setGenDoc] = useState("");
+  const [genSections, setGenSections] = useState<{ _id: string; title: string; pageStart: number; pageEnd: number; parseStatus?: string }[] | null>(null);
+  const [genPicked, setGenPicked] = useState<Set<string>>(new Set());
+  const [genCount, setGenCount] = useState(5);
+  const [genDiff, setGenDiff] = useState<"easy" | "medium" | "hard">("medium");
+  const [genNote, setGenNote] = useState("");
+  const [genBusy, setGenBusy] = useState(false);
+  useEffect(() => {
+    setGenSections(null); setGenPicked(new Set());
+    if (!genDoc) return;
+    api.get(`/api/teacher/docs/${genDoc}/sections`, { params: { page: 1, limit: 100, ...(fixedClass ? { classId: fixedClass } : {}) } })
+      .then((r) => setGenSections(r.data.sections || [])).catch(() => setGenSections([]));
+  }, [genDoc, fixedClass]);
+  const generate = async () => {
+    setGenBusy(true); setError("");
+    try {
+      const { data } = await api.post("/api/homework/generate-questions", { fileId: genDoc, sectionIds: [...genPicked], count: genCount, difficulty: genDiff, style: genNote });
+      // append to what's already there (drop empty boxes), teacher can edit/remove each
+      setQuestions((p) => [...p.filter((x) => x.trim()), ...data.questions]);
+      if (!fileId) setFileId(genDoc); // generated from this doc → use it as the reference doc
+      setQMode("custom");
+    } catch (e) { setError(errMsg(e, "Couldn't generate questions")); }
+    finally { setGenBusy(false); }
+  };
 
   useEffect(() => {
     const o = async (e: Event) => {
       const cid = (e as CustomEvent).detail?.classId || "";
       setOpen(true); setFixedClass(cid); setTitle(""); setInstructions(""); setQuestions([""]); setFileId(""); setMaxMarks(10); setDueAt("");
       setTargets({}); setExpanded(""); setError(""); setClasses(null);
-      api.get("/api/teacher/docs").then((r) => setDocs(r.data.docs || [])).catch(() => setDocs([]));
+      setGenDoc(""); setGenNote(""); setQMode("generate");
+      // from a classroom: only docs assigned to that classroom
+      api.get("/api/teacher/docs", { params: cid ? { cls: cid, page: 1, limit: 100 } : {} }).then((r) => setDocs(r.data.docs || [])).catch(() => setDocs([]));
       try {
         const [list, groups] = await Promise.all([classroomApi.list(), classroomApi.groups()]);
         const gById = Object.fromEntries(groups.map((g) => [g._id, g]));
@@ -105,7 +133,65 @@ export default function CreateHomeworkModal() {
             <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3} maxLength={5000} placeholder="Show your working. Handwritten scans are fine." className={`${input} resize-none`} /></label>
 
           <div>
-            <span className={label}>Questions</span>
+            <div className="flex items-center justify-between mb-2">
+              <span className={label}>Questions</span>
+              <div className="inline-flex rounded-lg border border-line p-0.5 text-xs">
+                <button type="button" onClick={() => setQMode("generate")} className={`px-2.5 py-1 rounded-md inline-flex items-center gap-1 cursor-pointer ${qMode === "generate" ? "bg-rust text-paper-2" : "text-stone hover:text-char"}`}><Sparkles size={12} /> Generate from doc</button>
+                <button type="button" onClick={() => setQMode("custom")} className={`px-2.5 py-1 rounded-md inline-flex items-center gap-1 cursor-pointer ${qMode === "custom" ? "bg-rust text-paper-2" : "text-stone hover:text-char"}`}><PenLine size={12} /> Write your own</button>
+              </div>
+            </div>
+
+            {qMode === "generate" && (
+              <div className="mb-4 rounded-lg border border-line bg-paper p-4 space-y-3">
+                {!docs.length ? <p className="text-xs text-stone">{fixedClass ? "No doc is assigned to this classroom yet." : "Upload a doc first."}</p> : (
+                  <>
+                    <label className="block"><span className="block text-xs text-stone mb-1">Doc</span>
+                      <select value={genDoc} onChange={(e) => setGenDoc(e.target.value)} className={`${input} cursor-pointer`}>
+                        <option value="">Choose a doc…</option>
+                        {docs.map((d) => <option key={d._id} value={d._id}>{d.fileName}</option>)}
+                      </select></label>
+                    {genDoc && (
+                      <div>
+                        <span className="block text-xs text-stone mb-1">Sections {genPicked.size ? `· ${genPicked.size} picked` : "· all parsed sections if none picked"}</span>
+                        {genSections === null ? <Loader2 size={14} className="animate-spin text-stone" /> : !genSections.length ? <p className="text-xs text-stone">{fixedClass ? "This classroom has no sections of this doc." : "This doc has no sections yet."}</p> : (
+                          <div className="max-h-40 overflow-y-auto rounded-md border border-line bg-paper-2 divide-y divide-line">
+                            {genSections.map((x) => {
+                              const ready = x.parseStatus === "parsed";
+                              return (
+                                <label key={x._id} className={`flex items-center gap-2 px-3 py-1.5 text-sm ${ready ? "cursor-pointer hover:bg-paper" : "opacity-50"}`} title={ready ? "" : "Parse this section first"}>
+                                  <input type="checkbox" disabled={!ready} checked={genPicked.has(x._id)}
+                                    onChange={() => setGenPicked((p) => { const n = new Set(p); if (n.has(x._id)) n.delete(x._id); else n.add(x._id); return n; })} />
+                                  <span className="truncate flex-1">{x.title}</span>
+                                  <span className="font-label text-[10px] text-stone">pp. {x.pageStart}–{x.pageEnd}{ready ? "" : " · not parsed"}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <div className="grid sm:grid-cols-3 gap-3">
+                      <label className="block"><span className="block text-xs text-stone mb-1">How many</span>
+                        <input type="number" min={1} max={20} value={genCount} onChange={(e) => setGenCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))} className={input} /></label>
+                      <label className="block"><span className="block text-xs text-stone mb-1">Difficulty</span>
+                        <select value={genDiff} onChange={(e) => setGenDiff(e.target.value as "easy" | "medium" | "hard")} className={`${input} cursor-pointer`}>
+                          <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
+                        </select></label>
+                      <label className="block"><span className="block text-xs text-stone mb-1">Note (optional)</span>
+                        <input value={genNote} onChange={(e) => setGenNote(e.target.value)} maxLength={500} placeholder="e.g. focus on proofs" className={input} /></label>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button type="button" onClick={generate} disabled={!genDoc || genBusy || (genSections !== null && !genSections.some((x) => x.parseStatus === "parsed"))}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#2f6f6a] px-3 py-2 text-sm text-white hover:opacity-90 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed">
+                        {genBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Generate {genCount} question{genCount === 1 ? "" : "s"}
+                      </button>
+                      <span className="text-[11px] text-stone">Added to the list below — edit or delete any of them.</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             <ol className="space-y-2">
               {questions.map((q, i) => (
                 <li key={i} className="flex gap-2 items-start">

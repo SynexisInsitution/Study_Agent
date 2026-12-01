@@ -43,7 +43,10 @@ export function PermissionsTab({
   const [newFor, setNewFor] = useState<Set<string>>(new Set());
   const [tab, setTab] = useUrlState<string>("class", "all"); // "all" or a classroom id
   // Table rows: GET /api/teacher/docs/:id/sections?page&limit=20[&classId] — refetches when any section changes
-  const sectionsKey = sections.map((x) => `${x._id}:${x.parseStatus}:${x.parseProgress ?? ""}:${x.title}:${x.pageStart}-${x.pageEnd}`).join("|");
+  // refetch only when sections are added/removed/renamed/re-ranged — live parse status is merged in from `sections`
+  // below, so progress polling doesn't reset the infinite list to page 1
+  const sectionsKey = sections.map((x) => `${x._id}:${x.title}:${x.pageStart}-${x.pageEnd}`).join("|");
+  const liveById = new Map(sections.map((x) => [x._id, x]));
   const secPage = useServerPage(async (page) => {
     const { data } = await api.get(`/api/teacher/docs/${fileId}/sections`, { params: { page, limit: 20, ...(tab !== "all" ? { classId: tab } : {}) } });
     return { items: data.sections as Section[], pagination: data.pagination };
@@ -261,7 +264,7 @@ export function PermissionsTab({
                   onChange={(e) => setSelected(e.target.checked ? new Set(sections.map((s) => s._id)) : new Set())} className="cursor-pointer" /></th>}<th className="py-2 pr-3 font-normal">Section</th><th className="py-2 pr-3 font-normal">Pages</th><th className="py-2 pr-3 font-normal">Created</th><th className="py-2 pr-3 font-normal">{tab === "all" ? "Classroom access" : "Access"}</th><th className="py-2 pr-3 font-normal">Status</th><th /></tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {(secPage.items || []).map((s) => (
+                {(secPage.items || []).map((row) => ({ ...row, ...(liveById.get(row._id) || {}) })).map((s) => (
                   <tr key={s._id} className={`align-middle ${selected.has(s._id) ? "bg-[#2f6f6a]/5" : ""}`}>
                     {tab === "all" && <td className="py-2.5 pr-2"><input type="checkbox" checked={selected.has(s._id)} onChange={() => toggleSel(s._id)} aria-label={`Select ${s.title}`} className="cursor-pointer" /></td>}
                     <td className="py-2.5 pr-3 font-medium">

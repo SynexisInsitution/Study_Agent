@@ -31,6 +31,7 @@ const evaluationSessionSchema = new mongoose.Schema(
     userId: { type: String, required: true, index: true },
     fileId: { type: String, required: true, index: true },
     sectionId: { type: String, default: null },
+    sectionIds: { type: [String], default: [] },
     assignmentId: { type: String, default: null, index: true },
     userEmail: { type: String, default: "" },
     answerTimeSec: { type: Number, default: 90 },

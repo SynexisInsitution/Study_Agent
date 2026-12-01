@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -13,6 +13,7 @@ import ThemeToggle from "@/components/landing/ThemeToggle";
 import { CLASSROOMS_CHANGED } from "./classrooms";
 import UploadDocModal, { openUploadDoc } from "./UploadDocModal";
 import CreateAssignmentModal, { openCreateAssignment } from "./CreateAssignmentModal";
+import { LoadMore, appendPage } from "@/components/ui/Pager";
 import CreateHomeworkModal, { openCreateHomework } from "./CreateHomeworkModal";
 
 // ─── Navigation map: rail section → panel links ────────────────────────────
@@ -112,29 +113,43 @@ export function sectionFor(pathname: string): Section {
 type Item = { _id: string; name: string; meta?: string };
 
 const PANEL_LIMIT = 12;
-/** Sidebar lists: first 12 from the server (?page=1&limit=12), filtered server-side by the panel search. */
+type PanelList = { list: Item[] | null; page: number; pages: number; total: number; loading: boolean };
+const emptyList: PanelList = { list: null, page: 0, pages: 1, total: 0, loading: false };
+
+/** Sidebar lists: 12 at a time from the server (infinite scroll), filtered server-side by the panel search. */
 function usePanelData(filter: string) {
-  const [classrooms, setClassrooms] = useState<Item[] | null>(null);
-  const [docs, setDocs] = useState<Item[] | null>(null);
+  const [classrooms, setClassrooms] = useState<PanelList>(emptyList);
+  const [docs, setDocs] = useState<PanelList>(emptyList);
   const [q, setQ] = useState("");
   useEffect(() => { const t = setTimeout(() => setQ(filter.trim()), 300); return () => clearTimeout(t); }, [filter]);
 
-  useEffect(() => {
-    const params = { page: 1, limit: PANEL_LIMIT, ...(q ? { q } : {}) };
-    const loadClassrooms = () => api.get("/api/groups", { params })
-      .then((r) => setClassrooms((r.data.groups || []).map((g: { _id: string; name: string; memberCount?: number }) => ({
-        _id: g._id, name: g.name, meta: `${g.memberCount ?? 0}`,
-      }))))
-      .catch(() => setClassrooms([]));
-    loadClassrooms();
-    window.addEventListener(CLASSROOMS_CHANGED, loadClassrooms);
-    api.get("/api/files", { params })
-      .then((r) => setDocs((r.data.files || []).map((f: { _id: string; fileName: string }) => ({ _id: f._id, name: f.fileName }))))
-      .catch(() => setDocs([]));
-    return () => window.removeEventListener(CLASSROOMS_CHANGED, loadClassrooms);
+  const loadClassrooms = useCallback((page: number) => {
+    setClassrooms((c) => ({ ...c, loading: true }));
+    api.get("/api/groups", { params: { page, limit: PANEL_LIMIT, ...(q ? { q } : {}) } })
+      .then((r) => {
+        const rows: Item[] = (r.data.groups || []).map((g: { _id: string; name: string; memberCount?: number }) => ({ _id: g._id, name: g.name, meta: `${g.memberCount ?? 0}` }));
+        setClassrooms((c) => ({ list: appendPage(page, c.list, rows), page, pages: r.data.pagination?.pages ?? 1, total: r.data.pagination?.total ?? rows.length, loading: false }));
+      })
+      .catch(() => setClassrooms((c) => ({ ...c, list: c.list || [], loading: false })));
+  }, [q]);
+  const loadDocs = useCallback((page: number) => {
+    setDocs((d) => ({ ...d, loading: true }));
+    api.get("/api/files", { params: { page, limit: PANEL_LIMIT, ...(q ? { q } : {}) } })
+      .then((r) => {
+        const rows: Item[] = (r.data.files || []).map((f: { _id: string; fileName: string }) => ({ _id: f._id, name: f.fileName }));
+        setDocs((d) => ({ list: appendPage(page, d.list, rows), page, pages: r.data.pagination?.pages ?? 1, total: r.data.pagination?.total ?? rows.length, loading: false }));
+      })
+      .catch(() => setDocs((d) => ({ ...d, list: d.list || [], loading: false })));
   }, [q]);
 
-  return { classrooms, docs };
+  useEffect(() => {
+    loadClassrooms(1); loadDocs(1);
+    const r = () => loadClassrooms(1);
+    window.addEventListener(CLASSROOMS_CHANGED, r);
+    return () => window.removeEventListener(CLASSROOMS_CHANGED, r);
+  }, [loadClassrooms, loadDocs]);
+
+  return { classrooms, docs, moreClassrooms: () => loadClassrooms(classrooms.page + 1), moreDocs: () => loadDocs(docs.page + 1) };
 }
 
 // ─── Shell ─────────────────────────────────────────────────────────────────
@@ -145,7 +160,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   const [panelOpen, setPanelOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [filter, setFilter] = useState("");
-  const { classrooms, docs } = usePanelData(filter);
+  const { classrooms, docs, moreClassrooms, moreDocs } = usePanelData(filter);
   // Any link to /teacher/docs/upload(?class=id) opens the upload modal instead of a page
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -182,10 +197,10 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   const q = filter.trim().toLowerCase();
   const match = (s: string) => !q || s.toLowerCase().includes(q);
 
-  const dynamicItems = (kind: "classrooms" | "docs"): { list: Item[] | null; href: (id: string) => string } =>
+  const dynamicItems = (kind: "classrooms" | "docs"): { list: Item[] | null; href: (id: string) => string; state: PanelList; more: () => void } =>
     kind === "classrooms"
-      ? { list: classrooms, href: (id) => (active.id === "students" ? `${T}/students/class/${id}` : `${T}/classrooms/${id}`) }
-      : { list: docs, href: (id) => `${T}/docs/${id}` };
+      ? { list: classrooms.list, state: classrooms, more: moreClassrooms, href: (id) => (active.id === "students" ? `${T}/students/class/${id}` : `${T}/classrooms/${id}`) }
+      : { list: docs.list, state: docs, more: moreDocs, href: (id) => `${T}/docs/${id}` };
 
   const rail = (
     <nav aria-label="Main" className="w-[76px] shrink-0 h-full flex flex-col items-center bg-paper border-r border-line py-3">
@@ -290,6 +305,9 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
                     </li>
                   );
                 })}
+                {items && items.state.list && (
+                  <li><LoadMore page={items.state.page} pages={items.state.pages} total={items.state.total} loading={items.state.loading} onMore={items.more} /></li>
+                )}
               </ul>
             </div>
           );

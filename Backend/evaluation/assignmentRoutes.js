@@ -17,7 +17,7 @@ import StudentGroup from "../models/studentGroup.js";
 import VivaAssignment from "./vivaAssignment.js";
 import EvaluationSession from "./evaluationSession.js";
 import { paginate } from "../middleware/paginate.js";
-import { startViva, publicView } from "./evaluation.js";
+import { generateVivaQuestions, startViva, publicView } from "./evaluation.js";
 
 const router = express.Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -123,6 +123,22 @@ router.get("/evaluation/assignments", paginate("assignments"), async (req, res) 
   }
 });
 
+// ── Preview questions (fixed mode): teacher generates, edits, then saves them on the viva ──
+// Body: { fileId, sectionIds[], count, difficulty } → { questions: [{ topicTitle, parentTopic, question, referenceAnswer, keyPoints[], sourceExcerpt }] }
+router.post("/evaluation/assignments/generate-questions", async (req, res) => {
+  try {
+    const { userId } = me(req);
+    const { fileId, sectionIds = [], count, difficulty } = req.body || {};
+    if (!(await ownsFile(fileId, userId))) return res.status(403).json({ success: false, message: "Only the owner can do this" });
+    if (!Array.isArray(sectionIds) || !sectionIds.length) return res.status(400).json({ success: false, message: "Pick at least one section" });
+    const questions = await generateVivaQuestions({ userId, fileId, sectionIds: sectionIds.map(String), count: clampCount(count), difficulty: cleanDifficulty(difficulty), accessUserId: userId });
+    res.json({ success: true, questions });
+  } catch (err) {
+    console.error("POST /evaluation/assignments/generate-questions:", err.message);
+    res.status(err.status || 500).json({ success: false, message: err.status ? err.message : "Couldn't generate questions" });
+  }
+});
+
 // ── Create ───────────────────────────────────────────────────────────────────
 router.post("/evaluation/assignments", async (req, res) => {
   try {
@@ -130,17 +146,39 @@ router.post("/evaluation/assignments", async (req, res) => {
     const { fileId, sectionId, title, emails = [], groupIds = [], count, difficulty, answerTimeSec, dueAt } = req.body || {};
     if (!(await ownsFile(fileId, userId))) return res.status(403).json({ success: false, message: "Only the owner can assign" });
 
-    const sectionTitle = await sectionTitleOf(fileId, sectionId);
+    // A viva must cover at least one section (no "whole doc")
+    const sectionIds = [...new Set([...(Array.isArray(req.body?.sectionIds) ? req.body.sectionIds : []), ...(sectionId ? [sectionId] : [])].map(String))];
+    if (!sectionIds.length) return res.status(400).json({ success: false, message: "Pick at least one section" });
+    const titles = [];
+    for (const sid of sectionIds) titles.push(await sectionTitleOf(fileId, sid));
+    const sectionTitle = titles.length > 2 ? `${titles[0]} + ${titles.length - 1} more` : titles.join(" + ");
+
+    // fixed mode: the teacher's reviewed questions (same for every student)
+    const questionMode = req.body?.questionMode === "fixed" ? "fixed" : "random";
+    const fixedQs = questionMode === "fixed"
+      ? (Array.isArray(req.body?.questions) ? req.body.questions : [])
+          .map((q) => ({
+            topicTitle: String(q?.topicTitle || "").slice(0, 80), parentTopic: String(q?.parentTopic || "").slice(0, 200),
+            question: String(q?.question || "").trim().slice(0, 1000), referenceAnswer: String(q?.referenceAnswer || "").slice(0, 3000),
+            keyPoints: (Array.isArray(q?.keyPoints) ? q.keyPoints : []).map((k) => String(k).trim()).filter(Boolean).slice(0, 12),
+            sourceExcerpt: String(q?.sourceExcerpt || "").slice(0, 4000),
+          }))
+          .filter((q) => q.question).slice(0, 10)
+      : [];
+    if (questionMode === "fixed" && !fixedQs.length) return res.status(400).json({ success: false, message: "Generate or write at least one question" });
     const students = await collectStudents(emails, groupIds, userId);
     if (!students.emails.length) return res.status(400).json({ success: false, message: "Add at least one student or group" });
 
     const a = await VivaAssignment.create({
       ownerId: userId,
       fileId: String(fileId),
-      sectionId: sectionId || null,
+      sectionId: sectionIds[0],
+      sectionIds,
       sectionTitle,
+      questionMode,
+      questions: fixedQs,
       title: String(title || "").trim() || `Viva: ${sectionTitle || "Whole book"}`,
-      count: clampCount(count),
+      count: questionMode === "fixed" ? fixedQs.length : clampCount(count),
       difficulty: cleanDifficulty(difficulty),
       answerTimeSec: clampTime(answerTimeSec),
       groupIds: students.groupIds,
@@ -273,6 +311,8 @@ router.post("/evaluation/assignments/:id/start", async (req, res) => {
       userEmail: email,
       fileId: a.fileId,
       sectionId: a.sectionId,
+      sectionIds: a.sectionIds?.length ? a.sectionIds : (a.sectionId ? [a.sectionId] : []),
+      presetQuestions: a.questionMode === "fixed" ? a.questions : null,
       count: a.count,
       difficulty: a.difficulty,
       answerTimeSec: a.answerTimeSec || 90,

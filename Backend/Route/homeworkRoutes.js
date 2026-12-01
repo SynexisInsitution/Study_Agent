@@ -8,6 +8,9 @@ import User from "../models/user.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { notify, actorName } from "../services/notify.js";
 import { matchQ, paginate } from "../middleware/paginate.js";
+import PermissionSection from "../models/permissionSection.js";
+import Topic from "../models/topic.js";
+import { llmJson } from "../integration/src/llm.js";
 import { uploadFileToS3, getFileDownloadUrl, deleteFileFromS3 } from "../services/s3Service.js";
 
 /**
@@ -42,6 +45,46 @@ const cleanQuestions = (qs) => (Array.isArray(qs) ? qs : []).map((q) => ({ text:
 const due = (d) => (d && !isNaN(new Date(d)) ? new Date(d) : null);
 
 // ── Teacher ─────────────────────────────────────────────────────────────────
+/**
+ * POST /api/homework/generate-questions — draft written questions from a doc's parsed sections.
+ * Body: { fileId, sectionIds?: string[] (default: all parsed sections), count (1-20), difficulty: easy|medium|hard, style?: string }
+ * Returns: { questions: string[] } — the teacher edits / keeps / removes them in the form.
+ */
+router.post("/homework/generate-questions", isTeacher, async (req, res) => {
+  try {
+    const { fileId, sectionIds = [], difficulty = "medium", style = "" } = req.body || {};
+    const count = Math.min(20, Math.max(1, Number(req.body?.count) || 5));
+    if (!mongoose.isValidObjectId(fileId)) return res.status(400).json({ success: false, message: "Pick a doc" });
+    const file = await UserFile.findOne({ _id: fileId, userId: String(req.dbUser._id) }).select("fileName").lean();
+    if (!file) return res.status(404).json({ success: false, message: "Doc not found" });
+
+    const secFilter = { fileId: String(fileId), parseStatus: "parsed", ...(sectionIds.length ? { _id: { $in: sectionIds.filter((x) => mongoose.isValidObjectId(x)) } } : {}) };
+    const sections = await PermissionSection.find(secFilter).select("title").lean();
+    if (!sections.length) return res.status(400).json({ success: false, message: "Parse the chosen sections first — questions are written from their topics." });
+    const topics = await Topic.find({ fileId: String(fileId), sectionId: { $in: sections.map((x) => x._id) }, level: { $lte: 1 } })
+      .select("title summary keyConcepts content level").limit(120).lean();
+    if (!topics.length) return res.status(400).json({ success: false, message: "No topics found in these sections yet." });
+
+    // compact context so the prompt stays small
+    const ctx = topics.map((t) => [
+      `- ${t.title}${t.summary ? `: ${t.summary}` : ""}`,
+      ...(t.keyConcepts || []).slice(0, 4).map((k) => `    • ${k.concept}: ${k.definition}`),
+    ].join("\n")).join("\n").slice(0, 12000);
+
+    const out = await llmJson(
+      "You are a teacher writing a written homework assignment. Write clear, self-contained questions that students answer on paper (they may show working). Mix recall, explanation and application. Never reference 'the text' or page numbers.",
+      `Doc: ${file.fileName}\nSections: ${sections.map((x) => x.title).join(", ")}\nDifficulty: ${difficulty}\nNumber of questions: ${count}\n${style ? `Teacher's note: ${String(style).slice(0, 500)}\n` : ""}\nTopics:\n${ctx}\n\nReturn {"questions":["...", "..."]} with exactly ${count} questions.`,
+      { label: "homework_questions", fallback: { questions: [] } },
+    );
+    const questions = (Array.isArray(out?.questions) ? out.questions : []).map((q) => String(typeof q === "string" ? q : q?.text || "").trim()).filter(Boolean).slice(0, count);
+    if (!questions.length) return res.status(502).json({ success: false, message: "Couldn't generate questions — try again." });
+    res.json({ success: true, questions });
+  } catch (err) {
+    console.error("POST /homework/generate-questions error:", err);
+    res.status(500).json({ success: false, message: "Couldn't generate questions" });
+  }
+});
+
 router.post("/homework", isTeacher, async (req, res) => {
   try {
     const ownerId = String(req.dbUser._id);
