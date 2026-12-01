@@ -8,7 +8,7 @@ import ProcessingProgress from "../models/processingProgress.js";
 import { extractFirstPageText, deriveDynamicFileName } from "../services/namingService.js";
 import { getPdfPageCount } from "../integration/src/pipeline.js";
 import User from "../models/user.js";
-import { paginate } from "../middleware/paginate.js";
+import { matchQ, paginate } from "../middleware/paginate.js";
 import { sendAssignmentEmail } from "../services/emailService.js";
 
 const router = Router();
@@ -26,7 +26,7 @@ const upload = multer({
 });
 
 // List files for authenticated user (owned or assigned)
-router.get("/files", paginate("files"), async (req, res) => {
+router.get("/files", paginate("files", { filter: (req, f) => matchQ(req, f, ["fileName"]) }), async (req, res) => {
   try {
     const userId = req.user.userId;
     const email = req.user.email;

@@ -7,6 +7,7 @@ import api from "@/lib/axios/api";
 import Link from "next/link";
 import { SectionStatus } from "./SectionStatus";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
+import { useServerPage } from "@/components/ui/Pager";
 import { PermissionsMatrix } from "./PermissionsMatrix";
 import { buildGraph, createSection, deleteSection, importSections, mergeSections, reparseSection } from "../services";
 import type { GrantByEmail, Section } from "../types";
@@ -41,6 +42,12 @@ export function PermissionsTab({
   const [totalPages, setTotalPages] = useState<number | null>(null);
   const [newFor, setNewFor] = useState<Set<string>>(new Set());
   const [tab, setTab] = useUrlState<string>("class", "all"); // "all" or a classroom id
+  // Table rows: GET /api/teacher/docs/:id/sections?page&limit=20[&classId] — refetches when any section changes
+  const sectionsKey = sections.map((x) => `${x._id}:${x.parseStatus}:${x.parseProgress ?? ""}:${x.title}:${x.pageStart}-${x.pageEnd}`).join("|");
+  const secPage = useServerPage(async (page) => {
+    const { data } = await api.get(`/api/teacher/docs/${fileId}/sections`, { params: { page, limit: 20, ...(tab !== "all" ? { classId: tab } : {}) } });
+    return { items: data.sections as Section[], pagination: data.pagination };
+  }, [fileId, tab, sectionsKey]);
   const [toggling, setToggling] = useState("");
   const loadClasses = useCallback(() => api.get(`/api/teacher/docs/${fileId}`).then((r) => {
     setTotalPages(r.data.doc?.pages || null);
@@ -254,7 +261,7 @@ export function PermissionsTab({
                   onChange={(e) => setSelected(e.target.checked ? new Set(sections.map((s) => s._id)) : new Set())} className="cursor-pointer" /></th>}<th className="py-2 pr-3 font-normal">Section</th><th className="py-2 pr-3 font-normal">Pages</th><th className="py-2 pr-3 font-normal">Created</th><th className="py-2 pr-3 font-normal">{tab === "all" ? "Classroom access" : "Access"}</th><th className="py-2 pr-3 font-normal">Status</th><th /></tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {sections.filter((s) => tab === "all" || classes?.find((x) => x._id === tab)?.sections.some((y) => y.sectionId === s._id)).map((s) => (
+                {(secPage.items || []).map((s) => (
                   <tr key={s._id} className={`align-middle ${selected.has(s._id) ? "bg-[#2f6f6a]/5" : ""}`}>
                     {tab === "all" && <td className="py-2.5 pr-2"><input type="checkbox" checked={selected.has(s._id)} onChange={() => toggleSel(s._id)} aria-label={`Select ${s.title}`} className="cursor-pointer" /></td>}
                     <td className="py-2.5 pr-3 font-medium">
@@ -302,6 +309,7 @@ export function PermissionsTab({
                 ))}
               </tbody>
             </table>
+            {secPage.pager}
           </div>
           </>
         )}

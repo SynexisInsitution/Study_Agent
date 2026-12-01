@@ -7,7 +7,7 @@ import UserFile from "../models/userFile.js";
 import User from "../models/user.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { notify, actorName } from "../services/notify.js";
-import { paginate } from "../middleware/paginate.js";
+import { matchQ, paginate } from "../middleware/paginate.js";
 import { uploadFileToS3, getFileDownloadUrl, deleteFileFromS3 } from "../services/s3Service.js";
 
 /**
@@ -72,7 +72,10 @@ router.post("/homework", isTeacher, async (req, res) => {
   }
 });
 
-router.get("/homework", paginate("homework"), isTeacher, async (req, res) => {
+router.get("/homework", paginate("homework", {
+  // ?classId= ?q=
+  filter: (req, h) => (!req.query.classId || (h.targets || []).some((t) => String(t._id) === String(req.query.classId))) && matchQ(req, h, ["title"]),
+}), isTeacher, async (req, res) => {
   try {
     const ownerId = String(req.dbUser._id);
     const list = await Homework.find({ ownerId }).sort({ createdAt: -1 }).lean();

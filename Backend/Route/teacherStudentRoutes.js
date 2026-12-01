@@ -15,7 +15,7 @@ import { requireRole } from "../middleware/requireRole.js";
 import Notification from "../models/notification.js";
 import { notify, actorName } from "../services/notify.js";
 import { askJSON } from "../evaluation/evaluation.js";
-import { paginate } from "../middleware/paginate.js";
+import { matchQ, paginate, pageParams, pageMeta } from "../middleware/paginate.js";
 import { conceptLabelsPrompt } from "../evaluation/prompts.js";
 
 /**
@@ -414,7 +414,9 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
  * Home dashboard for a teacher. Scope = ONLY this teacher's classrooms, docs,
  * vivas and assignments (never other teachers', even inside an institution).
  */
-router.get("/teacher/overview", requireRole("teacher", "institution_admin"), async (req, res) => {
+router.get("/teacher/overview", requireRole("teacher", "institution_admin"), (req, res) => overviewHandler(req, res));
+
+async function overviewHandler(req, res) {
   try {
     const full = req.query.full === "1";
     const teacherId = String(req.dbUser._id);
@@ -665,6 +667,64 @@ router.get("/teacher/overview", requireRole("teacher", "institution_admin"), asy
   } catch (err) {
     console.error("GET /teacher/overview error:", err);
     res.status(500).json({ success: false, message: "Failed to load overview" });
+  }
+}
+
+/**
+ * GET /api/teacher/students — server-side filtered, sorted, paginated student list.
+ * Query: page (1-based, default 1), limit (default 20, max 100), q, cls (classroom name),
+ *        status (all|needs|on_track|struggling|inactive|never_active|not_tested),
+ *        band ("lo-hi" avg score), sort (name|avgScore|vivas|chats|lastActive|delta), dir (1|-1),
+ *        all=1 (no paging — CSV export)
+ * Returns: students (page, with status + rank), pagination, counts per status tile, classAvg, classrooms.
+ */
+router.get("/teacher/students", requireRole("teacher", "institution_admin"), async (req, res) => {
+  try {
+    // reuse the overview computation (full=1) without sending it
+    const data = await new Promise((resolve, reject) => {
+      const fakeRes = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { this.statusCode >= 400 ? reject(new Error(b?.message || "overview failed")) : resolve(b); } };
+      overviewHandler({ ...req, query: { full: "1" } }, fakeRes).catch(reject);
+    });
+    const DAY = 864e5, now = Date.now();
+    const statusOf = (r) => !r.lastActive ? "never_active"
+      : r.avgScore != null && r.avgScore < 50 ? "struggling"
+      : now - new Date(r.lastActive).getTime() > 14 * DAY ? "inactive"
+      : r.avgScore == null ? "not_tested" : "on_track";
+    const NEEDS = ["struggling", "inactive", "never_active"];
+    const all = (data.students || []).map((r) => ({ ...r, status: statusOf(r) }));
+    const ranked = all.filter((r) => r.avgScore != null).sort((a, b) => b.avgScore - a.avgScore).map((r) => r.email);
+
+    const cls = String(req.query.cls || "all");
+    const band = String(req.query.band || "").match(/^(\d+)-(\d+)$/);
+    const inBand = (r) => !band || (r.avgScore != null && r.avgScore >= +band[1] && (+band[2] >= 100 ? r.avgScore <= 100 : r.avgScore < +band[2]));
+    const inClass = all.filter((r) => (cls === "all" || (r.classes || []).includes(cls)) && inBand(r));
+
+    const counts = { all: inClass.length, needs: inClass.filter((r) => NEEDS.includes(r.status)).length };
+    for (const st of ["on_track", "struggling", "inactive", "never_active", "not_tested"]) counts[st] = inClass.filter((r) => r.status === st).length;
+    const scored = inClass.filter((r) => r.avgScore != null);
+    const classAvg = scored.length ? Math.round(scored.reduce((n, r) => n + r.avgScore, 0) / scored.length) : null;
+
+    const status = String(req.query.status || "all");
+    const q = String(req.query.q || "").trim().toLowerCase();
+    const key = ["name", "avgScore", "vivas", "chats", "lastActive", "delta"].includes(req.query.sort) ? req.query.sort : "avgScore";
+    const dir = req.query.dir === "1" ? 1 : -1;
+    const val = (r) => key === "lastActive" ? (r.lastActive ? new Date(r.lastActive).getTime() : null) : key === "name" ? (r.name || r.email).toLowerCase() : r[key];
+    const filtered = inClass
+      .filter((r) => status === "all" || (status === "needs" ? NEEDS.includes(r.status) : r.status === status))
+      .filter((r) => !q || `${r.name} ${r.email}`.toLowerCase().includes(q))
+      .sort((a, b) => { const av = val(a), bv = val(b); if (av == null && bv == null) return 0; if (av == null) return 1; if (bv == null) return -1; return (av > bv ? 1 : av < bv ? -1 : 0) * dir; })
+      .map((r) => ({ ...r, rank: ranked.indexOf(r.email) + 1 || null }));
+
+    const p = req.query.all === "1" ? null : (pageParams({ query: { page: req.query.page || "1", limit: req.query.limit } }));
+    res.json({
+      success: true,
+      students: p ? filtered.slice(p.skip, p.skip + p.limit) : filtered,
+      pagination: p ? pageMeta(p, filtered.length) : null,
+      counts, classAvg, classrooms: data.classrooms || [],
+    });
+  } catch (err) {
+    console.error("GET /teacher/students error:", err);
+    res.status(500).json({ success: false, message: "Failed to load students" });
   }
 });
 
@@ -945,7 +1005,20 @@ router.get("/teacher/vivas/:sessionId", requireRole("teacher", "institution_admi
  * GET /api/teacher/assignments — every viva assignment with progress and a status
  * used by the Assignments table: overdue · due_week · review · completed · active.
  */
-router.get("/teacher/assignments", paginate("assignments"), requireRole("teacher", "institution_admin"), async (req, res) => {
+router.get("/teacher/assignments", paginate("assignments", {
+  // ?cls=<classroom name> ?status= ?q=
+  filter: (req, r) => {
+    const cls = String(req.query.cls || "all"), st = String(req.query.status || "all");
+    return (cls === "all" || r.classes.includes(cls)) && (st === "all" || r.status === st) && matchQ(req, r, ["title", "doc", "section"]);
+  },
+  extra: (req, rows) => {
+    const cls = String(req.query.cls || "all");
+    const inClass = rows.filter((r) => cls === "all" || r.classes.includes(cls));
+    const counts = { all: inClass.length };
+    for (const r of inClass) counts[r.status] = (counts[r.status] || 0) + 1;
+    return { counts };
+  },
+}), requireRole("teacher", "institution_admin"), async (req, res) => {
   try {
     const teacherId = String(req.dbUser._id);
     const DAY = 864e5, now = Date.now();

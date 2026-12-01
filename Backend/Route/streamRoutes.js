@@ -30,7 +30,10 @@ async function ownClass(req, res) {
   return c;
 }
 
-router.get("/teacher/classrooms/:id/stream", paginate("items"), isTeacher, async (req, res) => {
+router.get("/teacher/classrooms/:id/stream", paginate("items", {
+  // ?kind=all|announcement|...
+  filter: (req, i) => !req.query.kind || req.query.kind === "all" || i.kind === req.query.kind,
+}), isTeacher, async (req, res) => {
   try {
     const c = await ownClass(req, res);
     if (!c) return;

@@ -4,7 +4,7 @@
 //       const { items, pager } = usePaged(shown);   → render items, then {pager}
 //  2) Server lists: <Pager page={p} pages={meta.pages} total={meta.total} onPage={setP} />
 //     with the API called as ?page=p&limit=20 (backend paginate() middleware).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 export const PAGE_SIZE = 20;
@@ -60,4 +60,40 @@ export function pageList<T>(list: T[] | null | undefined, [state, setState]: [Pa
 export function usePaged<T>(list: T[] | null | undefined, perPage = PAGE_SIZE) {
   const st = usePageState();
   return pageList(list, st, perPage);
+}
+
+export type PageMeta = { page: number; limit: number; total: number; pages: number; hasNext: boolean; hasPrev: boolean };
+
+/**
+ * Server-side paging: calls load(page) → { items, pagination } whenever page or deps change.
+ * Resets to page 1 when deps change (e.g. search text). Returns reload() for refreshes.
+ */
+export function useServerPage<T, X = unknown>(
+  load: (page: number) => Promise<{ items: T[]; pagination?: PageMeta; extra?: X }>,
+  deps: unknown[],
+) {
+  const [page, setPage] = useState(1);
+  const [items, setItems] = useState<T[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [extra, setExtra] = useState<X | undefined>(undefined);
+  const [error, setError] = useState<unknown>(null);
+  const [tick, setTick] = useState(0);
+  const depKey = JSON.stringify(deps);
+  const [lastKey, setLastKey] = useState(depKey);
+  if (lastKey !== depKey) { setLastKey(depKey); setPage(1); }
+
+  useEffect(() => {
+    let off = false;
+    load(page)
+      .then((r) => { if (off) return; setItems(r.items); setMeta(r.pagination || null); setExtra(r.extra); setError(null); })
+      .catch((e) => { if (!off) { setError(e); setItems([]); } });
+    return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, depKey, tick]);
+
+  return {
+    items, meta, extra, error, page, setPage,
+    reload: () => setTick((t) => t + 1),
+    pager: meta ? <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} /> : null,
+  };
 }

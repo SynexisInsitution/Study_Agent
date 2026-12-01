@@ -5,7 +5,7 @@ import { syncDocAccess } from "./teacherDocRoutes.js";
 import { notify, actorName } from "../services/notify.js";
 import mongoose from "mongoose";
 import StudentGroup from "../models/studentGroup.js";
-import { paginate } from "../middleware/paginate.js";
+import { pageParams, pageMeta } from "../middleware/paginate.js";
 import Notification from "../models/notification.js";
 
 const router = express.Router();
@@ -38,20 +38,39 @@ function cleanMembers(raw) {
 const isId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 // GET /api/groups — all groups I own (summary, no member list)
-router.get("/groups", paginate("groups"), async (req, res) => {
+router.get("/groups", async (req, res) => {
   try {
     const ownerId = String(req.user.userId);
-    const groups = await StudentGroup.aggregate([
-      { $match: { ownerId, archived: req.query.archived === "true" ? true : { $ne: true }, kind: req.query.kind === "group" ? "group" : { $ne: "group" } } },
-      { $sort: { updatedAt: -1 } },
-      {
-        $project: {
-          name: 1, description: 1, createdAt: 1, updatedAt: 1, archived: 1, archivedAt: 1, kind: 1, linkedGroups: 1,
-          memberCount: { $size: "$members" },
-        },
+    const match = { ownerId, archived: req.query.archived === "true" ? true : { $ne: true }, kind: req.query.kind === "group" ? "group" : { $ne: "group" } };
+    const q = String(req.query.q || "").trim();
+    const project = {
+      $project: {
+        name: 1, description: 1, createdAt: 1, updatedAt: 1, archived: 1, archivedAt: 1, kind: 1, linkedGroups: 1,
+        memberCount: { $size: "$members" },
       },
+    };
+    const p = pageParams(req);
+    if (!p) {
+      // no ?page → full list (pickers, sidebar)
+      const groups = await StudentGroup.aggregate([{ $match: match }, { $sort: { updatedAt: -1 } }, project]);
+      return res.json({ success: true, groups });
+    }
+    // ?page=N[&limit=20][&q=search] → one page from the DB + totals
+    const filtered = q ? { ...match, name: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } } : match;
+    const [out] = await StudentGroup.aggregate([
+      { $match: filtered },
+      { $facet: {
+        items: [{ $sort: { updatedAt: -1 } }, { $skip: p.skip }, { $limit: p.limit }, project],
+        count: [{ $count: "n" }],
+      } },
     ]);
-    res.json({ success: true, groups });
+    const [all] = await StudentGroup.aggregate([{ $match: match }, { $group: { _id: null, classrooms: { $sum: 1 }, students: { $sum: { $size: "$members" } } } }]);
+    res.json({
+      success: true,
+      groups: out.items,
+      pagination: pageMeta(p, out.count[0]?.n || 0),
+      totals: { classrooms: all?.classrooms || 0, students: all?.students || 0 },
+    });
   } catch (err) {
     console.error("GET /groups error:", err);
     res.status(500).json({ success: false, message: "Failed to load groups" });

@@ -5,20 +5,25 @@ import Link from "next/link";
 import { Plus, Users, Archive } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
-import { pageList, usePageState } from "@/components/ui/Pager";
+import { useServerPage } from "@/components/ui/Pager";
 import { classroomApi, type ClassroomSummary, PageHeader, Empty, btn, input, errMsg, CLASSROOMS_CHANGED, notifyClassroomsChanged } from "@/components/teacher/classrooms";
 
 export default function ClassroomsPage() {
-  const pageState = usePageState();
-  const [list, setList] = useState<ClassroomSummary[] | null>(null);
-  const [error, setError] = useState("");
   const [q, setQ] = useState("");
+  // debounce search so we don't hit the API on every keystroke
+  const [qDebounced, setQDebounced] = useState("");
+  useEffect(() => { const t = setTimeout(() => setQDebounced(q.trim()), 300); return () => clearTimeout(t); }, [q]);
 
+  // Server-side pages: GET /api/groups?page=N&limit=20&q=…
+  const paged = useServerPage((page) => classroomApi.page(page, { q: qDebounced }), [qDebounced]);
+  const list = paged.items;
+  const totals = paged.extra as { classrooms: number; students: number } | undefined;
+  const error = paged.error ? errMsg(paged.error, "Couldn't load classrooms") : "";
+  const { reload } = paged;
   useEffect(() => {
-    const load = () => classroomApi.list().then(setList).catch((e) => { setError(errMsg(e, "Couldn't load classrooms")); setList([]); });
-    load();
-    window.addEventListener(CLASSROOMS_CHANGED, load);
-    return () => window.removeEventListener(CLASSROOMS_CHANGED, load);
+    window.addEventListener(CLASSROOMS_CHANGED, reload);
+    return () => window.removeEventListener(CLASSROOMS_CHANGED, reload);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const [confirm, dialog] = useConfirm();
@@ -34,24 +39,21 @@ export default function ClassroomsPage() {
     if (ok) notifyClassroomsChanged();
   };
 
-  const shown = (list || []).filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const totalStudents = (list || []).reduce((n, c) => n + (c.memberCount || 0), 0);
-
-  const paged = pageList(shown, pageState);
+  const shown = list || [];
   return (
     <div className="w-full px-5 lg:px-7 py-5 space-y-5">
       {dialog}
       <PageHeader
         crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Classrooms" }]}
         title="All classrooms"
-        sub={list ? `${list.length} classrooms · ${totalStudents} students` : undefined}
+        sub={totals ? `${totals.classrooms} classrooms · ${totals.students} students` : undefined}
         actions={<>
           <Link href="/teacher/classrooms/archived" className={btn.ghost}><Archive size={15} /> Archived</Link>
           <Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link>
         </>}
       />
 
-      {list && list.length > 0 && (
+      {totals && totals.classrooms > 0 && (
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search classrooms…" className={`${input} max-w-sm`} />
       )}
 
@@ -59,7 +61,7 @@ export default function ClassroomsPage() {
         <div className="py-20 flex justify-center"><Loader size={44} /></div>
       ) : error ? (
         <p role="alert" className="border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>
-      ) : list.length === 0 ? (
+      ) : totals?.classrooms === 0 ? (
         <Empty title="No classrooms yet">
           Create your first classroom and add students by email.
           <div className="mt-5"><Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link></div>
@@ -67,7 +69,7 @@ export default function ClassroomsPage() {
       ) : (
         <>
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          {paged.items.map((c) => (
+          {shown.map((c) => (
             <Link key={c._id} href={`/teacher/classrooms/${c._id}`} className="group card p-6 hover:border-rust transition-colors">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="font-semibold text-lg truncate group-hover:text-rust">{c.name}</h2>

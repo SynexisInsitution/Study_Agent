@@ -18,6 +18,11 @@ export const errMsg = (e: unknown, fallback: string) =>
   (e as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
 
 export const classroomApi = {
+  /** One page from the server: ?page=N&limit=20&q=search (DB-level paging) */
+  page: async (page: number, opts: { archived?: boolean; q?: string } = {}) => {
+    const { data } = await api.get("/api/groups", { params: { page, limit: 20, ...(opts.archived ? { archived: "true" } : {}), ...(opts.q ? { q: opts.q } : {}) } });
+    return { items: data.groups as ClassroomSummary[], pagination: data.pagination, extra: data.totals as { classrooms: number; students: number } };
+  },
   list: async (archived = false) => (await api.get("/api/groups", { params: archived ? { archived: "true" } : {} })).data.groups as ClassroomSummary[],
   get: async (id: string) => (await api.get(`/api/groups/${id}`)).data.group as Classroom,
   create: async (body: { name: string; description?: string; members: Member[] }) =>

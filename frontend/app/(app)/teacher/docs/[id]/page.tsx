@@ -10,10 +10,11 @@ import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms";
 import { DocStatus } from "@/components/teacher/DocsLibrary";
+import { useServerPage } from "@/components/ui/Pager";
 import ClassSectionMatrix from "@/components/teacher/ClassSectionMatrix";
 
 type Mode = "assign" | "full" | "see";
-type Section = { _id: string; title: string; pageStart: number; pageEnd: number; parseStatus: string; parseProgress?: number; topics: { title: string; summary: string; subtopics: string[] }[] };
+type Section = { _id: string; title: string; pageStart: number; pageEnd: number; parseStatus: string; parseProgress?: number; topicCount?: number; topics: { title: string; summary: string; subtopics: string[] }[] };
 type ClassA = { _id: string; name: string; archived: boolean; students: number; emails: string[]; sections: { sectionId: string; mode: Mode }[] };
 type Data = {
   doc: { _id: string; fileName: string; uploadedAt: string; fileSize?: number; pages: number | null; students: number };
@@ -53,11 +54,20 @@ export default function DocPage() {
     } finally { setToggling(""); }
   };
   const load = useCallback(() => {
-    api.get(`/api/teacher/docs/${id}`).then((r) => {
+    // lite=1: section list without topics — the Sections tab pages through /sections itself
+    api.get(`/api/teacher/docs/${id}`, { params: { lite: "1" } }).then((r) => {
       setD(r.data);
+      setDTick((t) => t + 1);
           }).catch((e) => setError(errMsg(e, "Couldn't load doc")));
   }, [id]);
   useEffect(() => { load(); }, [load]);
+
+  // Sections & topics tab: GET /api/teacher/docs/:id/sections?page&limit=20&topics=1[&classId]
+  const [dTick, setDTick] = useState(0);
+  const secPaged = useServerPage(async (page) => {
+    const { data } = await api.get(`/api/teacher/docs/${id}/sections`, { params: { page, limit: 20, topics: "1", ...(secTab !== "all" ? { classId: secTab } : {}) } });
+    return { items: data.sections as Section[], pagination: data.pagination };
+  }, [id, secTab, dTick]);
 
   // poll while sections are parsing
   useEffect(() => {
@@ -70,7 +80,7 @@ export default function DocPage() {
   if (error) return <div className="p-6"><p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p></div>;
   if (!d) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
 
-  const totalTopics = d.sections.reduce((n, s) => n + s.topics.length, 0) + d.legacyTopics.length;
+  const totalTopics = d.sections.reduce((n, s) => n + (s.topicCount ?? s.topics.length), 0) + d.legacyTopics.length;
   const parsing = d.sections.filter((s) => s.parseStatus === "parsing").length;
   const parsed = d.sections.filter((s) => s.parseStatus === "parsed").length;
   const failed = d.sections.filter((s) => s.parseStatus === "failed").length;
@@ -147,7 +157,7 @@ export default function DocPage() {
           {secTab !== "all" && !d.sections.some((s) => d.classes.find((c) => c._id === secTab)?.sections.some((x) => x.sectionId === s._id)) && (
             <p className="text-sm text-stone">This classroom has no sections of this doc yet. Add them from <b className="text-char">Manage sections</b>.</p>
           )}
-          {d.sections.filter((s) => secTab === "all" || d.classes.find((c) => c._id === secTab)?.sections.some((x) => x.sectionId === s._id)).map((s) => {
+          {(secPaged.items || []).map((s) => {
             const usedBy = d.classes.filter((c) => c.sections.some((x) => x.sectionId === s._id));
             return (
               <details key={s._id} className="card group">
@@ -188,6 +198,7 @@ export default function DocPage() {
               </details>
             );
           })}
+          {secPaged.pager}
           {d.legacyTopics.length > 0 && (
             <section className="card p-4">
               <p className="font-medium mb-2">Whole-document topics</p>

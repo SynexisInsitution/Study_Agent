@@ -13,7 +13,7 @@ import { PageHeader, Stat, btn, errMsg } from "@/components/teacher/classrooms";
 
 type Topic = { title: string; summary?: string; subtopics: string[] };
 type Section = { _id: string; title: string; pageStart: number; pageEnd: number; parseStatus?: string; topics: Topic[] };
-type Data = { doc: { fileName: string }; sections: Section[] };
+type Data = { doc: { fileName: string }; section: Section };
 
 export default function SectionTopicsPage() {
   const { id, sectionId } = useParams<{ id: string; sectionId: string }>();
@@ -23,12 +23,12 @@ export default function SectionTopicsPage() {
   const [tag, setTag] = useState("");
 
   useEffect(() => {
-    api.get(`/api/teacher/docs/${id}`).then((r) => setD(r.data)).catch((e) => setError(errMsg(e, "Couldn't load")));
-  }, [id]);
+    api.get(`/api/teacher/docs/${id}/sections/${sectionId}`).then((r) => setD(r.data)).catch((e) => setError(errMsg(e, "Couldn't load")));
+  }, [id, sectionId]);
 
   if (error) return <p className="m-8 border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>;
   if (!d) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
-  const s = d.sections.find((x) => x._id === sectionId);
+  const s = d.section;
   if (!s) return <p className="m-8 text-sm text-stone">Section not found. <Link href={`/teacher/docs/${id}`} className="text-rust">Back to the doc</Link></p>;
 
   const allTags = [...new Set(s.topics.flatMap((t) => t.subtopics))];

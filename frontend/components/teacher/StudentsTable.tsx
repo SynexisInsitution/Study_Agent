@@ -6,10 +6,10 @@ import { ArrowUpRight, ArrowDownRight, Search, Download, ChevronUp, ChevronDown,
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, errMsg, btn } from "./classrooms";
-import { pageList, usePageState } from "@/components/ui/Pager";
+import { Pager, type PageMeta } from "@/components/ui/Pager";
 import AddStudentsModal from "./AddStudentsModal";
 
-type Row = { email: string; name: string; classes: string[]; groups?: { _id: string; name: string }[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null };
+type Row = { status?: Status; rank?: number | null; email: string; name: string; classes: string[]; groups?: { _id: string; name: string }[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null };
 type Status = "on_track" | "struggling" | "inactive" | "never_active" | "not_tested";
 type SortKey = "name" | "avgScore" | "vivas" | "chats" | "lastActive" | "delta";
 
@@ -38,8 +38,12 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
   title: string; sub?: string; crumb: string;
   preset?: { status?: "needs" | Status; classId?: string };
 }) {
-  const pageState = usePageState();
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [rows, setRows] = useState<(Row & { status: Status })[] | null>(null);
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [classAvg, setClassAvg] = useState<number | null>(null);
+  const [qDebounced, setQDebounced] = useState("");
   const [classes, setClasses] = useState<{ _id: string; name: string; students: number }[]>([]);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
@@ -55,45 +59,46 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
     if (m) setTimeout(() => setBand([Number(m[1]), Number(m[2])]), 0);
   }, []);
 
+  useEffect(() => { const t = setTimeout(() => setQDebounced(q.trim()), 300); return () => clearTimeout(t); }, [q]);
+
+  // Server-side: GET /api/teacher/students?page&limit&q&cls&status&band&sort&dir
+  const params = { q: qDebounced, cls, status, sort: sort.key, dir: String(sort.dir), ...(band ? { band: `${band[0]}-${band[1]}` } : {}) };
+  const paramKey = JSON.stringify(params);
+  const [lastKey, setLastKey] = useState(paramKey);
+  if (lastKey !== paramKey) { setLastKey(paramKey); setPage(1); }
+
   useEffect(() => {
-    api.get("/api/teacher/overview", { params: { full: "1" } })
+    let off = false;
+    api.get("/api/teacher/students", { params: { ...JSON.parse(paramKey), page, limit: 20 } })
       .then((r) => {
+        if (off) return;
         setRows(r.data.students || []);
+        setMeta(r.data.pagination || null);
+        setCounts(r.data.counts || {});
+        setClassAvg(r.data.classAvg ?? null);
         setClasses(r.data.classrooms || []);
-        if (preset.classId) {
-          const c = (r.data.classrooms || []).find((x: { _id: string }) => x._id === preset.classId);
-          if (c) setCls(c.name);
-        }
       })
-      .catch((e) => setError(errMsg(e, "Couldn't load students")));
-  }, [preset.classId, tick]);
+      .catch((e) => !off && setError(errMsg(e, "Couldn't load students")));
+    return () => { off = true; };
+  }, [paramKey, page, tick]);
 
-  const withStatus = useMemo(() => (rows || []).map((r) => ({ ...r, status: statusOf(r) })), [rows]);
-  const inBand = (r: Row) => !band || (r.avgScore != null && r.avgScore >= band[0] && (band[1] >= 100 ? r.avgScore <= 100 : r.avgScore < band[1]));
-  const inClass = withStatus.filter((r) => (cls === "all" || r.classes.includes(cls)) && inBand(r));
-  const count = (s: "all" | "needs" | Status) =>
-    s === "all" ? inClass.length : s === "needs" ? inClass.filter((r) => ["struggling", "inactive", "never_active"].includes(r.status)).length : inClass.filter((r) => r.status === s).length;
+  // preset class (by id) → select its name once classrooms arrive
+  const [presetDone, setPresetDone] = useState(false);
+  if (!presetDone && preset.classId && classes.length) {
+    const c = classes.find((x) => x._id === preset.classId);
+    setPresetDone(true);
+    if (c) setCls(c.name);
+  }
 
-  const shown = inClass
-    .filter((r) => status === "all" || (status === "needs" ? ["struggling", "inactive", "never_active"].includes(r.status) : r.status === status))
-    .filter((r) => `${r.name} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))
-    .sort((a, b) => {
-      const k = sort.key;
-      const av = k === "lastActive" ? (a.lastActive ? new Date(a.lastActive).getTime() : null) : k === "name" ? (a.name || a.email).toLowerCase() : a[k];
-      const bv = k === "lastActive" ? (b.lastActive ? new Date(b.lastActive).getTime() : null) : k === "name" ? (b.name || b.email).toLowerCase() : b[k];
-      if (av == null && bv == null) return 0;
-      if (av == null) return 1;
-      if (bv == null) return -1;
-      return (av > bv ? 1 : av < bv ? -1 : 0) * sort.dir;
-    });
+  const shown = rows || [];
+  const count = (k: "all" | "needs" | Status) => counts[k] ?? 0;
 
-  const ranked = [...withStatus].filter((r) => r.avgScore != null).sort((a, b) => b.avgScore! - a.avgScore!);
-  const scored = inClass.filter((r) => r.avgScore != null);
-  const classAvg = scored.length ? Math.round(scored.reduce((n, r) => n + r.avgScore!, 0) / scored.length) : null;
-
-  const exportCsv = () => {
+  const exportCsv = async () => {
+    // export every matching student, not just this page
+    const { data: all } = await api.get("/api/teacher/students", { params: { ...JSON.parse(paramKey), all: "1" } });
+    const list: (Row & { status: Status })[] = all.students || [];
     const data = [["Name", "Email", "Classrooms", "Status", "Avg %", "Change", "Vivas", "Chats", "Last active"],
-      ...shown.map((r) => [r.name, r.email, r.classes.join("; "), STATUS[r.status].label, r.avgScore ?? "", r.delta ?? "", r.vivas, r.chats, r.lastActive ? new Date(r.lastActive).toLocaleDateString() : "never"])];
+      ...list.map((r) => [r.name, r.email, r.classes.join("; "), STATUS[r.status].label, r.avgScore ?? "", r.delta ?? "", r.vivas, r.chats, r.lastActive ? new Date(r.lastActive).toLocaleDateString() : "never"])];
     const csv = data.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = `students${cls === "all" ? "" : "-" + cls}.csv`; a.click();
   };
@@ -117,13 +122,12 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
     { key: "never_active", label: "Never active", icon: <CircleDashed size={15} /> },
   ];
 
-  const paged = pageList(shown, pageState);
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader
         crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Students", href: "/teacher/students" }, ...(crumb !== "Students" ? [{ label: crumb }] : [])]}
         title={title}
-        sub={sub || `${inClass.length} students${cls === "all" ? ` across ${classes.length} classrooms` : ` in ${cls}`}${classAvg != null ? ` · class average ${classAvg}%` : ""}`}
+        sub={sub || `${counts.all ?? 0} students${cls === "all" ? ` across ${classes.length} classrooms` : ` in ${cls}`}${classAvg != null ? ` · class average ${classAvg}%` : ""}`}
         actions={<>
           <Link href="/teacher/students/groups" className={btn.ghost}>Groups</Link>
           <button onClick={() => setAdding(true)} className={btn.primary}><UserPlus size={15} /> Add students</button>
@@ -181,9 +185,9 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
               </tr>
             </thead>
             <tbody>
-              {paged.items.map((r) => {
+              {shown.map((r) => {
                 const st = STATUS[r.status];
-                const rank = ranked.findIndex((x) => x.email === r.email);
+                const rank = (r.rank ?? 0) - 1;
                 return (
                   <tr key={r.email} className="border-t border-line first:border-t-0 hover:bg-paper/60">
                     <td className="px-4 py-3">
@@ -227,7 +231,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
               })}
             </tbody>
           </table>
-          {paged.pager}
+          {meta && <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} />}
           </>
           {!shown.length && <p className="p-6 text-sm text-stone">No students match these filters.</p>}
         </section>

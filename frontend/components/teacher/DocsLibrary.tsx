@@ -5,7 +5,7 @@ import Link from "next/link";
 import { FileText, Upload, Search, School, Layers, Users, Loader2, AlertTriangle } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
-import { pageList, usePageState } from "@/components/ui/Pager";
+import { useServerPage } from "@/components/ui/Pager";
 import { PageHeader, Empty, errMsg, btn } from "./classrooms";
 
 export type DocRow = {
@@ -24,33 +24,32 @@ export function DocStatus({ d }: { d: Pick<DocRow, "sections" | "parsed" | "pars
 }
 
 export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly?: boolean }) {
-  const pageState = usePageState();
-  const [docs, setDocs] = useState<DocRow[] | null>(null);
   const [classes, setClasses] = useState<{ _id: string; name: string; students: number }[]>([]);
-  const [error, setError] = useState("");
   const [q, setQ] = useState("");
+  const [qd, setQd] = useState("");
+  useEffect(() => { const t = setTimeout(() => setQd(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const [cls, setCls] = useState("all");
 
-  useEffect(() => {
-    api.get("/api/teacher/docs").then((r) => { setDocs(r.data.docs); setClasses(r.data.classrooms); }).catch((e) => setError(errMsg(e, "Couldn't load docs")));
-  }, []);
+  // Server-side: GET /api/teacher/docs?page&limit=20&q&cls&unassigned
+  const paged = useServerPage(async (page) => {
+    const { data } = await api.get("/api/teacher/docs", { params: { page, limit: 20, q: qd, cls, ...(unassignedOnly ? { unassigned: "1" } : {}) } });
+    setClasses(data.classrooms || []);
+    return { items: data.docs as DocRow[], pagination: data.pagination, extra: data.totals as { docs: number; topics: number; sections: number; unassigned: number } };
+  }, [qd, cls, unassignedOnly]);
+  const docs = paged.items;
+  const error = paged.error ? errMsg(paged.error, "Couldn't load docs") : "";
 
   if (error) return <div className="p-6"><p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p></div>;
   if (!docs) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
 
-  const base = unassignedOnly ? docs.filter((d) => !d.classes.length) : docs;
-  const shown = base
-    .filter((d) => cls === "all" || (cls === "none" ? !d.classes.length : d.classes.some((c) => c._id === cls)))
-    .filter((d) => d.fileName.toLowerCase().includes(q.trim().toLowerCase()));
-  const totals = { topics: base.reduce((n, d) => n + d.topics, 0), sections: base.reduce((n, d) => n + d.sections, 0), unassigned: docs.filter((d) => !d.classes.length).length };
-
-  const paged = pageList(shown, pageState);
+  const shown = docs;
+  const totals = paged.extra || { docs: 0, topics: 0, sections: 0, unassigned: 0 };
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader
         crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Docs", href: "/teacher/docs" }, ...(unassignedOnly ? [{ label: "Unassigned" }] : [])]}
         title={unassignedOnly ? "Unassigned docs" : "All docs"}
-        sub={unassignedOnly ? "Docs not assigned to any classroom yet" : `${docs.length} docs · ${totals.sections} sections · ${totals.topics} topics · ${totals.unassigned} unassigned`}
+        sub={unassignedOnly ? "Docs not assigned to any classroom yet" : `${totals.docs} docs · ${totals.sections} sections · ${totals.topics} topics · ${totals.unassigned} unassigned`}
         actions={<Link href="/teacher/docs/upload" className={btn.primary}><Upload size={15} /> Upload doc</Link>}
       />
 
@@ -66,17 +65,17 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
           <Search size={14} className="text-stone" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search docs…" className="bg-transparent outline-none text-sm w-full" />
         </label>
-        <span className="text-xs text-stone ml-auto">{shown.length} shown</span>
+        <span className="text-xs text-stone ml-auto">{paged.meta?.total ?? shown.length} shown</span>
       </div>
 
-      {!base.length ? (
+      {!totals.docs ? (
         <Empty title={unassignedOnly ? "Every doc is assigned to a class" : "No docs yet"}>
           {!unassignedOnly && <>Upload a PDF, split it into sections, then assign sections to classrooms.<div className="mt-5"><Link href="/teacher/docs/upload" className={btn.primary}><Upload size={15} /> Upload doc</Link></div></>}
         </Empty>
       ) : (
         <>
         <div className="grid md:grid-cols-2 2xl:grid-cols-3 gap-4">
-          {paged.items.map((d) => (
+          {shown.map((d) => (
             <Link key={d._id} href={`/teacher/docs/${d._id}`} className="card p-5 hover:border-rust/50 transition-colors flex flex-col group">
               <div className="flex items-start gap-3">
                 <span className="w-11 h-11 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><FileText size={20} /></span>

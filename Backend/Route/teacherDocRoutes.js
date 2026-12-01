@@ -8,7 +8,7 @@ import Topic from "../models/topic.js";
 import ClassDocAssignment from "../models/classDocAssignment.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { notify } from "../services/notify.js";
-import { paginate } from "../middleware/paginate.js";
+import { matchQ, paginate, pageParams, pageMeta } from "../middleware/paginate.js";
 import { ensureTotalPages } from "../services/pageCount.js";
 
 const router = express.Router();
@@ -75,7 +75,19 @@ async function syncDocAccess(file, teacherId, affectedEmails = []) {
 }
 
 // GET /api/teacher/docs — library with sections, topics and class assignments
-router.get("/teacher/docs", paginate("docs"), isTeacher, async (req, res) => {
+router.get("/teacher/docs", paginate("docs", {
+  // ?unassigned=1 ?cls=all|none|<classId> ?q=
+  filter: (req, d) => {
+    if (req.query.unassigned === "1" && d.classes.length) return false;
+    const cls = String(req.query.cls || "all");
+    if (cls === "none" ? d.classes.length : cls !== "all" && !d.classes.some((c) => c._id === cls)) return false;
+    return matchQ(req, d, ["fileName"]);
+  },
+  extra: (req, docs) => {
+    const base = req.query.unassigned === "1" ? docs.filter((d) => !d.classes.length) : docs;
+    return { totals: { docs: base.length, topics: base.reduce((n, d) => n + d.topics, 0), sections: base.reduce((n, d) => n + d.sections, 0), unassigned: docs.filter((d) => !d.classes.length).length } };
+  },
+}), isTeacher, async (req, res) => {
   try {
     const teacherId = String(req.dbUser._id);
     const files = await UserFile.find({ userId: teacherId }).select("fileName fileSize uploadedAt assignedTo totalPages").sort({ uploadedAt: -1 }).lean();
@@ -123,11 +135,13 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
       SectionGrant.find({ fileId, status: "active" }).lean(),
     ]);
     const gById = Object.fromEntries(groups.map((g) => [String(g._id), g]));
+    const lite = req.query.lite === "1"; // ?lite=1 → no topic arrays (sections list has its own paginated API)
     const sectionRows = sections.map((s) => {
       const mains = topics.filter((t) => t.level === 0 && String(t.sectionId) === String(s._id));
       return {
         _id: String(s._id), title: s.title, pageStart: s.pageStart, pageEnd: s.pageEnd, parseStatus: s.parseStatus, parseProgress: s.parseProgress,
-        topics: mains.map((t) => ({ title: t.title, summary: t.summary || "", subtopics: topics.filter((x) => String(x.parentTopicId) === String(t._id)).map((x) => x.title) })),
+        topicCount: mains.length,
+        topics: lite ? [] : mains.map((t) => ({ title: t.title, summary: t.summary || "", subtopics: topics.filter((x) => String(x.parentTopicId) === String(t._id)).map((x) => x.title) })),
       };
     });
     const legacy = topics.filter((t) => t.level === 0 && !t.sectionId);
@@ -149,6 +163,77 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
   } catch (err) {
     console.error("GET /teacher/docs/:id error:", err);
     res.status(500).json({ success: false, message: "Failed to load doc" });
+  }
+});
+
+/**
+ * GET /api/teacher/docs/:id/sections — paginated sections (DB-level skip/limit).
+ * Query: page (default 1), limit (default 20, max 100), q (title), status (unparsed|parsing|parsed|failed),
+ *        classId (only sections that classroom studies), topics=1 (include topic list per section)
+ * Returns: sections, pagination, summary { total, parsed, topics }.
+ */
+router.get("/teacher/docs/:id/sections", isTeacher, async (req, res) => {
+  try {
+    const file = await ownFile(req, res);
+    if (!file) return;
+    const fileId = String(file._id);
+    const p = pageParams({ query: { page: req.query.page || "1", limit: req.query.limit } });
+    const filter = { fileId };
+    const q = String(req.query.q || "").trim();
+    if (q) filter.title = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+    if (["unparsed", "parsing", "parsed", "failed"].includes(req.query.status)) filter.parseStatus = req.query.status;
+    if (req.query.classId) {
+      const a = await ClassDocAssignment.findOne({ fileId, groupId: String(req.query.classId) }).lean();
+      filter._id = { $in: (a?.sections || []).map((x) => x.sectionId) };
+    }
+    const [rows, total, allSummary] = await Promise.all([
+      PermissionSection.find(filter).sort({ order: 1, pageStart: 1 }).skip(p.skip).limit(p.limit).lean(),
+      PermissionSection.countDocuments(filter),
+      PermissionSection.aggregate([{ $match: { fileId } }, { $group: { _id: null, total: { $sum: 1 }, parsed: { $sum: { $cond: [{ $eq: ["$parseStatus", "parsed"] }, 1, 0] } }, topics: { $sum: { $ifNull: ["$topicsCreated", 0] } } } }]),
+    ]);
+    const withTopics = req.query.topics === "1";
+    const ids = rows.map((r) => r._id);
+    const topics = withTopics
+      ? await Topic.find({ fileId, sectionId: { $in: ids }, level: { $lte: 1 } }).select("sectionId level parentTopicId title summary").lean()
+      : await Topic.find({ fileId, sectionId: { $in: ids }, level: 0 }).select("sectionId").lean();
+    const sections = rows.map((s) => {
+      const mains = topics.filter((t) => t.level === 0 && String(t.sectionId) === String(s._id));
+      return {
+        _id: String(s._id), title: s.title, pageStart: s.pageStart, pageEnd: s.pageEnd, order: s.order, createdAt: s.createdAt,
+        parseStatus: s.parseStatus, parseProgress: s.parseProgress, parseError: s.parseError, topicsCreated: s.topicsCreated,
+        topicCount: mains.length,
+        ...(withTopics ? { topics: mains.map((t) => ({ title: t.title, summary: t.summary || "", subtopics: topics.filter((x) => String(x.parentTopicId) === String(t._id)).map((x) => x.title) })) } : {}),
+      };
+    });
+    const sm = allSummary[0] || { total: 0, parsed: 0, topics: 0 };
+    res.json({ success: true, sections, pagination: pageMeta(p, total), summary: { total: sm.total, parsed: sm.parsed, topics: sm.topics } });
+  } catch (err) {
+    console.error("GET /teacher/docs/:id/sections error:", err);
+    res.status(500).json({ success: false, message: "Failed to load sections" });
+  }
+});
+
+/** GET /api/teacher/docs/:id/sections/:sectionId — one section with all its topics + tags. */
+router.get("/teacher/docs/:id/sections/:sectionId", isTeacher, async (req, res) => {
+  try {
+    const file = await ownFile(req, res);
+    if (!file) return;
+    if (!mongoose.isValidObjectId(req.params.sectionId)) return res.status(400).json({ success: false, message: "Invalid section id" });
+    const s = await PermissionSection.findOne({ _id: req.params.sectionId, fileId: String(file._id) }).lean();
+    if (!s) return res.status(404).json({ success: false, message: "Section not found" });
+    const topics = await Topic.find({ fileId: String(file._id), sectionId: s._id, level: { $lte: 1 } }).select("level parentTopicId title summary").lean();
+    const mains = topics.filter((t) => t.level === 0);
+    res.json({
+      success: true,
+      doc: { _id: String(file._id), fileName: file.fileName },
+      section: {
+        _id: String(s._id), title: s.title, pageStart: s.pageStart, pageEnd: s.pageEnd, parseStatus: s.parseStatus,
+        topics: mains.map((t) => ({ title: t.title, summary: t.summary || "", subtopics: topics.filter((x) => String(x.parentTopicId) === String(t._id)).map((x) => x.title) })),
+      },
+    });
+  } catch (err) {
+    console.error("GET /teacher/docs/:id/sections/:sectionId error:", err);
+    res.status(500).json({ success: false, message: "Failed to load section" });
   }
 });
 
