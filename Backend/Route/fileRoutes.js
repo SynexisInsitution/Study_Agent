@@ -26,7 +26,7 @@ const upload = multer({
 });
 
 // List files for authenticated user (owned or assigned)
-router.get("/files", paginate("files", { filter: (req, f) => matchQ(req, f, ["fileName"]) }), async (req, res) => {
+router.get("/files", paginate("files", { filter: (req, f) => matchQ(req, f, ["fileName"]), extra: (req, files) => ({ totals: { files: files.length, size: files.reduce((n, f) => n + (f.fileSize || 0), 0) } }) }), async (req, res) => {
   try {
     const userId = req.user.userId;
     const email = req.user.email;

@@ -7,7 +7,17 @@ import Topic from "../models/topic.js";
 const router = express.Router();
 
 // GET /api/records — All files with performance summary for this user
-router.get("/records", paginate("records"), async (req, res) => {
+router.get("/records", paginate("records", {
+  // header stats over ALL records
+  extra: (req, recs) => {
+    const scored = recs.filter((r) => r.overallScore != null);
+    return { stats: {
+      totalAttempted: recs.reduce((n, r) => n + (r.attemptedTopics || 0), 0),
+      totalTopics: recs.reduce((n, r) => n + (r.totalTopics || 0), 0),
+      avgScore: scored.length ? scored.reduce((n, r) => n + (r.overallScore || 0), 0) / scored.length : null,
+    } };
+  },
+}), async (req, res) => {
   try {
     const userId = req.user.userId;
     const userEmail = req.user.email;

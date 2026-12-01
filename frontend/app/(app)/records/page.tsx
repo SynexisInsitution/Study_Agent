@@ -2,12 +2,11 @@
 
 import { BarChart2, RefreshCw } from "lucide-react";
 import { useRecords } from "@/src/records/hooks";
-import { usePaged } from "@/components/ui/Pager";
+import { Pager } from "@/components/ui/Pager";
 import { GlobalStats, FileRecordCard } from "@/src/records/components";
 
 export default function RecordsPage() {
-  const { records, isLoading, error, expandedFiles, toggleExpand, stats, reload } = useRecords();
-  const paged = usePaged(records);
+  const { records, isLoading, error, expandedFiles, toggleExpand, stats, reload, setPage, meta } = useRecords();
 
   return (
     <div className="h-screen overflow-y-auto bg-black p-4 sm:p-8 pb-24">
@@ -55,7 +54,7 @@ export default function RecordsPage() {
         ) : (
           <>
           <div className="space-y-4">
-            {paged.items.map((file) => (
+            {records.map((file) => (
               <FileRecordCard
                 key={file.fileId}
                 file={file}
@@ -64,7 +63,7 @@ export default function RecordsPage() {
               />
             ))}
           </div>
-          {paged.pager}
+          {meta && <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} />}
           </>
         )}
       </div>

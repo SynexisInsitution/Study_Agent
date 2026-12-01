@@ -6,7 +6,7 @@ import { Plus, FilePen, School, UsersRound, CalendarClock } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms";
-import { usePaged } from "@/components/ui/Pager";
+import { usePaged, useServerPage } from "@/components/ui/Pager";
 import { openCreateHomework, HOMEWORK_CHANGED } from "@/components/teacher/CreateHomeworkModal";
 
 export type HomeworkRow = { _id: string; title: string; questions: number; maxMarks: number; dueAt: string | null; createdAt: string; doc: string; targets: { _id: string; name: string; kind: string }[]; students: number; submitted: number; graded: number };
@@ -65,27 +65,42 @@ export function useHomework() {
 }
 
 export default function AssignmentsPage() {
-  const { rows, error } = useHomework();
   const [cls, setCls] = useState("");
   const [q, setQ] = useState("");
+  const [qd, setQd] = useState("");
+  useEffect(() => { const t = setTimeout(() => setQd(q.trim()), 300); return () => clearTimeout(t); }, [q]);
+  // Server-side: GET /api/homework?page&limit=20&classId&q
+  const paged = useServerPage(async (page) => {
+    const { data } = await api.get("/api/homework", { params: { page, limit: 20, ...(cls ? { classId: cls } : {}), q: qd } });
+    return { items: data.homework as HomeworkRow[], pagination: data.pagination, extra: { targets: data.targets as HomeworkRow["targets"], totals: data.totals as { homework: number; pending: number } } };
+  }, [cls, qd]);
+  useEffect(() => {
+    window.addEventListener(HOMEWORK_CHANGED, paged.reload);
+    return () => window.removeEventListener(HOMEWORK_CHANGED, paged.reload);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const rows = paged.items;
+  const error = paged.error ? errMsg(paged.error, "Couldn't load assignments") : "";
   if (!rows) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
-  const pending = rows.reduce((n, r) => n + (r.submitted - r.graded), 0);
+  const totals = paged.extra?.totals || { homework: 0, pending: 0 };
+  const pending = totals.pending;
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Assignments" }]} title="Assignments"
-        sub={`${rows.length} assignments · ${pending} submission${pending === 1 ? "" : "s"} to grade`}
+        sub={`${totals.homework} assignments · ${pending} submission${pending === 1 ? "" : "s"} to grade`}
         actions={<button onClick={() => openCreateHomework()} className={btn.primary}><Plus size={15} /> Create assignment</button>} />
       {error && <p className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <select value={cls} onChange={(e) => setCls(e.target.value)} className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
           <option value="">All classrooms & groups</option>
-          {[...new Map(rows.flatMap((r) => r.targets).map((t) => [t._id, t])).values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)).map((t) => (
+          {[...(paged.extra?.targets || [])].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)).map((t) => (
             <option key={t._id} value={t._id}>{t.kind === "group" ? "Group · " : ""}{t.name}</option>
           ))}
         </select>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search assignments…" className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust w-64" />
       </div>
-      <HomeworkList rows={rows.filter((r) => (!cls || r.targets.some((t) => t._id === cls)) && r.title.toLowerCase().includes(q.trim().toLowerCase()))} />
+      <HomeworkList rows={rows} />
+      {paged.pager}
     </div>
   );
 }

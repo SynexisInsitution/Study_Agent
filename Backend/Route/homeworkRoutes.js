@@ -75,6 +75,11 @@ router.post("/homework", isTeacher, async (req, res) => {
 router.get("/homework", paginate("homework", {
   // ?classId= ?q=
   filter: (req, h) => (!req.query.classId || (h.targets || []).some((t) => String(t._id) === String(req.query.classId))) && matchQ(req, h, ["title"]),
+  // dropdown options + header totals over ALL homework
+  extra: (req, list) => ({
+    targets: [...new Map(list.flatMap((h) => h.targets || []).map((t) => [String(t._id), t])).values()],
+    totals: { homework: list.length, pending: list.reduce((n, h) => n + ((h.submitted || 0) - (h.graded || 0)), 0) },
+  }),
 }), isTeacher, async (req, res) => {
   try {
     const ownerId = String(req.dbUser._id);

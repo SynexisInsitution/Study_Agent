@@ -11,7 +11,7 @@ import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { btn, input, errMsg } from "./classrooms";
 import { useConfirm } from "./ConfirmDialog";
-import { pageList, usePageState } from "@/components/ui/Pager";
+import { Pager, type PageMeta } from "@/components/ui/Pager";
 import { useRef } from "react";
 
 type Item =
@@ -34,7 +34,8 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 type VivaStat = { _id: string; target: number; completed: number; avgScore: number | null; pending: { email: string; name: string }[] };
 
 export default function ClassStream({ classId, className, vivas = [] }: { classId: string; className: string; vivas?: VivaStat[] }) {
-  const pageState = usePageState();
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const f = () => { box.current?.focus(); box.current?.scrollIntoView({ behavior: "smooth", block: "center" }); };
@@ -57,9 +58,10 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
   const delEvent = (id: string) => confirm({ title: "Delete this event?", message: "It disappears from the class calendar.", confirmLabel: "Delete", tone: "danger", icon: "delete",
     onConfirm: async () => { await api.delete(`/api/teacher/events/${id}`); load(); } });
 
-  const load = useCallback(() => api.get(`/api/teacher/classrooms/${classId}/stream`)
-    .then((r) => { setItems(r.data.items); setUpcoming(r.data.upcoming); })
-    .catch((e) => { setError(errMsg(e, "Couldn't load the stream")); setItems([]); }), [classId]);
+  // Server-side: GET /api/teacher/classrooms/:id/stream?page&limit=20&kind
+  const load = useCallback(() => api.get(`/api/teacher/classrooms/${classId}/stream`, { params: { page, limit: 20, kind: filter } })
+    .then((r) => { setItems(r.data.items); setUpcoming(r.data.upcoming); setMeta(r.data.pagination || null); })
+    .catch((e) => { setError(errMsg(e, "Couldn't load the stream")); setItems([]); }), [classId, page, filter]);
   useEffect(() => {
     load();
     const r = () => load();
@@ -84,7 +86,6 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
 
   if (!items) return <div className="py-16 flex justify-center"><Loader size={40} /></div>;
   const shown = filter === "all" ? items : items.filter((i) => i.kind === filter);
-  const paged = pageList(shown, pageState);
 
   return (
     <div className="grid xl:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start">
@@ -111,7 +112,7 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
         {/* Feed */}
         {!shown.length ? (
           <div className="card p-10 text-center text-sm text-stone">Nothing here yet. Post an announcement, or create an assignment or viva.</div>
-        ) : <>{paged.items.map((i) => (
+        ) : <>{shown.map((i) => (
           <div key={`wrap-${i.kind}-${i._id}`}>
             {((): React.ReactNode => {
           const K = KIND[i.kind];
@@ -196,7 +197,7 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
             })()}
             <Comments classId={classId} item={i} reload={load} />
           </div>
-        ))}{paged.pager}</>}
+        ))}{meta && <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} />}</>}
       </div>
 
       <aside className="space-y-4 xl:sticky xl:top-6">

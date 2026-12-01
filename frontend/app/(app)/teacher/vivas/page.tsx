@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Search, Download, BarChart3, CheckCheck, CalendarClock, AlertTriangle, ClipboardList, Eye, CheckCircle2, Plus, FileText } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
-import { pageList, usePageState } from "@/components/ui/Pager";
+import { Pager, type PageMeta } from "@/components/ui/Pager";
 import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms";
 
 type Status = "overdue" | "due_week" | "review" | "completed" | "active";
@@ -39,7 +39,6 @@ const dueText = (d: string | null) => {
 const toInput = (d: string | null) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
 export default function VivasPage() {
-  const pageState = usePageState();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [classes, setClasses] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -47,10 +46,19 @@ export default function VivasPage() {
   const [cls, setCls] = useState("all");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [qd, setQd] = useState("");
+  useEffect(() => { const t = setTimeout(() => setQd(q.trim()), 300); return () => clearTimeout(t); }, [q]);
+  const fKey = JSON.stringify({ cls, tab, qd });
+  const [lastF, setLastF] = useState(fKey);
+  if (lastF !== fKey) { setLastF(fKey); setPage(1); }
 
+  // Server-side: GET /api/teacher/assignments?page&limit=20&cls&status&q
   const load = useCallback(() => {
-    api.get("/api/teacher/assignments").then((r) => { setRows(r.data.assignments); setClasses(r.data.classrooms); }).catch((e) => setError(errMsg(e, "Couldn't load assignments")));
-  }, []);
+    api.get("/api/teacher/assignments", { params: { page, limit: 20, cls, status: tab, q: qd } }).then((r) => { setRows(r.data.assignments); setClasses(r.data.classrooms); setMeta(r.data.pagination || null); setCounts(r.data.counts || {}); }).catch((e) => setError(errMsg(e, "Couldn't load assignments")));
+  }, [page, cls, tab, qd]);
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab") as Status | null;
     if (t && STATUS[t]) setTimeout(() => setTab(t), 0);
@@ -67,18 +75,19 @@ export default function VivasPage() {
   if (error && !rows) return <div className="p-6"><p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p></div>;
   if (!rows) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
 
-  const inClass = rows.filter((r) => cls === "all" || r.classes.includes(cls));
-  const shown = inClass.filter((r) => (tab === "all" || r.status === tab) && `${r.title} ${r.doc} ${r.section}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const count = (k: "all" | Status) => (k === "all" ? inClass.length : inClass.filter((r) => r.status === k).length);
+  const shown = rows;
+  const count = (k: "all" | Status) => counts[k] ?? 0;
 
-  const exportCsv = () => {
+  const exportCsv = async () => {
+    // CSV = every matching viva, not just this page
+    const { data: all } = await api.get("/api/teacher/assignments", { params: { cls, status: tab, q: qd } });
+    const list: Row[] = (all.assignments || []).filter((r: Row) => (cls === "all" || r.classes.includes(cls)) && (tab === "all" || r.status === tab) && `${r.title} ${r.doc} ${r.section}`.toLowerCase().includes(qd.toLowerCase()));
     const data = [["Assignment", "Doc", "Section", "Classes", "Status", "Due", "Students", "Completed", "In progress", "Not started", "Avg %"],
-      ...shown.map((r) => [r.title, r.doc, r.section, r.classes.join("; "), STATUS[r.status].label, r.dueAt ? new Date(r.dueAt).toLocaleDateString() : "", r.target, r.completed, r.started, r.notStarted, r.avgScore ?? ""])];
+      ...list.map((r) => [r.title, r.doc, r.section, r.classes.join("; "), STATUS[r.status].label, r.dueAt ? new Date(r.dueAt).toLocaleDateString() : "", r.target, r.completed, r.started, r.notStarted, r.avgScore ?? ""])];
     const csv = data.map((x) => x.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "vivas.csv"; a.click();
   };
 
-  const paged = pageList(shown, pageState);
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader
@@ -106,7 +115,7 @@ export default function VivasPage() {
           <Search size={14} className="text-stone" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search assignment, doc or section…" className="bg-transparent outline-none text-sm w-full" />
         </label>
-        <span className="text-xs text-stone ml-auto">{shown.length} shown</span>
+        <span className="text-xs text-stone ml-auto">{meta?.total ?? shown.length} shown</span>
         <button onClick={exportCsv} disabled={!shown.length} className={btn.ghost}><Download size={14} /> CSV</button>
       </div>
       {error && <p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>}
@@ -125,7 +134,7 @@ export default function VivasPage() {
               </tr>
             </thead>
             <tbody>
-              {paged.items.map((r) => {
+              {shown.map((r) => {
                 const pc = (n: number) => (r.target ? (n / r.target) * 100 : 0);
                 return (
                   <tr key={r._id} className="border-t border-line first:border-t-0 hover:bg-paper/50 align-top">
@@ -170,7 +179,7 @@ export default function VivasPage() {
               })}
             </tbody>
           </table>
-          {paged.pager}
+          {meta && <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} />}
           </>
           {!shown.length && <p className="p-6 text-sm text-stone">No vivas match these filters.</p>}
         </section>

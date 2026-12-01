@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { fetchRecords } from "../services";
+import { fetchRecords, type PageMeta, type RecordsStats } from "../services";
 import type { FileRecord } from "../types";
 
 export function useRecords() {
   const [records, setRecords] = useState<FileRecord[]>([]);
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [serverStats, setServerStats] = useState<RecordsStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
@@ -14,8 +17,10 @@ export function useRecords() {
     setIsLoading(true);
     setError("");
     try {
-      const recs = await fetchRecords();
+      const { records: recs, pagination, stats: st } = await fetchRecords(page);
       setRecords(recs);
+      setMeta(pagination);
+      setServerStats(st);
       // Auto-expand files that already have score data.
       setExpandedFiles(new Set(recs.filter((r) => r.attemptedTopics > 0).map((r) => r.fileId)));
     } catch {
@@ -23,7 +28,7 @@ export function useRecords() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     load();
@@ -41,7 +46,7 @@ export function useRecords() {
     });
   }, []);
 
-  const stats = useMemo(() => {
+  const localStats = useMemo(() => {
     const totalAttempted = records.reduce((s, r) => s + r.attemptedTopics, 0);
     const totalTopics = records.reduce((s, r) => s + r.totalTopics, 0);
     const scored = records.filter((r) => r.overallScore !== null);
@@ -51,5 +56,6 @@ export function useRecords() {
     return { totalAttempted, totalTopics, avgScore };
   }, [records]);
 
-  return { records, isLoading, error, expandedFiles, toggleExpand, stats, reload: load };
+  const stats = serverStats || localStats;
+  return { records, isLoading, error, expandedFiles, toggleExpand, stats, reload: load, page, setPage, meta };
 }

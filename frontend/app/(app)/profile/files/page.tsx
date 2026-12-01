@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Download, Trash2, Pencil, Check, X, UploadCloud, RefreshCw, UserPlus,
   FileText, Loader2, HardDrive, Files as FilesIcon, ArrowUpRight, Search,
 } from "lucide-react";
-import { usePaged } from "@/components/ui/Pager";
+import { Pager, type PageMeta } from "@/components/ui/Pager";
 import Link from "next/link";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
@@ -31,6 +31,9 @@ export default function ProfileFileStoragePage() {
   const [isLoading, setIsLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [docs, setDocs] = useState<DocRecord[]>([]);
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [totals, setTotals] = useState<{ files: number; size: number }>({ files: 0, size: 0 });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [message, setMessage] = useState<string>("");
   const [isError, setIsError] = useState(false);
@@ -55,13 +58,19 @@ export default function ProfileFileStoragePage() {
     return () => clearTimeout(t);
   }, [message]);
 
+  const pageRef = useRef(1);
+  const qRef = useRef("");
   const loadDocs = async () => {
     setIsLoading(true);
     try {
-      const resp = await fetch(`${API_URL}/api/files`, { headers: { ...authHeaders() } });
+      // Server-side: GET /api/files?page&limit=20&q
+      const qs = new URLSearchParams({ page: String(pageRef.current), limit: "20", q: qRef.current });
+      const resp = await fetch(`${API_URL}/api/files?${qs}`, { headers: { ...authHeaders() } });
       if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}`);
       const data = await resp.json();
       setDocs(data.files || []);
+      setMeta(data.pagination || null);
+      if (data.totals) setTotals(data.totals);
     } catch (err) {
       console.error("Could not load documents:", err);
       notify("Could not load files. Please log in and ensure backend is running.", true);
@@ -71,10 +80,17 @@ export default function ProfileFileStoragePage() {
     }
   };
 
+  // reload when page changes; search resets to page 1 (debounced 300ms)
+  useEffect(() => { pageRef.current = page; loadDocs(); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    loadDocs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const t = setTimeout(() => {
+      if (qRef.current === search.trim()) return;
+      qRef.current = search.trim();
+      if (pageRef.current !== 1) setPage(1); else loadDocs();
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   const onUpload = async () => {
     if (!selectedFile) {
@@ -228,13 +244,8 @@ export default function ProfileFileStoragePage() {
     if (file) setSelectedFile(file);
   };
 
-  const totalSize = useMemo(() => docs.reduce((sum, d) => sum + (d.fileSize || 0), 0), [docs]);
-  const filteredDocs = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return docs;
-    return docs.filter((d) => d.fileName.toLowerCase().includes(q));
-  }, [docs, search]);
-  const paged = usePaged(filteredDocs);
+  const totalSize = totals.size;
+  const filteredDocs = docs;
 
   return (
     <div className="h-full overflow-y-auto bg-gradient-to-b from-neutral-950 via-neutral-950 to-black">
@@ -262,7 +273,7 @@ export default function ProfileFileStoragePage() {
           <div className="flex gap-3">
             <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 px-4 py-2.5 text-center min-w-[84px]">
               <div className="flex items-center justify-center gap-1.5 text-lg font-bold text-white">
-                <FilesIcon size={15} className="text-blue-400" /> {docs.length}
+                <FilesIcon size={15} className="text-blue-400" /> {totals.files}
               </div>
               <p className="text-[11px] uppercase tracking-wider text-neutral-500">Files</p>
             </div>
@@ -373,7 +384,7 @@ export default function ProfileFileStoragePage() {
 
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-base font-semibold text-white">
-              Your files <span className="text-neutral-500">({filteredDocs.length})</span>
+              Your files <span className="text-neutral-500">({meta?.total ?? filteredDocs.length})</span>
             </h2>
             <button
               onClick={loadDocs}
@@ -401,7 +412,7 @@ export default function ProfileFileStoragePage() {
         ) : (
           <>
           <div className="space-y-2.5">
-            {paged.items.map((doc) => (
+            {filteredDocs.map((doc) => (
               <div
                 key={doc._id}
                 className="group flex items-center gap-3 rounded-xl border border-neutral-800 bg-neutral-900/50 p-3.5 transition-colors hover:border-neutral-700 hover:bg-neutral-900"
@@ -469,7 +480,7 @@ export default function ProfileFileStoragePage() {
               </div>
             ))}
           </div>
-          {paged.pager}
+          {meta && <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} />}
           </>
         )}
         </div>
