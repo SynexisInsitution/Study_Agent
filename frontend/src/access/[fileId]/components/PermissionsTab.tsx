@@ -2,7 +2,7 @@
 import { useUrlState } from "@/components/teacher/useUrlState";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2, Loader2, Network, Check, School } from "lucide-react";
+import { Plus, Trash2, Loader2, School } from "lucide-react";
 import api from "@/lib/axios/api";
 import Link from "next/link";
 import { SectionStatus } from "./SectionStatus";
@@ -28,13 +28,12 @@ export function PermissionsTab({
   // Class-wise access: which classroom studies which section
   type Cls = { _id: string; name: string; sections: { sectionId: string; mode: string }[] };
   const [classes, setClasses] = useState<Cls[] | null>(null);
+  const [totalPages, setTotalPages] = useState<number | null>(null);
   const [newFor, setNewFor] = useState<Set<string>>(new Set());
   const [tab, setTab] = useUrlState<string>("class", "all"); // "all" or a classroom id
-  const [assignTo, setAssignTo] = useState(""); // All tab: classroom for the new section
   const [toggling, setToggling] = useState("");
-  const [moreRow, setMoreRow] = useState("");
-  const [pickFor, setPickFor] = useState<Section | null>(null); // "which classroom?" modal // section row whose full classroom list is open
   const loadClasses = useCallback(() => api.get(`/api/teacher/docs/${fileId}`).then((r) => {
+    setTotalPages(r.data.doc?.pages || null);
     const assigned: Cls[] = r.data.classes || [];
     const all: { _id: string; name: string }[] = r.data.classrooms || [];
     setClasses(all.map((c) => assigned.find((a) => a._id === c._id) || { ...c, sections: [] }));
@@ -51,19 +50,31 @@ export function PermissionsTab({
     catch { setError("Couldn't update the class"); } finally { setToggling(""); }
   };
 
+  // Set one classroom's access to one section ("" = remove from that classroom).
+  const setMode = async (c: Cls, sid: string, mode: string) => {
+    setToggling(`${c._id}:${sid}`);
+    try {
+      const rest = c.sections.filter((x) => x.sectionId !== sid);
+      await setFor(c, mode ? [...rest, { sectionId: sid, mode }] : rest);
+      await loadClasses();
+    } catch { setError("Couldn't update access"); } finally { setToggling(""); }
+  };
+
   const [buildingGraph, setBuildingGraph] = useState(false);
   const [graphMsg, setGraphMsg] = useState<string | null>(null);
 
   async function addSection(e: React.FormEvent) {
     e.preventDefault();
     if (!nsTitle || !nsStart || !nsEnd) return;
+    if (Number(nsStart) < 1 || Number(nsEnd) < Number(nsStart)) { setError("'To page' must be the same as or after 'From page'"); return; }
+    if (totalPages && Number(nsEnd) > totalPages) { setError(`This PDF has only ${totalPages} pages`); return; }
     setSavingSection(true);
     try {
       const r = await createSection(fileId, { title: nsTitle, pageStart: Number(nsStart), pageEnd: Number(nsEnd), order: sections.length });
       const sid = r?.section?._id;
-      const target = tab !== "all" ? tab : assignTo;
-      if (sid && target) { const c = (classes || []).find((x) => x._id === target); if (c) await setFor(c, [...c.sections, { sectionId: sid, mode: "assign" }]); }
-      setNsTitle(""); setNsStart(""); setNsEnd(""); setNewFor(new Set()); setAssignTo("");
+      const targets = tab !== "all" ? [tab] : [...newFor];
+      if (sid) for (const t of targets) { const c = (classes || []).find((x) => x._id === t); if (c) await setFor(c, [...c.sections, { sectionId: sid, mode: "assign" }]); }
+      setNsTitle(""); setNsStart(""); setNsEnd(""); setNewFor(new Set());
       await loadClasses();
       await reload();
     } catch (err: unknown) {
@@ -167,45 +178,41 @@ export function PermissionsTab({
           <div className="mb-4 overflow-x-auto">
             <table className="w-full text-sm [&_th]:whitespace-nowrap">
               <thead className="text-left text-[11px] font-label uppercase tracking-[0.08em] text-stone border-b border-line">
-                <tr><th className="py-2 pr-3 font-normal">Section</th><th className="py-2 pr-3 font-normal">Pages</th><th className="py-2 pr-3 font-normal">Created</th>{tab === "all" && <th className="py-2 pr-3 font-normal">Classrooms</th>}<th className="py-2 pr-3 font-normal">Status</th><th /></tr>
+                <tr><th className="py-2 pr-3 font-normal">Section</th><th className="py-2 pr-3 font-normal">Pages</th><th className="py-2 pr-3 font-normal">Created</th><th className="py-2 pr-3 font-normal">{tab === "all" ? "Classroom access" : "Access"}</th><th className="py-2 pr-3 font-normal">Status</th><th /></tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {sections.filter((s) => tab === "all" || classes?.find((x) => x._id === tab)?.sections.some((y) => y.sectionId === s._id)).map((s) => (
                   <tr key={s._id} className="align-middle">
                     <td className="py-2.5 pr-3 font-medium">
-                      {tab === "all" ? <button onClick={() => setPickFor(s)} className="hover:text-rust hover:underline underline-offset-4 cursor-pointer text-left" title="Configure this section for a classroom">{s.title} →</button> : <Link href={`/teacher/docs/${fileId}/sections/${s._id}?class=${tab}`} className="hover:text-rust underline-offset-4 hover:underline" title="Students & access for this class">{s.title} →</Link>}
+                      <Link href={`/teacher/docs/${fileId}/sections/${s._id}`} className="hover:text-rust underline-offset-4 hover:underline" title="Topics & tags in this section">{s.title} →</Link>
                     </td>
                     <td className="py-2.5 pr-3 text-stone whitespace-nowrap">{s.pageStart}–{s.pageEnd}</td>
                     <td className="py-2.5 pr-3 text-stone whitespace-nowrap" title={s.createdAt ? new Date(s.createdAt).toLocaleString() : ""}>{s.createdAt ? new Date(s.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—"}</td>
-                    {tab === "all" && <td className="py-2.5 pr-3">
-                      <div className="flex flex-wrap gap-1">
-                        {classes === null ? <Loader2 size={12} className="animate-spin text-stone" />
-                          : !classes.length ? <span className="text-[11px] text-stone">No classrooms yet</span>
-                          : (() => {
-                            // assigned classes first; show 2, rest behind "+N"
-                            const sorted = [...classes].sort((a, b) => Number(b.sections.some((x) => x.sectionId === s._id)) - Number(a.sections.some((x) => x.sectionId === s._id)));
-                            const open = moreRow === s._id;
-                            const visible = open ? sorted : sorted.slice(0, 2);
-                            return [...visible.map((c) => {
-                            const on = c.sections.some((x) => x.sectionId === s._id);
-                            const busy = toggling === `${c._id}:${s._id}`;
-                            return (
-                              <button key={c._id} onClick={() => toggle(c, s._id)} disabled={busy} title={on ? `Remove from ${c.name}` : `Give to ${c.name}`}
-                                className={`text-[11px] border px-2 py-0.5 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${on ? "bg-[#2f6f6a] border-[#2f6f6a] text-white" : "border-line text-stone hover:border-[#2f6f6a] hover:text-[#2f6f6a]"}`}>
-                                {busy ? <Loader2 size={10} className="animate-spin" /> : on ? <Check size={10} /> : <Plus size={10} />}{c.name}
-                              </button>
-                            );
-                          }),
-                          sorted.length > 2 && (
-                            <button key="more" onClick={() => setMoreRow(open ? "" : s._id)}
-                              title={open ? "Show less" : sorted.slice(2).map((c) => c.name).join(", ")}
-                              className="text-[11px] border border-dashed border-line px-2 py-0.5 text-stone hover:text-char hover:border-char/40 cursor-pointer">
-                              {open ? "Less" : `+${sorted.length - 2}`}
-                            </button>
-                          )];
-                          })()}
-                      </div>
-                    </td>}
+                    <td className="py-2.5 pr-3">
+                      {classes === null ? <Loader2 size={12} className="animate-spin text-stone" />
+                        : !classes.length ? <span className="text-[11px] text-stone">No classrooms yet</span>
+                        : (
+                          <div className="flex flex-col gap-1">
+                            {(tab === "all" ? classes : classes.filter((c) => c._id === tab)).map((c) => {
+                              const mode = c.sections.find((x) => x.sectionId === s._id)?.mode ?? "";
+                              const busy = toggling === `${c._id}:${s._id}`;
+                              return (
+                                <label key={c._id} className="flex items-center gap-2 text-xs">
+                                  {tab === "all" && <span className="w-36 truncate text-stone" title={c.name}>{c.name}</span>}
+                                  <select value={mode} disabled={busy} onChange={(e) => setMode(c, s._id, e.target.value)}
+                                    className={`rounded-md border px-2 py-1 text-xs cursor-pointer disabled:opacity-50 ${mode ? "border-[#2f6f6a] text-[#2f6f6a] bg-[#2f6f6a]/10" : "border-line bg-paper text-stone"}`}>
+                                    <option value="">No access</option>
+                                    <option value="see">Outline only</option>
+                                    <option value="assign">Chat</option>
+                                    <option value="full">Chat + read PDF</option>
+                                  </select>
+                                  {busy && <Loader2 size={11} className="animate-spin text-stone" />}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                    </td>
                     <td className="py-2.5 pr-3"><SectionStatus section={s} onReparse={() => reparse(s._id)} /></td>
                     <td className="py-2.5 text-right whitespace-nowrap">
                       {tab === "all"
@@ -227,62 +234,40 @@ export function PermissionsTab({
           </div>
           <div className="w-20">
             <label className="block text-xs text-stone">From page</label>
-            <input type="number" min={1} value={nsStart} onChange={(e) => setNsStart(e.target.value)}
+            <input type="number" min={1} max={totalPages ?? undefined} value={nsStart} onChange={(e) => setNsStart(e.target.value)}
               className="w-full rounded-md border border-line bg-paper px-2 py-1 text-sm" />
           </div>
           <div className="w-20">
-            <label className="block text-xs text-stone">To page</label>
-            <input type="number" min={1} value={nsEnd} onChange={(e) => setNsEnd(e.target.value)}
+            <label className="block text-xs text-stone">To page{totalPages ? ` (max ${totalPages})` : ""}</label>
+            <input type="number" min={nsStart ? Number(nsStart) : 1} max={totalPages ?? undefined} value={nsEnd} onChange={(e) => setNsEnd(e.target.value)}
               className="w-full rounded-md border border-line bg-paper px-2 py-1 text-sm" />
           </div>
           {tab === "all" && classes && classes.length > 0 && (
             <div className="min-w-[180px]">
               <label className="block text-xs text-stone">Assign to classroom</label>
-              <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} className="w-full rounded-md border border-line bg-paper px-2 py-1 text-sm cursor-pointer">
-                <option value="">Don&apos;t assign yet</option>
-                {classes.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
-              </select>
+              <details className="relative">
+                <summary className="list-none w-full rounded-md border border-line bg-paper px-2 py-1 text-sm cursor-pointer truncate">
+                  {newFor.size === 0 ? "Don't assign yet" : classes.filter((c) => newFor.has(c._id)).map((c) => c.name).join(", ")}
+                </summary>
+                <div className="absolute z-20 mt-1 w-full min-w-[220px] rounded-md border border-line bg-paper shadow-lg py-1">
+                  {classes.map((c) => (
+                    <label key={c._id} className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-paper-2 cursor-pointer">
+                      <input type="checkbox" checked={newFor.has(c._id)}
+                        onChange={() => setNewFor((prev) => { const n = new Set(prev); if (n.has(c._id)) n.delete(c._id); else n.add(c._id); return n; })} />
+                      <span className="truncate">{c.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </details>
             </div>
           )}
           <button type="submit" disabled={savingSection}
             className="inline-flex items-center gap-1 rounded-md bg-rust px-3 py-1.5 text-sm hover:bg-rust-dark disabled:opacity-50">
-            {savingSection ? <Loader2 className="animate-spin" size={14} /> : <Plus size={14} />} {tab === "all" ? (assignTo ? "Add & assign" : "Add") : "Add to class"}
+            {savingSection ? <Loader2 className="animate-spin" size={14} /> : <Plus size={14} />} {tab === "all" ? (newFor.size ? "Add & assign" : "Add") : "Add to class"}
           </button>
         </form>
       </section>
 
-      {pickFor && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh] bg-char/40" onMouseDown={(e) => e.target === e.currentTarget && setPickFor(null)}>
-          <div className="card w-full max-w-md p-5 space-y-3">
-            <div>
-              <h3 className="font-semibold">Configure “{pickFor.title}”</h3>
-              <p className="text-xs text-stone">Pages {pickFor.pageStart}–{pickFor.pageEnd} · pick the classroom whose students you want to manage.</p>
-            </div>
-            {!classes?.length ? <p className="text-sm text-stone">No classrooms yet.</p> : (
-              <ul className="space-y-1.5">
-                {[...classes].sort((a, b) => Number(b.sections.some((x) => x.sectionId === pickFor._id)) - Number(a.sections.some((x) => x.sectionId === pickFor._id))).map((c) => {
-                  const on = c.sections.some((x) => x.sectionId === pickFor._id);
-                  return (
-                    <li key={c._id} className="flex items-center gap-3 border border-line px-3 py-2.5 text-sm">
-                      <School size={14} className="text-[#2f6f6a]" />
-                      <span className="flex-1 truncate">{c.name}</span>
-                      {on ? (
-                        <Link href={`/teacher/docs/${fileId}/sections/${pickFor._id}?class=${c._id}`} className="text-xs bg-[#2f6f6a] text-white px-2.5 py-1 hover:opacity-90">Configure →</Link>
-                      ) : (
-                        <button onClick={async () => { await toggle(c, pickFor._id); }} disabled={toggling === `${c._id}:${pickFor._id}`}
-                          className="text-xs border border-line px-2.5 py-1 text-stone hover:border-[#2f6f6a] hover:text-[#2f6f6a] cursor-pointer disabled:opacity-50">
-                          {toggling === `${c._id}:${pickFor._id}` ? "…" : "+ Give access first"}
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <div className="flex justify-end"><button onClick={() => setPickFor(null)} className="text-sm text-stone hover:text-char cursor-pointer">Close</button></div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

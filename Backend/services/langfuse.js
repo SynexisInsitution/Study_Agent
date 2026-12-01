@@ -9,8 +9,8 @@
  * Env: LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL
  */
 
-import { CallbackHandler } from "langfuse-langchain";
-import { observeOpenAI } from "langfuse";
+import { CallbackHandler } from "@langfuse/langchain";
+import { observeOpenAI } from "@langfuse/openai";
 
 let _handler = null;
 let _initTried = false;
@@ -27,15 +27,8 @@ export function langfuseHandler() {
   }
 
   try {
-    _handler = new CallbackHandler({
-      publicKey,
-      secretKey,
-      // Accept either spelling; the JS SDK's own env var is LANGFUSE_BASEURL.
-      baseUrl:
-        process.env.LANGFUSE_BASE_URL ||
-        process.env.LANGFUSE_BASEURL ||
-        "https://cloud.langfuse.com",
-    });
+    // v5: keys/base URL are read by the span processor in instrumentation.js
+    _handler = new CallbackHandler();
     console.log("[langfuse] tracing enabled");
   } catch (err) {
     console.warn("[langfuse] failed to init, tracing disabled:", err.message);
@@ -76,17 +69,8 @@ export function lfObserveOpenAI(client, generationName) {
   const publicKey = process.env.LANGFUSE_PUBLIC_KEY;
   const secretKey = process.env.LANGFUSE_SECRET_KEY;
   if (!publicKey || !secretKey) return client;
-  return observeOpenAI(client, {
-    generationName,
-    clientInitParams: {
-      publicKey,
-      secretKey,
-      baseUrl:
-        process.env.LANGFUSE_BASE_URL ||
-        process.env.LANGFUSE_BASEURL ||
-        "https://cloud.langfuse.com",
-    },
-  });
+  return observeOpenAI(client, { generationName });
+
 }
 
 export default { langfuseHandler, lfConfig, lfCallbacks, lfObserveOpenAI };

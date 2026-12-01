@@ -150,7 +150,7 @@ export default function DocPage() {
           {d.sections.filter((s) => secTab === "all" || d.classes.find((c) => c._id === secTab)?.sections.some((x) => x.sectionId === s._id)).map((s) => {
             const usedBy = d.classes.filter((c) => c.sections.some((x) => x.sectionId === s._id));
             return (
-              <details key={s._id} className="card group" open={d.sections.length <= 3}>
+              <details key={s._id} className="card group">
                 <summary className="list-none cursor-pointer p-4 flex flex-wrap items-center gap-3">
                   <ChevronRight size={15} className="text-stone group-open:rotate-90 transition-transform" />
                   {secTab === "all"

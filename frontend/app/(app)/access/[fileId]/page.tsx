@@ -1,8 +1,9 @@
 "use client";
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ShieldCheck, Layers } from "lucide-react";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { useManageAccess } from "@/src/access/[fileId]/hooks";
+import { PageHeader } from "@/components/teacher/classrooms";
 import { AccessSkeleton, StudentView, OwnerView, PermissionsTab } from "@/src/access/[fileId]/components";
 
 export default function ManageAccessPage() {
@@ -15,18 +16,26 @@ export default function ManageAccessPage() {
   return (
     <div className="h-full overflow-y-auto bg-paper text-char">
       <div className="w-full px-5 lg:px-8 py-6">
-        <button
-          onClick={() => router.back()}
-          className="mb-4 inline-flex items-center gap-1 text-sm text-stone hover:text-char"
-        >
-          <ArrowLeft size={16} /> Back
-        </button>
-
-        <div className="mb-1 flex items-center gap-2">
-          {sectionsOnly ? <Layers className="text-rust" size={22} /> : <ShieldCheck className="text-rust" size={22} />}
-          <h1 className="font-label font-bold text-2xl tracking-tight">{sectionsOnly ? "Manage sections" : "Manage access"}</h1>
-        </div>
-        <p className="mb-6 text-sm text-stone">{a.fileName}</p>
+        {sectionsOnly ? (
+          <div className="mb-6">
+            <PageHeader
+              crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Docs", href: "/teacher/docs" }, { label: a.fileName || "Doc", href: `/teacher/docs/${fileId}` }, { label: "Sections" }]}
+              title="Manage sections"
+              sub={a.fileName}
+            />
+          </div>
+        ) : (
+          <>
+            <button onClick={() => router.back()} className="mb-4 inline-flex items-center gap-1 text-sm text-stone hover:text-char">
+              <ArrowLeft size={16} /> Back
+            </button>
+            <div className="mb-1 flex items-center gap-2">
+              <ShieldCheck className="text-rust" size={22} />
+              <h1 className="font-label font-bold text-2xl tracking-tight">Manage access</h1>
+            </div>
+            <p className="mb-6 text-sm text-stone">{a.fileName}</p>
+          </>
+        )}
 
         {a.error && (
           <div className="mb-4 rounded-md bg-rust/10 px-3 py-2 text-sm text-rust">{a.error}</div>

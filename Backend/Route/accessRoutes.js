@@ -166,6 +166,9 @@ router.post("/access/:fileId/sections", async (req, res) => {
     if (Number(pageEnd) < Number(pageStart)) {
       return res.status(400).json({ success: false, error: "pageEnd must be >= pageStart" });
     }
+    if (file.totalPages && Number(pageEnd) > file.totalPages) {
+      return res.status(400).json({ success: false, error: `This PDF has only ${file.totalPages} pages` });
+    }
 
     const section = await PermissionSection.create({
       fileId: String(file._id),
