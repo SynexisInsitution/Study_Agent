@@ -11,6 +11,9 @@ const homeworkSchema = new mongoose.Schema(
     instructions: { type: String, default: "", maxlength: 5000 },
     questions: [{ text: { type: String, trim: true, maxlength: 2000 } }],
     fileId: { type: String, default: null }, // optional reference doc
+    // How students answer: "file" = one PDF/Word for the whole assignment ·
+    // "per_question" = a separate answer per question (typed text and/or a PDF/Word file)
+    answerMode: { type: String, enum: ["file", "per_question"], default: "file" },
     maxMarks: { type: Number, default: 10, min: 1, max: 1000 },
     groupIds: [String], // classrooms and/or groups
     studentEmails: { type: [String], index: true },
@@ -26,10 +29,19 @@ const submissionSchema = new mongoose.Schema(
     homeworkId: { type: String, required: true, index: true },
     email: { type: String, required: true, lowercase: true },
     name: { type: String, default: "" },
-    s3Key: { type: String, required: true },
+    s3Key: { type: String, default: "" }, // whole-assignment file ("file" mode)
     fileName: { type: String, default: "" },
     fileSize: { type: Number, default: 0 },
     note: { type: String, default: "", maxlength: 2000 },
+    // "per_question" mode: one entry per answered question
+    answers: {
+      type: [new mongoose.Schema({
+        qIndex: { type: Number, required: true },
+        text: { type: String, default: "", maxlength: 10000 },
+        s3Key: { type: String, default: "" }, fileName: { type: String, default: "" }, fileSize: { type: Number, default: 0 },
+      }, { _id: false })],
+      default: [],
+    },
     submittedAt: { type: Date, default: Date.now },
     marks: { type: Number, default: null },
     feedback: { type: String, default: "", maxlength: 5000 },

@@ -26,6 +26,8 @@ export default function CreateHomeworkModal() {
   const [docs, setDocs] = useState<{ _id: string; fileName: string }[]>([]);
   const [fileId, setFileId] = useState("");
   const [maxMarks, setMaxMarks] = useState(10);
+  const [answerMode, setAnswerMode] = useState<"file" | "per_question">("file"); // one PDF vs answer each question
+  const [withQuestions, setWithQuestions] = useState(true); // off = attachment-only assignment (just upload a file)
   const [dueAt, setDueAt] = useState("");
   const [classes, setClasses] = useState<ClassInfo[] | null>(null);
   const [targets, setTargets] = useState<Record<string, Target>>({});
@@ -62,7 +64,7 @@ export default function CreateHomeworkModal() {
   useEffect(() => {
     const o = async (e: Event) => {
       const cid = (e as CustomEvent).detail?.classId || "";
-      setOpen(true); setFixedClass(cid); setTitle(""); setInstructions(""); setQuestions([""]); setFileId(""); setMaxMarks(10); setDueAt("");
+      setOpen(true); setFixedClass(cid); setTitle(""); setInstructions(""); setQuestions([""]); setFileId(""); setMaxMarks(10); setAnswerMode("file"); setWithQuestions(true); setDueAt("");
       setTargets({}); setExpanded(""); setError(""); setClasses(null);
       setGenDoc(""); setGenNote(""); setQMode("generate");
       // from a classroom: only docs assigned to that classroom
@@ -99,13 +101,14 @@ export default function CreateHomeworkModal() {
     if (!g.size) delete n[cid]; else n[cid] = g.size === linked.length ? { all: true, groups: new Set() } : { all: false, groups: g };
     return n;
   });
-  const qs = questions.map((q) => q.trim()).filter(Boolean);
+  const qs = withQuestions ? questions.map((q) => q.trim()).filter(Boolean) : [];
+  const mode = withQuestions && qs.length ? answerMode : "file";
 
   const submit = async () => {
     if (dueAt && new Date(dueAt) < new Date()) return setError("The deadline can't be in the past.");
     setBusy(true); setError("");
     try {
-      await api.post("/api/homework", { title: title.trim(), instructions: instructions.trim(), questions: qs.map((text) => ({ text })), fileId: fileId || null, maxMarks, dueAt: dueAt ? new Date(dueAt).toISOString() : null, groupIds });
+      await api.post("/api/homework", { title: title.trim(), instructions: instructions.trim(), questions: qs.map((text) => ({ text })), answerMode: mode, fileId: fileId || null, maxMarks, dueAt: dueAt ? new Date(dueAt).toISOString() : null, groupIds });
       window.dispatchEvent(new Event(HOMEWORK_CHANGED));
       setOpen(false);
     } catch (e) { setError(errMsg(e, "Couldn't create the assignment")); } finally { setBusy(false); }
@@ -121,7 +124,7 @@ export default function CreateHomeworkModal() {
           <span className="w-9 h-9 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><FilePen size={17} /></span>
           <div className="flex-1">
             <h2 className="font-semibold">Create assignment</h2>
-            <p className="text-xs text-stone">{fixedClass ? <>For <b className="text-char">{className || "this classroom"}</b> · students upload their answers as PDF or Word</> : "Set questions; students upload their answers as PDF or Word."}</p>
+            <p className="text-xs text-stone">{fixedClass ? <>For <b className="text-char">{className || "this classroom"}</b> · </> : null}{mode === "per_question" ? "students write an answer to each question" : "students upload one PDF or Word file"}</p>
           </div>
           <button onClick={() => !busy && setOpen(false)} aria-label="Close" className="p-1.5 rounded-lg text-stone hover:bg-paper cursor-pointer"><X size={16} /></button>
         </header>
@@ -132,6 +135,18 @@ export default function CreateHomeworkModal() {
           <label className="block"><span className={label}>Instructions</span>
             <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3} maxLength={5000} placeholder="Show your working. Handwritten scans are fine." className={`${input} resize-none`} /></label>
 
+          <label className="flex items-center justify-between gap-3 rounded-lg border border-line bg-paper px-3 py-2.5 cursor-pointer">
+            <span>
+              <span className="block text-sm font-medium">Include questions</span>
+              <span className="block text-[11px] text-stone">{withQuestions ? "Students answer the questions you set." : "No questions — students just upload a PDF / Word file (use Instructions to say what)."}</span>
+            </span>
+            <button type="button" role="switch" aria-checked={withQuestions} onClick={() => setWithQuestions((v) => !v)}
+              className={`relative w-10 h-6 rounded-full transition-colors shrink-0 cursor-pointer ${withQuestions ? "bg-rust" : "bg-line"}`}>
+              <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${withQuestions ? "left-[18px]" : "left-0.5"}`} />
+            </button>
+          </label>
+
+          {withQuestions && (<>
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className={label}>Questions</span>
@@ -204,6 +219,27 @@ export default function CreateHomeworkModal() {
             <button type="button" onClick={() => setQuestions((p) => [...p, ""])} className="mt-2 ml-8 text-xs text-rust hover:underline inline-flex items-center gap-1 cursor-pointer"><Plus size={12} /> Add question</button>
           </div>
 
+          <div>
+            <span className={label}>How students answer</span>
+            <div className="grid sm:grid-cols-2 gap-2">
+              {([
+                ["file", "One PDF / Word file", "Students upload a single file with all their answers."],
+                ["per_question", "Answer each question", "Students write a separate answer for every question."],
+              ] as const).map(([v, t, sub]) => {
+                const off = v === "per_question" && !qs.length;
+                return (
+                  <button key={v} type="button" disabled={off} onClick={() => setAnswerMode(v)} title={off ? "Add questions first" : ""}
+                    className={`text-left rounded-lg border px-3 py-2.5 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${answerMode === v ? "border-rust bg-rust/5" : "border-line hover:border-char/40"}`}>
+                    <span className="block text-sm font-medium">{t}</span>
+                    <span className="block text-[11px] text-stone mt-0.5">{sub}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          </>)}
+
           <div className="grid md:grid-cols-3 gap-4">
             <label className="block"><span className={label}>Reference doc (optional)</span>
               <select value={fileId} onChange={(e) => setFileId(e.target.value)} className={`${input} cursor-pointer`}>
@@ -258,9 +294,9 @@ export default function CreateHomeworkModal() {
         </div>
 
         <footer className="px-6 py-4 border-t border-line bg-paper/60 flex items-center gap-2">
-          <span className="text-xs text-stone mr-auto">{qs.length} question{qs.length === 1 ? "" : "s"} · {maxMarks} marks</span>
+          <span className="text-xs text-stone mr-auto">{withQuestions ? `${qs.length} question${qs.length === 1 ? "" : "s"} · ${mode === "per_question" ? "answer each" : "one file"}` : "File upload only"} · {maxMarks} marks</span>
           <button onClick={() => setOpen(false)} disabled={busy} className={btn.ghost}>Cancel</button>
-          <button onClick={submit} disabled={!title.trim() || (!qs.length && !instructions.trim()) || !groupIds.length || busy} className={btn.primary}>{busy && <Loader size={16} />} Create assignment</button>
+          <button onClick={submit} disabled={!title.trim() || (withQuestions && !qs.length) || !groupIds.length || busy} className={btn.primary}>{busy && <Loader size={16} />} Create assignment</button>
         </footer>
       </div>
     </div>

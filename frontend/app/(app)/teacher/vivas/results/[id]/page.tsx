@@ -3,19 +3,27 @@ import { useUrlState } from "@/components/teacher/useUrlState";
 
 // Results for one viva: who finished, scores, integrity flags; each attempt opens the full report.
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import DateTimePicker from "@/components/teacher/DateTimePicker";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { CheckCircle2, Clock, CircleDashed, ChevronRight, ShieldAlert, Download, Mic } from "lucide-react";
+import { CheckCircle2, Clock, CircleDashed, ChevronRight, ShieldAlert, Download, Mic, Pencil, Plus, Trash2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, btn, errMsg } from "@/components/teacher/classrooms";
 
 type Attempt = { sessionId: string; userEmail: string; status: string; totalScore: number | null; maxScore: number | null; fullscreenExits: number; tabSwitches: number; startedAt: string; completedAt: string | null };
 type Data = {
-  assignment: { _id: string; title: string; sectionTitle: string; count: number; difficulty: string; answerTimeSec: number; studentEmails: string[] };
+  assignment: {
+    _id: string; title: string; sectionTitle: string; count: number; difficulty: string; answerTimeSec: number; studentEmails: string[];
+    fileId?: string; fileName?: string; dueAt?: string | null; createdAt?: string; questionMode?: "random" | "fixed";
+    sections?: { _id: string; title: string; pageStart: number; pageEnd: number }[];
+    groups?: { _id: string; name: string; kind: string }[];
+    questions?: VQ[];
+  };
   notStarted: string[]; attempts: Attempt[];
 };
+type VQ = { question: string; topicTitle?: string; parentTopic?: string; referenceAnswer?: string; sourceExcerpt?: string; keyPoints: string[] };
 type Row = { email: string; status: "completed" | "in_progress" | "not_started"; best?: Attempt; tries: number; pct: number | null };
 const pct = (a?: Attempt) => (a && a.maxScore ? Math.round(((a.totalScore || 0) / a.maxScore) * 100) : null);
 const tone = (p: number | null) => (p == null ? "text-stone" : p >= 75 ? "text-[#2f6f6a]" : p >= 50 ? "text-[#8a6417]" : "text-rust");
@@ -26,7 +34,30 @@ export default function VivaResultsPage() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useUrlState<"all" | Row["status"] | "flagged">("filter", "all");
 
-  useEffect(() => { api.get(`/api/evaluation/assignments/${id}/results`).then((r) => setD(r.data)).catch((e) => setError(errMsg(e, "Couldn't load results"))); }, [id]);
+  const load = useCallback(() => api.get(`/api/evaluation/assignments/${id}/results`).then((r) => setD(r.data)).catch((e) => setError(errMsg(e, "Couldn't load results"))), [id]);
+  useEffect(() => { load(); }, [load]);
+
+  // ── Edit configuration: title, due date, fixed questions ──
+  const [edit, setEdit] = useState<{ title: string; dueAt: string; questions: VQ[] } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const toLocal = (iso?: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : "");
+  const startEdit = () => d && setEdit({ title: d.assignment.title, dueAt: toLocal(d.assignment.dueAt), questions: (d.assignment.questions || []).map((q) => ({ ...q, keyPoints: [...q.keyPoints] })) });
+  const save = async () => {
+    if (!edit || !d) return;
+    if (edit.dueAt && new Date(edit.dueAt) < new Date()) return setError("The due date can't be in the past.");
+    setSaving(true); setError("");
+    try {
+      await api.patch(`/api/evaluation/assignments/${id}`, {
+        title: edit.title, dueAt: edit.dueAt ? new Date(edit.dueAt).toISOString() : null,
+        ...(d.assignment.questionMode === "fixed" ? { questions: edit.questions.filter((q) => q.question.trim()) } : {}),
+      });
+      setEdit(null);
+      await load();
+      window.dispatchEvent(new Event("synexis:assignments-changed")); // calendar, stream, sidebar refresh
+    } catch (e) { setError(errMsg(e, "Couldn't save")); }
+    finally { setSaving(false); }
+  };
+  const editQ = (i: number, patch: Partial<VQ>) => setEdit((e) => e && ({ ...e, questions: e.questions.map((q, j) => (j === i ? { ...q, ...patch } : q)) }));
 
   const rows = useMemo<Row[]>(() => {
     if (!d) return [];
@@ -38,7 +69,7 @@ export default function VivaResultsPage() {
     }).sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1));
   }, [d]);
 
-  if (error) return <p className="m-8 rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>;
+  if (error && !d) return <p className="m-8 rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>;
   if (!d) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
   const a = d.assignment;
   const done = rows.filter((r) => r.status === "completed");
@@ -59,6 +90,77 @@ export default function VivaResultsPage() {
       <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Vivas", href: "/teacher/vivas" }, { label: a.title }]}
         title={a.title} sub={`${a.sectionTitle || "Whole doc"} · ${a.count} questions · ${a.difficulty} · ${a.answerTimeSec < 60 ? `${a.answerTimeSec}s` : `${a.answerTimeSec / 60} min`} per answer`}
         actions={<button onClick={csv} className={btn.ghost}><Download size={14} /> CSV</button>} />
+
+      {error && <p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>}
+      {/* Configuration */}
+      <section className="card p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <h3 className="font-semibold flex items-center gap-2 flex-1"><Mic size={15} className="text-[#6b5ca5]" /> Configuration</h3>
+          {!edit ? <button onClick={startEdit} className={btn.ghost}><Pencil size={14} /> Edit</button> : (
+            <>
+              <button onClick={() => setEdit(null)} disabled={saving} className={btn.ghost}>Cancel</button>
+              <button onClick={save} disabled={saving || !edit.title.trim() || (a.questionMode === "fixed" && !edit.questions.some((q) => q.question.trim()))} className={btn.primary}>{saving && <Loader size={14} />} Save</button>
+            </>
+          )}
+        </div>
+        {edit && (
+          <div className="grid md:grid-cols-2 gap-3 rounded-lg border border-rust/30 bg-rust/5 p-3">
+            <label className="block text-xs text-stone">Title
+              <input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} maxLength={160} className="mt-1 w-full rounded-md border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust" /></label>
+            <label className="block text-xs text-stone">Due date (shows on the calendar)
+              <DateTimePicker value={edit.dueAt} onChange={(v) => setEdit({ ...edit, dueAt: v })} min={toLocal(new Date().toISOString())} placeholder="No due date" /></label>
+          </div>
+        )}
+        <dl className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3 text-sm">
+          <div><dt className="text-[11px] text-stone">Doc</dt><dd>{a.fileId ? <Link href={`/teacher/docs/${a.fileId}`} className="hover:text-rust">{a.fileName || "Doc"}</Link> : "—"}</dd></div>
+          <div><dt className="text-[11px] text-stone">Questions</dt><dd>{a.questionMode === "fixed" ? `Same ${a.count} for everyone` : `${a.count} random per student`}</dd></div>
+          <div><dt className="text-[11px] text-stone">Difficulty · time</dt><dd className="capitalize">{a.difficulty} · {a.answerTimeSec < 60 ? `${a.answerTimeSec}s` : `${a.answerTimeSec / 60} min`} per answer</dd></div>
+          <div><dt className="text-[11px] text-stone">Due</dt><dd>{a.dueAt ? new Date(a.dueAt).toLocaleString() : "No due date"}</dd></div>
+          <div><dt className="text-[11px] text-stone">Created</dt><dd>{a.createdAt ? new Date(a.createdAt).toLocaleString() : "—"}</dd></div>
+          <div className="sm:col-span-2 lg:col-span-3"><dt className="text-[11px] text-stone">Assigned to</dt>
+            <dd className="flex flex-wrap gap-1 mt-0.5">{(a.groups || []).length ? a.groups!.map((g) => <span key={g._id} className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5">{g.kind === "group" ? "Group · " : ""}{g.name}</span>) : <span className="text-stone">{rows.length} students</span>}</dd></div>
+        </dl>
+        <div>
+          <p className="text-[11px] text-stone mb-1">Sections covered</p>
+          <div className="flex flex-wrap gap-1.5">
+            {(a.sections || []).length ? a.sections!.map((x) => <span key={x._id} className="text-xs rounded-full border border-line px-2.5 py-0.5">{x.title} <span className="text-stone">· pp. {x.pageStart}–{x.pageEnd}</span></span>)
+              : <span className="text-xs text-stone">{a.sectionTitle || "Whole doc"}</span>}
+          </div>
+        </div>
+        {a.questionMode === "fixed" && edit && (
+          <div className="space-y-2">
+            <p className="text-[11px] text-stone">Questions · students who already started keep the version they got</p>
+            <ol className="space-y-2">
+              {edit.questions.map((q, i) => (
+                <li key={i} className="rounded-md border border-line bg-paper p-2.5 space-y-1.5">
+                  <div className="flex items-start gap-2">
+                    <span className="font-label text-xs text-stone pt-2 w-5 text-right">{i + 1}.</span>
+                    <textarea value={q.question} onChange={(e) => editQ(i, { question: e.target.value })} rows={2} maxLength={1000} className="flex-1 rounded-md border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust resize-none" />
+                    <button type="button" onClick={() => setEdit({ ...edit, questions: edit.questions.filter((_, j) => j !== i) })} aria-label="Remove question" className="p-2 rounded text-stone hover:text-rust cursor-pointer"><Trash2 size={14} /></button>
+                  </div>
+                  <textarea value={q.keyPoints.join("\n")} onChange={(e) => editQ(i, { keyPoints: e.target.value.split("\n") })} rows={2} placeholder="Key points — one per line (used for grading)"
+                    className="ml-7 w-[calc(100%-1.75rem)] rounded-md border border-line bg-paper-2 px-3 py-2 text-xs outline-none focus:border-rust resize-none" />
+                </li>
+              ))}
+            </ol>
+            <button type="button" onClick={() => setEdit({ ...edit, questions: [...edit.questions, { question: "", keyPoints: [] }] })} disabled={edit.questions.length >= 10}
+              className="text-xs text-rust hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"><Plus size={12} /> Add question</button>
+          </div>
+        )}
+        {a.questionMode === "fixed" && !edit && (a.questions || []).length > 0 && (
+          <details className="group">
+            <summary className="list-none cursor-pointer text-xs text-rust hover:underline inline-flex items-center gap-1"><ChevronRight size={12} className="group-open:rotate-90 transition-transform" /> Show the {a.questions!.length} questions</summary>
+            <ol className="mt-2 space-y-2">
+              {a.questions!.map((q, i) => (
+                <li key={i} className="text-sm rounded-md border border-line bg-paper p-3">
+                  <p><span className="font-label text-xs text-stone mr-2">{i + 1}.</span>{q.question}</p>
+                  {q.keyPoints.length > 0 && <p className="text-[11px] text-stone mt-1">Key points: {q.keyPoints.join(" · ")}</p>}
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
+      </section>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Stat label="Students" value={rows.length} />

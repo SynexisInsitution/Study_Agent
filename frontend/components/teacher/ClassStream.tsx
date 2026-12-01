@@ -166,10 +166,12 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
               <details key={`viva-${i._id}`} className="card group">
                 <summary className="list-none cursor-pointer p-4 flex items-center gap-3">
                   <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${K.cls}`}><K.I size={16} /></span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm truncate"><span className="text-stone">Viva:</span> <b className="font-medium">{i.title}</b></p>
+                  {/* the title opens the viva's detail page (config + every student's result) */}
+                  <Link href={`/teacher/vivas/results/${i._id}`} onClick={(e) => e.stopPropagation()} className="flex-1 min-w-0 group/v">
+                    <p className="text-sm truncate"><span className="text-stone">Viva:</span> <b className="font-medium group-hover/v:text-rust group-hover/v:underline underline-offset-4">{i.title.replace(/^viva:\s*/i, "")}</b></p>
                     <p className="text-[11px] text-stone truncate">{when(i.at)} · {i.meta}{i.dueAt ? ` · due ${when(i.dueAt)}` : ""}</p>
-                  </div>
+                  </Link>
+                  <Link href={`/teacher/vivas/results/${i._id}`} onClick={(e) => e.stopPropagation()} className="text-xs text-rust hover:underline whitespace-nowrap">Details →</Link>
                   {v && <span className="text-xs text-stone whitespace-nowrap">{v.completed}/{v.target} done{v.avgScore != null ? ` · avg ${v.avgScore}%` : ""}</span>}
                 </summary>
                 {v && (

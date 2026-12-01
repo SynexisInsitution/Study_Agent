@@ -18,7 +18,8 @@ import CreateHomeworkModal, { openCreateHomework } from "./CreateHomeworkModal";
 
 // ─── Navigation map: rail section → panel links ────────────────────────────
 type PanelLink = { label: string; href: string };
-type PanelGroup = { title?: string; links: PanelLink[]; dynamic?: "classrooms" | "docs" };
+type PanelKind = "classrooms" | "docs" | "recent";
+type PanelGroup = { title?: string; links: PanelLink[]; dynamic?: PanelKind };
 type Section = {
   id: string;
   label: string;
@@ -80,14 +81,12 @@ export const SECTIONS: Section[] = [
         { label: "Assignments", href: `${T}/assignments` },
         { label: "Vivas", href: `${T}/vivas` },
       ] },
+      { title: "Recent", links: [], dynamic: "recent" },
     ],
   },
   {
     id: "calendar", label: "Calendar", Icon: CalendarDays, base: `${T}/calendar`,
-    groups: [{ links: [
-      { label: "Month", href: `${T}/calendar` },
-      { label: "Agenda", href: `${T}/calendar?view=agenda` },
-    ] }],
+    groups: [], // no side panel — Month / Agenda toggle lives on the page
   },
   {
     id: "settings", label: "Settings", Icon: Settings, base: `${T}/settings`,
@@ -116,40 +115,48 @@ const PANEL_LIMIT = 12;
 type PanelList = { list: Item[] | null; page: number; pages: number; total: number; loading: boolean };
 const emptyList: PanelList = { list: null, page: 0, pages: 1, total: 0, loading: false };
 
-/** Sidebar lists: 12 at a time from the server (infinite scroll), filtered server-side by the panel search. */
-function usePanelData(filter: string) {
-  const [classrooms, setClassrooms] = useState<PanelList>(emptyList);
-  const [docs, setDocs] = useState<PanelList>(emptyList);
+// Each sidebar list: endpoint + how to turn a row into an item. All use ?page&limit&q (infinite scroll + server search).
+const PANEL_SOURCES: Record<PanelKind, { url: string; key: string; map: (x: Record<string, unknown>) => Item }> = {
+  classrooms: { url: "/api/groups", key: "groups", map: (g) => ({ _id: String(g._id), name: String(g.name), meta: `${g.memberCount ?? 0}` }) },
+  docs: { url: "/api/files", key: "files", map: (f) => ({ _id: String(f._id), name: String(f.fileName) }) },
+  // vivas + written assignments together, newest first; _id carries the kind so the link knows where to go
+  recent: { url: "/api/teacher/recent-work", key: "items", map: (x) => ({ _id: `${x.kind}:${x._id}`, name: String(x.title), meta: x.kind === "viva" ? "Viva" : "Written" }) },
+};
+
+/** Sidebar lists — only the kinds the open section shows are fetched; 12 at a time, filtered server-side. */
+function usePanelData(filter: string, kinds: PanelKind[]) {
+  const [lists, setLists] = useState<Record<PanelKind, PanelList>>({ classrooms: emptyList, docs: emptyList, recent: emptyList });
   const [q, setQ] = useState("");
   useEffect(() => { const t = setTimeout(() => setQ(filter.trim()), 300); return () => clearTimeout(t); }, [filter]);
 
-  const loadClassrooms = useCallback((page: number) => {
-    setClassrooms((c) => ({ ...c, loading: true }));
-    api.get("/api/groups", { params: { page, limit: PANEL_LIMIT, ...(q ? { q } : {}) } })
+  const load = useCallback((kind: PanelKind, page: number) => {
+    const src = PANEL_SOURCES[kind];
+    setLists((L) => ({ ...L, [kind]: { ...L[kind], loading: true } }));
+    api.get(src.url, { params: { page, limit: PANEL_LIMIT, ...(q ? { q } : {}) } })
       .then((r) => {
-        const rows: Item[] = (r.data.groups || []).map((g: { _id: string; name: string; memberCount?: number }) => ({ _id: g._id, name: g.name, meta: `${g.memberCount ?? 0}` }));
-        setClassrooms((c) => ({ list: appendPage(page, c.list, rows), page, pages: r.data.pagination?.pages ?? 1, total: r.data.pagination?.total ?? rows.length, loading: false }));
+        const rows: Item[] = (r.data[src.key] || []).map(src.map);
+        setLists((L) => ({ ...L, [kind]: { list: appendPage(page, L[kind].list, rows), page, pages: r.data.pagination?.pages ?? 1, total: r.data.pagination?.total ?? rows.length, loading: false } }));
       })
-      .catch(() => setClassrooms((c) => ({ ...c, list: c.list || [], loading: false })));
-  }, [q]);
-  const loadDocs = useCallback((page: number) => {
-    setDocs((d) => ({ ...d, loading: true }));
-    api.get("/api/files", { params: { page, limit: PANEL_LIMIT, ...(q ? { q } : {}) } })
-      .then((r) => {
-        const rows: Item[] = (r.data.files || []).map((f: { _id: string; fileName: string }) => ({ _id: f._id, name: f.fileName }));
-        setDocs((d) => ({ list: appendPage(page, d.list, rows), page, pages: r.data.pagination?.pages ?? 1, total: r.data.pagination?.total ?? rows.length, loading: false }));
-      })
-      .catch(() => setDocs((d) => ({ ...d, list: d.list || [], loading: false })));
+      .catch(() => setLists((L) => ({ ...L, [kind]: { ...L[kind], list: L[kind].list || [], loading: false } })));
   }, [q]);
 
+  const kindsKey = kinds.join(",");
   useEffect(() => {
-    loadClassrooms(1); loadDocs(1);
-    const r = () => loadClassrooms(1);
+    kinds.forEach((k) => load(k, 1));
+    const r = () => kinds.includes("classrooms") && load("classrooms", 1);
+    const w = () => kinds.includes("recent") && load("recent", 1); // new / edited viva or assignment
     window.addEventListener(CLASSROOMS_CHANGED, r);
-    return () => window.removeEventListener(CLASSROOMS_CHANGED, r);
-  }, [loadClassrooms, loadDocs]);
+    window.addEventListener("synexis:assignments-changed", w);
+    window.addEventListener("synexis:homework-changed", w);
+    return () => {
+      window.removeEventListener(CLASSROOMS_CHANGED, r);
+      window.removeEventListener("synexis:assignments-changed", w);
+      window.removeEventListener("synexis:homework-changed", w);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load, kindsKey]);
 
-  return { classrooms, docs, moreClassrooms: () => loadClassrooms(classrooms.page + 1), moreDocs: () => loadDocs(docs.page + 1) };
+  return { lists, more: (k: PanelKind) => load(k, lists[k].page + 1) };
 }
 
 // ─── Shell ─────────────────────────────────────────────────────────────────
@@ -160,7 +167,8 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   const [panelOpen, setPanelOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [filter, setFilter] = useState("");
-  const { classrooms, docs, moreClassrooms, moreDocs } = usePanelData(filter);
+  const panelKinds = useMemo(() => [...new Set(active.groups.map((g) => g.dynamic).filter(Boolean) as PanelKind[])], [active]);
+  const { lists, more } = usePanelData(filter, panelKinds);
   // Any link to /teacher/docs/upload(?class=id) opens the upload modal instead of a page
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -193,14 +201,21 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
     router.push("/login");
   };
 
-  const isActiveLink = (href: string) => pathname === href;
+  const activeHref = useMemo(() => {
+    const hrefs = active.groups.flatMap((g) => g.links.map((l) => l.href));
+    return hrefs.filter((h) => pathname === h || pathname.startsWith(h + "/")).sort((a, b) => b.length - a.length)[0] || "";
+  }, [active, pathname]);
+  const isActiveLink = (href: string) => href === activeHref;
   const q = filter.trim().toLowerCase();
   const match = (s: string) => !q || s.toLowerCase().includes(q);
 
-  const dynamicItems = (kind: "classrooms" | "docs"): { list: Item[] | null; href: (id: string) => string; state: PanelList; more: () => void } =>
-    kind === "classrooms"
-      ? { list: classrooms.list, state: classrooms, more: moreClassrooms, href: (id) => (active.id === "students" ? `${T}/students/class/${id}` : `${T}/classrooms/${id}`) }
-      : { list: docs.list, state: docs, more: moreDocs, href: (id) => `${T}/docs/${id}` };
+  const PANEL_HREF: Record<PanelKind, (id: string) => string> = {
+    classrooms: (id) => (active.id === "students" ? `${T}/students/class/${id}` : `${T}/classrooms/${id}`),
+    docs: (id) => `${T}/docs/${id}`,
+    recent: (key) => { const [kind, id] = key.split(":"); return kind === "viva" ? `${T}/vivas/results/${id}` : `${T}/assignments/${id}`; },
+  };
+  const dynamicItems = (kind: PanelKind): { list: Item[] | null; href: (id: string) => string; state: PanelList; more: () => void } =>
+    ({ list: lists[kind].list, state: lists[kind], more: () => more(kind), href: PANEL_HREF[kind] });
 
   const rail = (
     <nav aria-label="Main" className="w-[76px] shrink-0 h-full flex flex-col items-center bg-paper border-r border-line py-3">
@@ -321,14 +336,14 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
       {/* Desktop */}
       <div className="hidden md:flex h-full">
         {rail}
-        {panelOpen && panel}
+        {panelOpen && active.groups.length > 0 && panel}
       </div>
 
       {/* Mobile drawer */}
       {mobileOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">
           {rail}
-          {panel}
+          {active.groups.length > 0 && panel}
           <button aria-label="Close menu" className="flex-1 bg-char/30" onClick={() => setMobileOpen(false)} />
         </div>
       )}

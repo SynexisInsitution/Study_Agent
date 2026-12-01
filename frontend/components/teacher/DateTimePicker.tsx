@@ -3,7 +3,8 @@
 // Date + time picker with an explicit "Set" button (the browser's native picker has none).
 // Value format matches <input type="datetime-local">: "YYYY-MM-DDTHH:mm" or "" for empty.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -20,10 +21,29 @@ export default function DateTimePicker({ value, onChange, min, placeholder = "Pi
   const [draft, setDraft] = useState<Date>(init);
   const [month, setMonth] = useState(() => new Date(draft.getFullYear(), draft.getMonth(), 1));
   const box = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  // Popover floats above everything (portal) at a fixed spot next to the field, so modals /
+  // scroll areas can't clip it; it flips above and slides left when there's no room.
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = box.current?.getBoundingClientRect(); if (!r) return;
+      const W = 300, H = pop.current?.offsetHeight || 420, gap = 4, m = 8;
+      const below = window.innerHeight - r.bottom - gap - m >= H || r.top < H + gap + m;
+      const top = below ? Math.min(r.bottom + gap, window.innerHeight - H - m) : r.top - H - gap;
+      const left = Math.max(m, Math.min(r.left, window.innerWidth - W - m));
+      setPos({ top: Math.max(m, top), left });
+    };
+    place();
+    const raf = requestAnimationFrame(place); // re-measure once the popover has its real height
+    window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const close = (e: MouseEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !pop.current?.contains(t)) setOpen(false); };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", close); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
@@ -50,8 +70,8 @@ export default function DateTimePicker({ value, onChange, min, placeholder = "Pi
         {clearable && v && <span role="button" onClick={(e) => { e.stopPropagation(); onChange(""); }} className="text-stone hover:text-rust" aria-label="Clear"><X size={13} /></span>}
       </button>
 
-      {open && (
-        <div className="absolute z-[60] mt-1 left-0 w-[300px] card p-3 shadow-xl animate-[popIn_.12s_ease]">
+      {open && typeof document !== "undefined" && createPortal(
+        <div ref={pop} style={{ position: "fixed", top: pos?.top ?? -9999, left: pos?.left ?? -9999 }} className="z-[100] w-[300px] card p-3 shadow-xl animate-[popIn_.12s_ease]">
           <div className="flex items-center justify-between mb-2">
             <button type="button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="p-1 hover:bg-paper cursor-pointer" aria-label="Previous month"><ChevronLeft size={15} /></button>
             <span className="text-sm font-semibold">{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>
@@ -91,7 +111,8 @@ export default function DateTimePicker({ value, onChange, min, placeholder = "Pi
             <button type="button" onClick={() => setOpen(false)} className="text-xs border border-line px-3 py-1.5 hover:border-char/30 cursor-pointer ml-auto">Cancel</button>
             <button type="button" disabled={tooEarly} onClick={() => { onChange(toStr(draft)); setOpen(false); }} className="text-xs bg-rust text-white px-3 py-1.5 hover:bg-rust-dark cursor-pointer disabled:opacity-40">Set</button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

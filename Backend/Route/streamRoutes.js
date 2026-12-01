@@ -9,7 +9,7 @@ import ClassDocAssignment from "../models/classDocAssignment.js";
 import VivaAssignment from "../evaluation/vivaAssignment.js";
 import { Homework } from "../models/homework.js";
 import { requireRole } from "../middleware/requireRole.js";
-import { paginate } from "../middleware/paginate.js";
+import { paginate, pageParams, pageMeta } from "../middleware/paginate.js";
 import { notify } from "../services/notify.js";
 
 /**
@@ -66,6 +66,34 @@ router.get("/teacher/classrooms/:id/stream", paginate("items", {
   } catch (err) {
     console.error("stream:", err);
     res.status(500).json({ success: false, message: "Couldn't load the stream" });
+  }
+});
+
+/**
+ * GET /api/teacher/recent-work?page&limit&q — vivas + written assignments in ONE list, newest first
+ * (sidebar "Recent"). Each item: { _id, kind: "viva"|"assignment", title, meta, createdAt, dueAt }.
+ */
+router.get("/teacher/recent-work", isTeacher, async (req, res) => {
+  try {
+    const ownerId = String(req.dbUser._id);
+    const q = String(req.query.q || "").trim();
+    const rx = q ? { title: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } } : {};
+    const p = pageParams({ query: { page: req.query.page || "1", limit: req.query.limit } });
+    const need = p.skip + p.limit; // newest `need` of each kind is enough to build this page
+    const [vivas, hw, nV, nH] = await Promise.all([
+      VivaAssignment.find({ ownerId, ...rx }).sort({ createdAt: -1 }).limit(need).select("title createdAt dueAt studentEmails").lean(),
+      Homework.find({ ownerId, ...rx }).sort({ createdAt: -1 }).limit(need).select("title createdAt dueAt").lean(),
+      VivaAssignment.countDocuments({ ownerId, ...rx }),
+      Homework.countDocuments({ ownerId, ...rx }),
+    ]);
+    const merged = [
+      ...vivas.map((v) => ({ _id: String(v._id), kind: "viva", title: String(v.title || "").replace(/^viva:\s*/i, ""), meta: "Viva", createdAt: v.createdAt, dueAt: v.dueAt })),
+      ...hw.map((h) => ({ _id: String(h._id), kind: "assignment", title: h.title, meta: "Written", createdAt: h.createdAt, dueAt: h.dueAt })),
+    ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    res.json({ success: true, items: merged.slice(p.skip, p.skip + p.limit), pagination: pageMeta(p, nV + nH) });
+  } catch (err) {
+    console.error("recent-work:", err);
+    res.status(500).json({ success: false, message: "Couldn't load recent work" });
   }
 });
 

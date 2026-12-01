@@ -92,7 +92,8 @@ router.post("/homework", isTeacher, async (req, res) => {
     const title = String(b.title || "").trim();
     if (!title) return res.status(400).json({ success: false, message: "Give the assignment a title" });
     const questions = cleanQuestions(b.questions);
-    if (!questions.length && !String(b.instructions || "").trim()) return res.status(400).json({ success: false, message: "Add at least one question or instructions" });
+    // questions are optional: no questions = attachment-only assignment (students upload one PDF / Word file)
+    if (b.answerMode === "per_question" && !questions.length) return res.status(400).json({ success: false, message: "Answer-each-question needs at least one question" });
     const t = await studentsOf(b.groupIds, ownerId);
     if (!t.emails.length) return res.status(400).json({ success: false, message: "Pick a classroom or group with students" });
     if (b.fileId && !(await UserFile.exists({ _id: b.fileId, userId: ownerId }))) return res.status(400).json({ success: false, message: "Unknown doc" });
@@ -100,12 +101,13 @@ router.post("/homework", isTeacher, async (req, res) => {
     const hw = await Homework.create({
       ownerId, title, instructions: String(b.instructions || "").trim(), questions,
       fileId: b.fileId || null, maxMarks: Math.min(1000, Math.max(1, Number(b.maxMarks) || 10)),
+      answerMode: b.answerMode === "per_question" && questions.length ? "per_question" : "file",
       groupIds: t.ids, studentEmails: t.emails, dueAt: due(b.dueAt),
     });
     const by = await actorName(ownerId);
     await notify(t.emails, {
       type: "homework_assigned", actorName: by, title: `New assignment: ${title}`,
-      body: `${questions.length} question${questions.length === 1 ? "" : "s"}${hw.dueAt ? ` · due ${hw.dueAt.toDateString()}` : ""} · upload your answer as PDF or Word`,
+      body: `${questions.length ? `${questions.length} question${questions.length === 1 ? "" : "s"}` : "File upload"}${hw.dueAt ? ` · due ${hw.dueAt.toDateString()}` : ""} · ${hw.answerMode === "per_question" ? "answer each question" : "upload your answer as PDF or Word"}`,
       link: "/student", data: { homeworkId: String(hw._id) },
     });
     res.status(201).json({ success: true, homework: hw });
@@ -170,7 +172,8 @@ router.get("/homework/:id", isTeacher, async (req, res) => {
       homework: { ...h, _id: String(h._id), doc: doc ? { _id: String(doc._id), fileName: doc.fileName } : null, targets: groups.map((g) => ({ _id: String(g._id), name: g.name, kind: g.kind || "classroom" })) },
       students: h.studentEmails.map((e) => {
         const s = subs.find((x) => x.email === e);
-        return { email: e, name: nameOf[e] || "", submission: s ? { _id: String(s._id), fileName: s.fileName, fileSize: s.fileSize, note: s.note, submittedAt: s.submittedAt, marks: s.marks, feedback: s.feedback, late: !!(h.dueAt && s.submittedAt > h.dueAt) } : null };
+        return { email: e, name: nameOf[e] || "", submission: s ? { _id: String(s._id), fileName: s.fileName, fileSize: s.fileSize, note: s.note, submittedAt: s.submittedAt, marks: s.marks, feedback: s.feedback, late: !!(h.dueAt && s.submittedAt > h.dueAt),
+          answers: (s.answers || []).map((x) => ({ qIndex: x.qIndex, text: x.text, fileName: x.fileName, fileSize: x.fileSize, hasFile: !!x.s3Key })) } : null };
       }),
     });
   } catch (err) {
@@ -270,10 +273,11 @@ router.get("/student/homework", paginate("homework"), async (req, res) => {
       homework: list.map((h) => {
         const s = subs.find((x) => x.homeworkId === String(h._id));
         return {
-          _id: String(h._id), title: h.title, instructions: h.instructions, questions: h.questions.map((q) => q.text),
+          _id: String(h._id), title: h.title, instructions: h.instructions, questions: h.questions.map((q) => q.text), answerMode: h.answerMode || "file",
           announcements: (h.announcements || []).map((a) => ({ text: a.text, at: a.at })).reverse(), maxMarks: h.maxMarks, dueAt: h.dueAt, createdAt: h.createdAt,
           teacher: ownerName[h.ownerId] || "",
-          submission: s ? { _id: String(s._id), fileName: s.fileName, submittedAt: s.submittedAt, marks: s.marks, feedback: s.feedback } : null,
+          submission: s ? { _id: String(s._id), fileName: s.fileName, submittedAt: s.submittedAt, marks: s.marks, feedback: s.feedback,
+            answers: (s.answers || []).map((x) => ({ qIndex: x.qIndex, text: x.text, fileName: x.fileName, hasFile: !!x.s3Key })) } : null,
         };
       }),
     });
@@ -283,21 +287,54 @@ router.get("/student/homework", paginate("homework"), async (req, res) => {
   }
 });
 
-router.post("/homework/:id/submit", (req, res, next) => upload.single("file")(req, res, (err) => (err ? res.status(400).json({ success: false, message: err.message }) : next())), async (req, res) => {
+/**
+ * POST /api/homework/:id/submit (multipart)
+ *  "file" mode:          file=<PDF/Word>, note?
+ *  "per_question" mode:  answers=JSON [{ qIndex, text }], file_<qIndex>=<PDF/Word> (optional per question)
+ *                        — answers merge with what was submitted before, so students can answer bit by bit.
+ */
+router.post("/homework/:id/submit", (req, res, next) => upload.any()(req, res, (err) => (err ? res.status(400).json({ success: false, message: err.message }) : next())), async (req, res) => {
   try {
     const email = meEmail(req);
     const h = isId(req.params.id) && await Homework.findOne({ _id: req.params.id, studentEmails: email }).lean();
     if (!h) return res.status(404).json({ success: false, message: "Assignment not found" });
-    if (!req.file) return res.status(400).json({ success: false, message: "Attach a PDF or Word file" });
     const prev = await HomeworkSubmission.findOne({ homeworkId: String(h._id), email });
     if (prev?.marks != null) return res.status(409).json({ success: false, message: "Already graded — ask your teacher to reopen it" });
-    const safe = req.file.originalname.replace(/[^\w.\- ]+/g, "_").slice(-120);
-    const key = await uploadFileToS3(req.file.buffer, `homework/${h._id}/${safe}`, String(req.user.userId), req.file.mimetype || "application/octet-stream");
-    if (prev) await deleteFileFromS3(prev.s3Key).catch(() => {});
+    const files = req.files || [];
+    const safeName = (f) => f.originalname.replace(/[^\w.\- ]+/g, "_").slice(-120);
+    const put = (f, sub) => uploadFileToS3(f.buffer, `homework/${h._id}/${sub}${safeName(f)}`, String(req.user.userId), f.mimetype || "application/octet-stream");
     const me = await User.findById(req.user.userId).select("name").lean();
+    const base = { note: String(req.body?.note || "").slice(0, 2000), submittedAt: new Date(), name: me?.name || "" };
+
+    if ((h.answerMode || "file") === "per_question") {
+      let incoming = [];
+      try { incoming = JSON.parse(req.body?.answers || "[]"); } catch { return res.status(400).json({ success: false, message: "Bad answers" }); }
+      const nQ = (h.questions || []).length;
+      const byIdx = new Map((prev?.answers || []).map((x) => [x.qIndex, { qIndex: x.qIndex, text: x.text, s3Key: x.s3Key, fileName: x.fileName, fileSize: x.fileSize }]));
+      for (const x of Array.isArray(incoming) ? incoming : []) {
+        const i = Number(x?.qIndex);
+        if (!Number.isInteger(i) || i < 0 || i >= nQ) continue;
+        const cur = byIdx.get(i) || { qIndex: i, text: "", s3Key: "", fileName: "", fileSize: 0 };
+        if (typeof x.text === "string") cur.text = x.text.slice(0, 10000);
+        if (x.removeFile && cur.s3Key) { await deleteFileFromS3(cur.s3Key).catch(() => {}); cur.s3Key = ""; cur.fileName = ""; cur.fileSize = 0; }
+        byIdx.set(i, cur);
+      }
+      // per-question mode is written answers only — any uploaded files are ignored
+      const answers = [...byIdx.values()].filter((x) => x.text.trim() || x.s3Key).sort((a, b) => a.qIndex - b.qIndex);
+      // every question needs its own written answer
+      const empty = (h.questions || []).map((_, i) => i).filter((i) => !(byIdx.get(i)?.text || "").trim());
+      if (empty.length) return res.status(400).json({ success: false, message: `Answer every question — ${empty.map((i) => `Q${i + 1}`).join(", ")} ${empty.length === 1 ? "is" : "are"} empty` });
+      await HomeworkSubmission.updateOne({ homeworkId: String(h._id), email }, { $set: { ...base, answers } }, { upsert: true });
+      return res.json({ success: true, answered: answers.length, of: nQ });
+    }
+
+    const file = files.find((f) => f.fieldname === "file") || files[0];
+    if (!file) return res.status(400).json({ success: false, message: "Attach a PDF or Word file" });
+    const key = await put(file, "");
+    if (prev?.s3Key) await deleteFileFromS3(prev.s3Key).catch(() => {});
     await HomeworkSubmission.updateOne(
       { homeworkId: String(h._id), email },
-      { $set: { s3Key: key, fileName: req.file.originalname, fileSize: req.file.size, note: String(req.body?.note || "").slice(0, 2000), submittedAt: new Date(), name: me?.name || "" } },
+      { $set: { ...base, s3Key: key, fileName: file.originalname, fileSize: file.size } },
       { upsert: true }
     );
     res.json({ success: true });
@@ -314,7 +351,10 @@ router.get("/homework/submissions/:sid/download", async (req, res) => {
     const h = await Homework.findById(s.homeworkId).select("ownerId").lean();
     const mine = s.email === meEmail(req) || h?.ownerId === String(req.user.userId);
     if (!mine) return res.status(403).json({ success: false, message: "Not allowed" });
-    res.json({ success: true, url: await getFileDownloadUrl(s.s3Key), fileName: s.fileName });
+    const q = req.query.q !== undefined ? (s.answers || []).find((x) => x.qIndex === Number(req.query.q)) : null;
+    const key = q ? q.s3Key : s.s3Key;
+    if (!key) return res.status(404).json({ success: false, message: "No file for this answer" });
+    res.json({ success: true, url: await getFileDownloadUrl(key), fileName: q ? q.fileName : s.fileName });
   } catch (err) {
     console.error("download submission:", err);
     res.status(500).json({ success: false, message: "Couldn't get the file" });

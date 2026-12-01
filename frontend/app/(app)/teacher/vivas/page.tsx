@@ -46,6 +46,13 @@ export default function VivasPage() {
   const [cls, setCls] = useState("all");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [moreFor, setMoreFor] = useState(""); // row whose "+N classrooms" list is open
+  useEffect(() => {
+    if (!moreFor) return;
+    const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.("[aria-expanded]") && !(e.target as HTMLElement).closest?.(".card.p-2")) setMoreFor(""); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [moreFor]);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState<PageMeta | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -139,13 +146,31 @@ export default function VivasPage() {
                 return (
                   <tr key={r._id} className="border-t border-line first:border-t-0 hover:bg-paper/50 align-top">
                     <td className="px-4 py-3 min-w-[240px]">
-                      <p className="font-medium">{r.title}</p>
+                      <Link href={`/teacher/vivas/results/${r._id}`} className="font-medium hover:text-rust hover:underline underline-offset-4">{r.title}</Link>
                       <p className="text-[11px] text-stone mt-0.5 truncate max-w-[320px]">{r.doc} · {r.section}</p>
                       <p className="text-[11px] text-stone">{r.count} questions · {r.difficulty} · {Math.round(r.answerTimeSec / 6) / 10} min/answer · set {new Date(r.createdAt).toLocaleDateString()}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1 max-w-[200px]">
-                        {r.classes.length ? r.classes.map((c) => <button key={c} onClick={() => setCls(c)} className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5 cursor-pointer">{c}</button>) : <span className="text-[11px] text-stone">Individual students</span>}
+                      <div className="flex items-center gap-1 max-w-[220px]">
+                        {r.classes.length ? [
+                          // first classroom + "+N" (hover shows the rest)
+                          <button key={r.classes[0]} onClick={() => setCls(r.classes[0])} title={r.classes[0]} className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5 cursor-pointer whitespace-nowrap max-w-[150px] truncate">{r.classes[0]}</button>,
+                          r.classes.length > 1 && (
+                            <span key="more" className="relative">
+                              <button type="button" onClick={() => setMoreFor(moreFor === r._id ? "" : r._id)} aria-expanded={moreFor === r._id}
+                                className="text-[11px] rounded-full bg-line text-stone px-1.5 py-0.5 font-label cursor-pointer hover:bg-char hover:text-paper-2">+{r.classes.length - 1}</button>
+                              {moreFor === r._id && (
+                                <div className="absolute left-0 top-full mt-1 z-30 w-56 card p-2 shadow-[0_18px_40px_rgba(28,26,23,0.18)]">
+                                  <p className="font-label text-[10px] uppercase tracking-wider text-stone px-1.5 mb-1">All {r.classes.length} classrooms</p>
+                                  {r.classes.map((c) => (
+                                    <button key={c} type="button" onClick={() => { setCls(c); setMoreFor(""); }} title="Show only this classroom"
+                                      className="block w-full text-left truncate text-xs rounded px-1.5 py-1 hover:bg-paper hover:text-rust cursor-pointer">{c}</button>
+                                  ))}
+                                </div>
+                              )}
+                            </span>
+                          ),
+                        ] : <span className="text-[11px] text-stone">Individual students</span>}
                       </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">

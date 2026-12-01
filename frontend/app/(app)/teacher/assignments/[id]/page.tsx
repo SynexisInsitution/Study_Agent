@@ -11,9 +11,9 @@ import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, btn, input, errMsg } from "@/components/teacher/classrooms";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
 
-export type Sub = { _id: string; fileName: string; fileSize: number; note: string; submittedAt: string; marks: number | null; feedback: string; late: boolean };
+export type Sub = { answers?: { qIndex: number; text: string; fileName: string; fileSize?: number; hasFile: boolean }[]; _id: string; fileName: string; fileSize: number; note: string; submittedAt: string; marks: number | null; feedback: string; late: boolean };
 export type HWData = {
-  homework: { _id: string; title: string; instructions: string; questions: { text: string }[]; maxMarks: number; dueAt: string | null; createdAt: string; doc: { _id: string; fileName: string } | null; targets: { _id: string; name: string; kind: string }[]; announcements?: { _id: string; text: string; at: string }[] };
+  homework: { _id: string; title: string; instructions: string; questions: { text: string }[]; answerMode?: "file" | "per_question"; maxMarks: number; dueAt: string | null; createdAt: string; doc: { _id: string; fileName: string } | null; targets: { _id: string; name: string; kind: string }[]; announcements?: { _id: string; text: string; at: string }[] };
   students: { email: string; name: string; submission: Sub | null }[];
 };
 export type Status = "graded" | "to_grade" | "missing" | "pending";

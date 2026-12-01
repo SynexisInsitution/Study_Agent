@@ -214,6 +214,19 @@ router.patch("/evaluation/assignments/:id", async (req, res) => {
     if (b.answerTimeSec !== undefined) a.answerTimeSec = clampTime(b.answerTimeSec);
     if (b.dueAt !== undefined) a.dueAt = b.dueAt && !isNaN(new Date(b.dueAt)) ? new Date(b.dueAt) : null;
     if (b.reviewed !== undefined) a.reviewedAt = b.reviewed ? new Date() : null;
+    // edit the fixed question set (same-for-everyone vivas). Attempts already started keep their copy.
+    if (b.questions !== undefined) {
+      if (a.questionMode !== "fixed") return res.status(400).json({ success: false, message: "This viva generates random questions per student" });
+      const qs = (Array.isArray(b.questions) ? b.questions : []).map((q) => ({
+        topicTitle: String(q?.topicTitle || "").slice(0, 80), parentTopic: String(q?.parentTopic || "").slice(0, 200),
+        question: String(q?.question || "").trim().slice(0, 1000), referenceAnswer: String(q?.referenceAnswer || "").slice(0, 3000),
+        keyPoints: (Array.isArray(q?.keyPoints) ? q.keyPoints : []).map((k) => String(k).trim()).filter(Boolean).slice(0, 12),
+        sourceExcerpt: String(q?.sourceExcerpt || "").slice(0, 4000),
+      })).filter((q) => q.question).slice(0, 10);
+      if (!qs.length) return res.status(400).json({ success: false, message: "Keep at least one question" });
+      a.questions = qs;
+      a.count = qs.length;
+    }
     if (b.sectionId !== undefined) {
       a.sectionTitle = await sectionTitleOf(a.fileId, b.sectionId);
       a.sectionId = b.sectionId || null;
@@ -275,11 +288,22 @@ router.get("/evaluation/assignments/:id/results", async (req, res) => {
     }));
 
     const attempted = new Set(sessions.map((s) => s.userEmail));
+    // configuration shown on the viva's detail page
+    const ids = a.sectionIds?.length ? a.sectionIds : (a.sectionId ? [a.sectionId] : []);
+    const [file, secs, groups] = await Promise.all([
+      UserFile.findById(a.fileId).select("fileName").lean(),
+      ids.length ? PermissionSection.find({ _id: { $in: ids } }).select("title pageStart pageEnd").lean() : [],
+      (a.groupIds || []).length ? StudentGroup.find({ _id: { $in: a.groupIds } }).select("name kind").lean() : [],
+    ]);
     res.json({
       success: true,
       assignment: {
         _id: String(a._id), title: a.title, sectionTitle: a.sectionTitle, count: a.count,
         difficulty: a.difficulty, answerTimeSec: a.answerTimeSec || 90, fileId: a.fileId, studentEmails: a.studentEmails,
+        fileName: file?.fileName || "", dueAt: a.dueAt, createdAt: a.createdAt, questionMode: a.questionMode || "random",
+        sections: secs.map((x) => ({ _id: String(x._id), title: x.title, pageStart: x.pageStart, pageEnd: x.pageEnd })),
+        groups: groups.map((g) => ({ _id: String(g._id), name: g.name, kind: g.kind || "classroom" })),
+        questions: (a.questions || []).map((q) => ({ question: q.question, topicTitle: q.topicTitle, parentTopic: q.parentTopic, referenceAnswer: q.referenceAnswer, sourceExcerpt: q.sourceExcerpt, keyPoints: q.keyPoints || [] })),
       },
       notStarted: a.studentEmails.filter((e) => !attempted.has(e)),
       attempts,

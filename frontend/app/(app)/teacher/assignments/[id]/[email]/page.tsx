@@ -28,7 +28,7 @@ export default function SubmissionPage() {
       const data: HWData = r.data; setD(data);
       const s = data.students.find((x) => x.email === email)?.submission;
       setMarks(s?.marks == null ? "" : String(s.marks)); setFeedback(s?.feedback || "");
-      if (s) setUrl((await api.get(`/api/homework/submissions/${s._id}/download`)).data.url);
+      if (s && data.homework.answerMode !== "per_question") setUrl((await api.get(`/api/homework/submissions/${s._id}/download`)).data.url);
     }).catch((e) => setMsg(errMsg(e, "Couldn't load")));
   }, [id, email]);
 
@@ -75,6 +75,28 @@ export default function SubmissionPage() {
         <div className="card p-10 text-center text-sm text-stone">This student hasn&apos;t submitted yet. <Link href={`/teacher/assignments/${id}`} className="text-rust">Back to submissions</Link></div>
       ) : (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
+          {h.answerMode === "per_question" ? (
+          // per-question answers: each question with the student's typed answer and/or file
+          <div className="space-y-3">
+            {h.questions.map((q, i) => {
+              const ans = sub.answers?.find((x) => x.qIndex === i);
+              return (
+                <div key={i} className="card p-4 space-y-2">
+                  <p className="text-sm font-medium whitespace-pre-wrap"><span className="font-label text-xs text-stone mr-1.5">Q{i + 1}.</span>{q.text}</p>
+                  {!ans ? <p className="text-xs text-rust">Not answered</p> : (
+                    <>
+                      {ans.text.trim() && <p className="text-sm whitespace-pre-wrap rounded-md bg-paper border border-line px-3 py-2">{ans.text}</p>}
+                      {ans.hasFile && (
+                        <button type="button" onClick={async () => { const { data } = await api.get(`/api/homework/submissions/${sub._id}/download`, { params: { q: i } }); window.open(data.url, "_blank"); }}
+                          className="text-xs text-stone hover:text-rust inline-flex items-center gap-1 cursor-pointer"><ExternalLink size={12} /> {ans.fileName}</button>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          ) : (
           <div className="card overflow-hidden">
             <div className="px-4 py-2.5 border-b border-line flex items-center gap-3 text-sm">
               <span className="truncate flex-1 font-medium">{sub.fileName}</span>
@@ -86,6 +108,7 @@ export default function SubmissionPage() {
               : isPdf ? <iframe src={url} title={sub.fileName} className="w-full h-[75vh] bg-white" />
               : <iframe src={`https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(url)}`} title={sub.fileName} className="w-full h-[75vh] bg-white" />}
           </div>
+          )}
 
           <aside className="space-y-4 xl:sticky xl:top-6">
             <div className="card p-5 space-y-3">
