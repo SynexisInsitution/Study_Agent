@@ -17,7 +17,7 @@ export type Section = { _id: string; title: string; pageStart: number; pageEnd: 
 export type ClassA = { _id: string; name: string; archived: boolean; students: number; emails: string[]; sections: { sectionId: string; mode: Mode }[] };
 export type Data = {
   doc: { _id: string; fileName: string; uploadedAt: string; fileSize?: number; pages: number | null; students: number };
-  sections: Section[];
+  sectionStats: { total: number };
   legacyTopics: { title: string; summary: string }[];
   classes: ClassA[];
   classrooms: { _id: string; name: string; students: number }[];
@@ -35,7 +35,7 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
   const [confirm, dialog] = useConfirm();
 
   const load = useCallback(() => {
-    api.get(`/api/teacher/docs/${id}`).then((r) => {
+    api.get(`/api/teacher/docs/${id}`, { params: { sections: "0" } }).then((r) => { // no section list needed here
       setD(r.data);
       setDraft(Object.fromEntries(r.data.classes.map((c: ClassA) => [c._id, Object.fromEntries(c.sections.map((s) => [s.sectionId, s.mode]))])));
     }).catch((e) => setError(errMsg(e, "Couldn't load classroom assignments")));
@@ -59,7 +59,7 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
   const assignTo = async (cid: string) => {
     setSaving(cid); setMsg("");
     try {
-      const r = await api.put(`/api/teacher/docs/${id}/classes/${cid}`, { sections: d.sections.map((x) => ({ sectionId: x._id, mode: "assign" })) });
+      const r = await api.put(`/api/teacher/docs/${id}/classes/${cid}`, { allSections: true });
       setMsg(`Assigned · ${r.data.students} students now have access.`);
       reload();
     } catch (e) { setMsg(errMsg(e, "Couldn't assign")); }
@@ -85,7 +85,7 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
   return (
     <>
       {dialog}
-      {!d.sections.length ? (
+      {!d.sectionStats.total ? (
         <Empty title="Split this doc into sections first">
           Sections are page ranges (e.g. Chapter 1: pp. 1–14).
           <div className="mt-5"><Link href={`/access/${id}?view=sections`} className={btn.primary}><Settings2 size={15} /> Create sections</Link></div>

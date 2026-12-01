@@ -5,21 +5,26 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, UsersRound, Search, School } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
+import { useServerPage } from "@/components/ui/Pager";
 import { classroomApi, type ClassroomSummary, PageHeader, Empty, btn, input, errMsg } from "@/components/teacher/classrooms";
 import StudentPicker, { isBlocked, type PickedStudent } from "@/components/teacher/StudentPicker";
 
 export default function GroupsPage() {
   const router = useRouter();
-  const [groups, setGroups] = useState<ClassroomSummary[] | null>(null);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
+  const [qd, setQd] = useState("");
+  useEffect(() => { const t = setTimeout(() => setQd(q.trim()), 300); return () => clearTimeout(t); }, [q]);
+  // Server-side: GET /api/groups?kind=group&page&limit=20&q
+  const paged = useServerPage((page) => classroomApi.page(page, { kind: "group", q: qd }), [qd]);
+  const groups = paged.items;
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [students, setStudents] = useState<PickedStudent[]>([]);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { classroomApi.groups().then(setGroups).catch((e) => { setError(errMsg(e, "Couldn't load groups")); setGroups([]); }); }, []);
+  useEffect(() => { if (paged.error) setError(errMsg(paged.error, "Couldn't load groups")); }, [paged.error]);
 
   const blocked = students.filter(isBlocked).length;
   const create = async (e: React.FormEvent) => {
@@ -32,7 +37,7 @@ export default function GroupsPage() {
   };
 
   if (!groups) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
-  const shown = groups.filter((g) => g.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = groups;
 
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
@@ -61,14 +66,15 @@ export default function GroupsPage() {
         </form>
       )}
 
-      {!groups.length && !creating ? (
+      {!groups.length && !qd && !creating ? (
         <Empty title="No groups yet">Create a group like <b>Lab batch A</b> once, then link it into any classroom.
           <div className="mt-5"><button onClick={() => setCreating(true)} className={btn.primary}><Plus size={15} /> New group</button></div></Empty>
-      ) : groups.length > 0 && (
+      ) : (groups.length > 0 || !!qd) && (
         <>
           <label className="flex items-center gap-2 rounded-lg border border-line bg-paper-2 px-3 py-2 max-w-sm focus-within:border-rust">
             <Search size={14} className="text-stone" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search groups…" className="bg-transparent outline-none text-sm w-full" />
           </label>
+          <>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {shown.map((g) => (
               <Link key={g._id} href={`/teacher/students/groups/${g._id}`} className="card p-5 hover:border-rust/50 transition-colors group">
@@ -84,6 +90,8 @@ export default function GroupsPage() {
               </Link>
             ))}
           </div>
+          {paged.pager}
+          </>
         </>
       )}
     </div>

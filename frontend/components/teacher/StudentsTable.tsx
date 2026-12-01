@@ -6,7 +6,7 @@ import { ArrowUpRight, ArrowDownRight, Search, Download, ChevronUp, ChevronDown,
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, errMsg, btn } from "./classrooms";
-import { Pager, type PageMeta } from "@/components/ui/Pager";
+import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
 import AddStudentsModal from "./AddStudentsModal";
 
 type Row = { status?: Status; rank?: number | null; email: string; name: string; classes: string[]; groups?: { _id: string; name: string }[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null };
@@ -72,7 +72,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
     api.get("/api/teacher/students", { params: { ...JSON.parse(paramKey), page, limit: 20 } })
       .then((r) => {
         if (off) return;
-        setRows(r.data.students || []);
+        setRows((prev) => appendPage(page, prev, r.data.students || []));
         setMeta(r.data.pagination || null);
         setCounts(r.data.counts || {});
         setClassAvg(r.data.classAvg ?? null);
@@ -231,7 +231,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
               })}
             </tbody>
           </table>
-          {meta && <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} />}
+          {meta && <LoadMore page={meta.page} pages={meta.pages} total={meta.total} loading={page > meta.page} onMore={() => setPage(meta.page + 1)} />}
           </>
           {!shown.length && <p className="p-6 text-sm text-stone">No students match these filters.</p>}
         </section>

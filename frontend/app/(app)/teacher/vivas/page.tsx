@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Search, Download, BarChart3, CheckCheck, CalendarClock, AlertTriangle, ClipboardList, Eye, CheckCircle2, Plus, FileText } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
-import { Pager, type PageMeta } from "@/components/ui/Pager";
+import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
 import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms";
 
 type Status = "overdue" | "due_week" | "review" | "completed" | "active";
@@ -57,7 +57,7 @@ export default function VivasPage() {
 
   // Server-side: GET /api/teacher/assignments?page&limit=20&cls&status&q
   const load = useCallback(() => {
-    api.get("/api/teacher/assignments", { params: { page, limit: 20, cls, status: tab, q: qd } }).then((r) => { setRows(r.data.assignments); setClasses(r.data.classrooms); setMeta(r.data.pagination || null); setCounts(r.data.counts || {}); }).catch((e) => setError(errMsg(e, "Couldn't load assignments")));
+    api.get("/api/teacher/assignments", { params: { page, limit: 20, cls, status: tab, q: qd } }).then((r) => { setRows((prev) => appendPage(page, prev, r.data.assignments)); setClasses(r.data.classrooms); setMeta(r.data.pagination || null); setCounts(r.data.counts || {}); }).catch((e) => setError(errMsg(e, "Couldn't load assignments")));
   }, [page, cls, tab, qd]);
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab") as Status | null;
@@ -179,7 +179,7 @@ export default function VivasPage() {
               })}
             </tbody>
           </table>
-          {meta && <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} />}
+          {meta && <LoadMore page={meta.page} pages={meta.pages} total={meta.total} loading={page > meta.page} onMore={() => setPage(meta.page + 1)} />}
           </>
           {!shown.length && <p className="p-6 text-sm text-stone">No vivas match these filters.</p>}
         </section>

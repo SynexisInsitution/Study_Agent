@@ -111,23 +111,28 @@ export function sectionFor(pathname: string): Section {
 // ─── Panel data (classrooms = StudentGroup for now, docs = UserFile) ───────
 type Item = { _id: string; name: string; meta?: string };
 
-function usePanelData() {
+const PANEL_LIMIT = 12;
+/** Sidebar lists: first 12 from the server (?page=1&limit=12), filtered server-side by the panel search. */
+function usePanelData(filter: string) {
   const [classrooms, setClassrooms] = useState<Item[] | null>(null);
   const [docs, setDocs] = useState<Item[] | null>(null);
+  const [q, setQ] = useState("");
+  useEffect(() => { const t = setTimeout(() => setQ(filter.trim()), 300); return () => clearTimeout(t); }, [filter]);
 
   useEffect(() => {
-    const loadClassrooms = () => api.get("/api/groups")
+    const params = { page: 1, limit: PANEL_LIMIT, ...(q ? { q } : {}) };
+    const loadClassrooms = () => api.get("/api/groups", { params })
       .then((r) => setClassrooms((r.data.groups || []).map((g: { _id: string; name: string; memberCount?: number }) => ({
         _id: g._id, name: g.name, meta: `${g.memberCount ?? 0}`,
       }))))
       .catch(() => setClassrooms([]));
     loadClassrooms();
     window.addEventListener(CLASSROOMS_CHANGED, loadClassrooms);
-    api.get("/api/files")
-      .then((r) => setDocs((r.data.files || []).slice(0, 12).map((f: { _id: string; fileName: string }) => ({ _id: f._id, name: f.fileName }))))
+    api.get("/api/files", { params })
+      .then((r) => setDocs((r.data.files || []).map((f: { _id: string; fileName: string }) => ({ _id: f._id, name: f.fileName }))))
       .catch(() => setDocs([]));
     return () => window.removeEventListener(CLASSROOMS_CHANGED, loadClassrooms);
-  }, []);
+  }, [q]);
 
   return { classrooms, docs };
 }
@@ -140,7 +145,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   const [panelOpen, setPanelOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [filter, setFilter] = useState("");
-  const { classrooms, docs } = usePanelData();
+  const { classrooms, docs } = usePanelData(filter);
   // Any link to /teacher/docs/upload(?class=id) opens the upload modal instead of a page
   useEffect(() => {
     const onClick = (e: MouseEvent) => {

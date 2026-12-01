@@ -1,10 +1,10 @@
 "use client";
 import { useUrlState } from "@/components/teacher/useUrlState";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { FileText, Layers, Users, School, Settings2, ExternalLink, ChevronRight, Loader2, Check, Plus } from "lucide-react";
+import { FileText, Layers, Users, School, Settings2, ExternalLink, ChevronRight, Loader2, Check, Plus, Search } from "lucide-react";
 import api from "@/lib/axios/api";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { Loader } from "@/components/brand/Logo";
@@ -18,11 +18,11 @@ type Section = { _id: string; title: string; pageStart: number; pageEnd: number;
 type ClassA = { _id: string; name: string; archived: boolean; students: number; emails: string[]; sections: { sectionId: string; mode: Mode }[] };
 type Data = {
   doc: { _id: string; fileName: string; uploadedAt: string; fileSize?: number; pages: number | null; students: number };
-  sections: Section[];
+  sectionStats: { total: number; parsed: number; parsing: number; failed: number; topics: number };
   legacyTopics: { title: string; summary: string }[];
   classes: ClassA[];
   classrooms: { _id: string; name: string; students: number }[];
-  access: { email: string; sections: { sectionId: string; mode: Mode }[] }[];
+  accessCount: number;
 };
 
 const MODE_LABEL: Record<Mode, string> = { assign: "Chat", full: "Chat + read PDF", see: "Outline only" };
@@ -54,8 +54,8 @@ export default function DocPage() {
     } finally { setToggling(""); }
   };
   const load = useCallback(() => {
-    // lite=1: section list without topics — the Sections tab pages through /sections itself
-    api.get(`/api/teacher/docs/${id}`, { params: { lite: "1" } }).then((r) => {
+    // sections=0: no section list — only sectionStats; the Sections tab pages through /sections itself
+    api.get(`/api/teacher/docs/${id}`, { params: { sections: "0" } }).then((r) => {
       setD(r.data);
       setDTick((t) => t + 1);
           }).catch((e) => setError(errMsg(e, "Couldn't load doc")));
@@ -65,13 +65,38 @@ export default function DocPage() {
   // Sections & topics tab: GET /api/teacher/docs/:id/sections?page&limit=20&topics=1[&classId]
   const [dTick, setDTick] = useState(0);
   const secPaged = useServerPage(async (page) => {
+    if (tab !== "Sections & topics") return { items: [] as Section[] };
     const { data } = await api.get(`/api/teacher/docs/${id}/sections`, { params: { page, limit: 20, topics: "1", ...(secTab !== "all" ? { classId: secTab } : {}) } });
     return { items: data.sections as Section[], pagination: data.pagination };
-  }, [id, secTab, dTick]);
+  }, [id, secTab, dTick, tab]);
+
+  // ── Student access tab: GET /api/teacher/docs/:id/access?page&limit=20&q&tab — search + infinite scroll ──
+  type AccessRow = { email: string; name: string; classes: { _id: string; name: string }[]; sections: { sectionId: string; mode: Mode; title: string }[] };
+  const [accQ, setAccQ] = useState("");
+  const [accQd, setAccQd] = useState("");
+  useEffect(() => { const t = setTimeout(() => setAccQd(accQ.trim()), 300); return () => clearTimeout(t); }, [accQ]);
+  const [acc, setAcc] = useState<{ rows: AccessRow[]; page: number; pages: number; total: number; tabs: { _id: string; name: string; n: number }[]; loading: boolean }>({ rows: [], page: 0, pages: 1, total: 0, tabs: [], loading: false });
+  const accKey = `${accQd}|${accTab}|${dTick}`;
+  const loadAccess = useCallback(async (page: number) => {
+    setAcc((a) => ({ ...a, loading: true }));
+    try {
+      const { data } = await api.get(`/api/teacher/docs/${id}/access`, { params: { page, limit: 20, q: accQd, tab: accTab } });
+      setAcc((a) => ({ rows: page === 1 ? data.access : [...a.rows, ...data.access], page, pages: data.pagination.pages, total: data.pagination.total, tabs: data.tabs, loading: false }));
+    } catch { setAcc((a) => ({ ...a, loading: false })); }
+  }, [id, accQd, accTab]);
+  useEffect(() => { if (tab === "Student access") loadAccess(1); }, [tab, accKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sentinel = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el) return;
+    const io = new IntersectionObserver((e) => { if (e[0].isIntersecting && !acc.loading && acc.page < acc.pages) loadAccess(acc.page + 1); }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [acc.loading, acc.page, acc.pages, loadAccess]);
 
   // poll while sections are parsing
   useEffect(() => {
-    if (!d?.sections.some((s) => s.parseStatus === "parsing")) return;
+    if (!d?.sectionStats.parsing) return;
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
   }, [d, load]);
@@ -80,10 +105,8 @@ export default function DocPage() {
   if (error) return <div className="p-6"><p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p></div>;
   if (!d) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
 
-  const totalTopics = d.sections.reduce((n, s) => n + (s.topicCount ?? s.topics.length), 0) + d.legacyTopics.length;
-  const parsing = d.sections.filter((s) => s.parseStatus === "parsing").length;
-  const parsed = d.sections.filter((s) => s.parseStatus === "parsed").length;
-  const failed = d.sections.filter((s) => s.parseStatus === "failed").length;
+  const totalTopics = d.sectionStats.topics + d.legacyTopics.length;
+  const { parsing, parsed, failed, total: sectionTotal } = d.sectionStats;
 
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
@@ -114,7 +137,7 @@ export default function DocPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          ["Sections", d.sections.length, <Layers key="l" size={15} />, parsing ? `${parsing} parsing…` : failed ? `${failed} failed` : `${parsed} ready`],
+          ["Sections", sectionTotal, <Layers key="l" size={15} />, parsing ? `${parsing} parsing…` : failed ? `${failed} failed` : `${parsed} ready`],
           ["Topics", totalTopics, <FileText key="f" size={15} />, "extracted from sections"],
           ["Classrooms", d.classes.length, <School key="s" size={15} />, `${d.classrooms.length - d.classes.filter((c) => !c.archived).length} more available`],
           ["Students with access", d.doc.students, <Users key="u" size={15} />, "via classes & direct shares"],
@@ -140,13 +163,13 @@ export default function DocPage() {
         <div className="space-y-3">
           {dialog}
           <div className="flex items-center gap-3">
-            <DocStatus d={{ sections: d.sections.length, parsed, parsing, failed }} />
+            <DocStatus d={{ sections: sectionTotal, parsed, parsing, failed }} />
             <span className="text-xs text-stone">{totalTopics} topics extracted</span>
           </div>
           {d.classes.length > 0 && secTab === "all" && <p className="text-xs text-stone">Each section shows your classrooms. <b className="text-char">Filled</b> = that class studies it; click a class to add or remove the section for it.</p>}
           {d.classes.length > 0 && (
             <div className="flex flex-wrap gap-1 border-b border-line">
-              {[{ _id: "all", name: "All sections", n: d.sections.length }, ...d.classes.map((c) => ({ _id: c._id, name: c.name, n: c.sections.length }))].map((t) => (
+              {[{ _id: "all", name: "All sections", n: sectionTotal }, ...d.classes.map((c) => ({ _id: c._id, name: c.name, n: c.sections.length }))].map((t) => (
                 <button key={t._id} onClick={() => setSecTab(t._id)}
                   className={`px-3 py-2 -mb-px border-b-2 text-sm inline-flex items-center gap-1.5 cursor-pointer ${secTab === t._id ? "border-rust text-rust" : "border-transparent text-stone hover:text-char"}`}>
                   {t._id !== "all" && <School size={13} />}{t.name}<span className="font-label text-[10px] opacity-70">{t.n}</span>
@@ -154,7 +177,7 @@ export default function DocPage() {
               ))}
             </div>
           )}
-          {secTab !== "all" && !d.sections.some((s) => d.classes.find((c) => c._id === secTab)?.sections.some((x) => x.sectionId === s._id)) && (
+          {secTab !== "all" && !d.classes.find((c) => c._id === secTab)?.sections.length && (
             <p className="text-sm text-stone">This classroom has no sections of this doc yet. Add them from <b className="text-char">Manage sections</b>.</p>
           )}
           {(secPaged.items || []).map((s) => {
@@ -205,51 +228,58 @@ export default function DocPage() {
               <div className="flex flex-wrap gap-1.5">{d.legacyTopics.map((t) => <span key={t.title} className="text-xs rounded-full border border-line px-2 py-0.5">{t.title}</span>)}</div>
             </section>
           )}
-          {!d.sections.length && !d.legacyTopics.length && <Empty title="No sections yet"><Link href={`/access/${id}?view=sections`} className="text-rust">Create sections →</Link></Empty>}
+          {!sectionTotal && !d.legacyTopics.length && <Empty title="No sections yet"><Link href={`/access/${id}?view=sections`} className="text-rust">Create sections →</Link></Empty>}
         </div>
       )}
 
-      {tab === "Student access" && d.access.length > 0 && (d.classes.length > 0) && (
-        <div className="flex flex-wrap gap-1 border-b border-line mb-3">
-          {[
-            { _id: "all", name: "All students", n: d.access.length },
-            ...d.classes.map((c) => ({ _id: c._id, name: c.name, n: d.access.filter((a) => c.emails.includes(a.email)).length })),
-            ...(d.access.some((a) => !d.classes.some((c) => c.emails.includes(a.email))) ? [{ _id: "direct", name: "Direct shares", n: d.access.filter((a) => !d.classes.some((c) => c.emails.includes(a.email))).length }] : []),
-          ].map((t) => (
-            <button key={t._id} onClick={() => setAccTab(t._id)}
-              className={`px-3 py-2 -mb-px border-b-2 text-sm inline-flex items-center gap-1.5 cursor-pointer ${accTab === t._id ? "border-rust text-rust" : "border-transparent text-stone hover:text-char"}`}>
-              {t._id !== "all" && t._id !== "direct" && <School size={13} />}{t.name}<span className="font-label text-[10px] opacity-70">{t.n}</span>
-            </button>
-          ))}
-        </div>
-      )}
       {tab === "Student access" && (
-        d.access.length ? (
-          <section className="card overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-xs text-stone text-left border-b border-line"><th className="font-medium px-4 py-3">Student</th><th className="font-medium px-4 py-3">Classes</th><th className="font-medium px-4 py-3">Sections open</th></tr></thead>
-              <tbody>
-                {d.access.filter((a) => accTab === "all" ? true : accTab === "direct" ? !d.classes.some((c) => c.emails.includes(a.email)) : d.classes.find((c) => c._id === accTab)?.emails.includes(a.email)).map((a) => {
-                  const classes = d.classes.filter((c) => c.emails.includes(a.email));
-                  return (
+        !d.accessCount ? <Empty title="No student has access yet">Assign this doc to a classroom in the first tab.</Empty> : (
+          <>
+            {acc.tabs.length > 1 && (
+              <div className="flex flex-wrap gap-1 border-b border-line mb-3">
+                {acc.tabs.map((t) => (
+                  <button key={t._id} onClick={() => setAccTab(t._id)}
+                    className={`px-3 py-2 -mb-px border-b-2 text-sm inline-flex items-center gap-1.5 cursor-pointer ${accTab === t._id ? "border-rust text-rust" : "border-transparent text-stone hover:text-char"}`}>
+                    {t._id !== "all" && t._id !== "direct" && <School size={13} />}{t.name}<span className="font-label text-[10px] opacity-70">{t.n}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center gap-3 mb-3">
+              <label className="flex items-center gap-2 border border-line bg-paper px-3 py-1.5 w-72 focus-within:border-rust">
+                <Search size={13} className="text-stone" />
+                <input value={accQ} onChange={(e) => setAccQ(e.target.value)} placeholder="Search name or email…" className="bg-transparent outline-none text-sm w-full" />
+              </label>
+              <span className="text-xs text-stone">{acc.total} student{acc.total === 1 ? "" : "s"}</span>
+            </div>
+            <section className="card overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="text-xs text-stone text-left border-b border-line"><th className="font-medium px-4 py-3">Student</th><th className="font-medium px-4 py-3">Classes</th><th className="font-medium px-4 py-3">Sections open</th></tr></thead>
+                <tbody>
+                  {acc.rows.map((a) => (
                     <tr key={a.email} className="border-t border-line first:border-t-0">
-                      <td className="px-4 py-3"><Link href={`/teacher/students/${encodeURIComponent(a.email)}`} className="hover:text-rust">{a.email}</Link></td>
-                      <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{classes.length ? classes.map((c) => <span key={c._id} className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5">{c.name}</span>) : <span className="text-[11px] text-stone">Direct share</span>}</div></td>
+                      <td className="px-4 py-3">
+                        <Link href={`/teacher/students/${encodeURIComponent(a.email)}`} className="hover:text-rust">{a.name || a.email}</Link>
+                        {a.name && <span className="block text-[11px] text-stone">{a.email}</span>}
+                      </td>
+                      <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{a.classes.length ? a.classes.map((c) => <span key={c._id} className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5">{c.name}</span>) : <span className="text-[11px] text-stone">Direct share</span>}</div></td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
-                          {a.sections.map((s) => {
-                            const sec = d.sections.find((x) => x._id === s.sectionId);
-                            return <span key={s.sectionId} className="text-[11px] rounded-full bg-paper px-2 py-0.5">{sec?.title || "Section"} · <span className="text-stone">{MODE_LABEL[s.mode]}</span></span>;
-                          })}
+                          {a.sections.map((x) => <span key={x.sectionId} className="text-[11px] rounded-full bg-paper px-2 py-0.5">{x.title} · <span className="text-stone">{MODE_LABEL[x.mode]}</span></span>)}
                         </div>
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </section>
-        ) : <Empty title="No student has access yet">Assign this doc to a classroom in the first tab.</Empty>
+                  ))}
+                  {!acc.rows.length && !acc.loading && <tr><td colSpan={3} className="px-4 py-6 text-sm text-stone">No students match.</td></tr>}
+                </tbody>
+              </table>
+              {/* infinite scroll: next page loads when this comes into view */}
+              <div ref={sentinel} className="h-1" />
+              {acc.loading && <div className="py-3 flex justify-center"><Loader2 size={16} className="animate-spin text-stone" /></div>}
+              {!acc.loading && acc.page > 0 && acc.page >= acc.pages && acc.rows.length > 20 && <p className="py-3 text-center text-[11px] text-stone">All {acc.total} loaded</p>}
+            </section>
+          </>
+        )
       )}
     </div>
   );

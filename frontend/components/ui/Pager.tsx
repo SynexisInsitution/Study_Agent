@@ -4,8 +4,8 @@
 //       const { items, pager } = usePaged(shown);   → render items, then {pager}
 //  2) Server lists: <Pager page={p} pages={meta.pages} total={meta.total} onPage={setP} />
 //     with the API called as ?page=p&limit=20 (backend paginate() middleware).
-import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 
 export const PAGE_SIZE = 20;
 
@@ -65,8 +65,41 @@ export function usePaged<T>(list: T[] | null | undefined, perPage = PAGE_SIZE) {
 export type PageMeta = { page: number; limit: number; total: number; pages: number; hasNext: boolean; hasPrev: boolean };
 
 /**
- * Server-side paging: calls load(page) → { items, pagination } whenever page or deps change.
- * Resets to page 1 when deps change (e.g. search text). Returns reload() for refreshes.
+ * Infinite-scroll trigger: renders an invisible sentinel; when it scrolls into view and more pages
+ * exist, calls onMore(). Shows a spinner while loading and "All N loaded" at the end.
+ */
+export function LoadMore({ page, pages, total, loading, onMore }: { page: number; pages: number; total: number; loading: boolean; onMore: () => void }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const more = page < pages;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !more || loading) return;
+    const io = new IntersectionObserver((e) => { if (e[0].isIntersecting) onMore(); }, { rootMargin: "300px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [more, loading, onMore, page]);
+  return (
+    <div ref={ref} className="py-3 flex justify-center text-[11px] text-stone font-label">
+      {loading ? <Loader2 size={16} className="animate-spin" /> : !more && total > PAGE_SIZE ? `All ${total} loaded` : null}
+    </div>
+  );
+}
+
+/** Append-mode list state for pages that fetch manually: rows grow as pages load; page 1 replaces. */
+export function appendPage<T>(page: number, prev: T[] | null, next: T[]): T[] {
+  if (page === 1 || !prev) return next;
+  // de-dupe by id so re-fetching an already-loaded page (after an edit) updates rows instead of repeating them
+  const key = (x: T) => { const o = x as Record<string, unknown>; return String(o._id ?? o.email ?? o.fileId ?? JSON.stringify(o)); };
+  const fresh = new Map(next.map((x) => [key(x), x]));
+  const merged = prev.map((x) => fresh.get(key(x)) ?? x);
+  const seen = new Set(prev.map(key));
+  return [...merged, ...next.filter((x) => !seen.has(key(x)))];
+}
+
+/**
+ * Server-side paging with infinite scroll: calls load(page) → { items, pagination }.
+ * Page 1 loads on mount / when deps change (e.g. search); scrolling to the bottom loads the next page
+ * and appends. `pager` is the scroll sentinel to render under the list. reload() starts over at page 1.
  */
 export function useServerPage<T, X = unknown>(
   load: (page: number) => Promise<{ items: T[]; pagination?: PageMeta; extra?: X }>,
@@ -77,6 +110,7 @@ export function useServerPage<T, X = unknown>(
   const [meta, setMeta] = useState<PageMeta | null>(null);
   const [extra, setExtra] = useState<X | undefined>(undefined);
   const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(false);
   const [tick, setTick] = useState(0);
   const depKey = JSON.stringify(deps);
   const [lastKey, setLastKey] = useState(depKey);
@@ -84,16 +118,23 @@ export function useServerPage<T, X = unknown>(
 
   useEffect(() => {
     let off = false;
+    setLoading(true);
     load(page)
-      .then((r) => { if (off) return; setItems(r.items); setMeta(r.pagination || null); setExtra(r.extra); setError(null); })
-      .catch((e) => { if (!off) { setError(e); setItems([]); } });
+      .then((r) => {
+        if (off) return;
+        setItems((prev) => appendPage(page, prev, r.items));
+        setMeta(r.pagination || null); setExtra(r.extra); setError(null);
+      })
+      .catch((e) => { if (!off) { setError(e); if (page === 1) setItems([]); } })
+      .finally(() => { if (!off) setLoading(false); });
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, depKey, tick]);
 
+  const onMore = useCallback(() => setPage((p) => p + 1), []);
   return {
-    items, meta, extra, error, page, setPage,
-    reload: () => setTick((t) => t + 1),
-    pager: meta ? <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} /> : null,
+    items, meta, extra, error, page, loading, setPage,
+    reload: () => { setPage(1); setTick((t) => t + 1); },
+    pager: meta ? <LoadMore page={meta.page} pages={meta.pages} total={meta.total} loading={loading} onMore={onMore} /> : null,
   };
 }

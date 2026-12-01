@@ -18,11 +18,11 @@ export function useRecords() {
     setError("");
     try {
       const { records: recs, pagination, stats: st } = await fetchRecords(page);
-      setRecords(recs);
+      setRecords((prev) => (page === 1 ? recs : [...prev.filter((x) => !recs.some((r) => r.fileId === x.fileId)), ...recs]));
       setMeta(pagination);
       setServerStats(st);
       // Auto-expand files that already have score data.
-      setExpandedFiles(new Set(recs.filter((r) => r.attemptedTopics > 0).map((r) => r.fileId)));
+      setExpandedFiles((prev) => new Set([...(page === 1 ? [] : prev), ...recs.filter((r) => r.attemptedTopics > 0).map((r) => r.fileId)]));
     } catch {
       setError("Could not load records.");
     } finally {

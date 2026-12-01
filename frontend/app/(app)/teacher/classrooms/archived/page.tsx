@@ -5,14 +5,16 @@ import Link from "next/link";
 import { ArchiveRestore, Trash2, Users } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
+import { useServerPage } from "@/components/ui/Pager";
 import { classroomApi, type ClassroomSummary, PageHeader, Empty, btn, errMsg, notifyClassroomsChanged } from "@/components/teacher/classrooms";
 
 export default function ArchivedClassroomsPage() {
-  const [list, setList] = useState<ClassroomSummary[] | null>(null);
   const [error, setError] = useState("");
-
-  const load = () => classroomApi.list(true).then(setList).catch((e) => { setError(errMsg(e, "Couldn't load archived classrooms")); setList([]); });
-  useEffect(() => { load(); }, []);
+  // Server-side: GET /api/groups?archived=true&page&limit=20
+  const paged = useServerPage((page) => classroomApi.page(page, { archived: true }), []);
+  const list = paged.items;
+  const load = paged.reload;
+  useEffect(() => { if (paged.error) setError(errMsg(paged.error, "Couldn't load archived classrooms")); }, [paged.error]);
 
   const restore = async (c: ClassroomSummary) => {
     try { await classroomApi.setArchived(c._id, false); notifyClassroomsChanged(); load(); } catch (e) { setError(errMsg(e, "Couldn't restore")); }
@@ -42,6 +44,7 @@ export default function ArchivedClassroomsPage() {
       ) : list.length === 0 ? (
         <Empty title="No archived classrooms">Archive a class from its card or its Settings tab at the end of a term.</Empty>
       ) : (
+        <>
         <div className="card divide-y divide-line">
           {list.map((c) => (
             <div key={c._id} className="p-4 flex flex-wrap items-center gap-4">
@@ -57,6 +60,8 @@ export default function ArchivedClassroomsPage() {
             </div>
           ))}
         </div>
+        {paged.pager}
+        </>
       )}
     </div>
   );

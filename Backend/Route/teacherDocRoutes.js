@@ -129,7 +129,9 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
     const fileId = String(file._id);
     const [sections, topics, assigns, groups, grants] = await Promise.all([
       PermissionSection.find({ fileId }).sort({ order: 1, pageStart: 1 }).lean(),
-      Topic.find({ fileId, level: { $lte: 1 } }).select("sectionId level parentTopicId title summary").lean(),
+      req.query.sections === "0" || req.query.lite === "1"
+        ? Topic.find({ fileId, level: 0 }).select("sectionId level title summary").lean()
+        : Topic.find({ fileId, level: { $lte: 1 } }).select("sectionId level parentTopicId title summary").lean(),
       ClassDocAssignment.find({ fileId }).lean(),
       StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members archived").lean(),
       SectionGrant.find({ fileId, status: "active" }).lean(),
@@ -148,7 +150,15 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
     res.json({
       success: true,
       doc: { _id: fileId, fileName: file.fileName, uploadedAt: file.uploadedAt, fileSize: file.fileSize, pages: await ensureTotalPages(file), students: (file.assignedTo || []).length },
-      sections: sectionRows,
+      // ?sections=0 → no section list at all (doc page: the Sections tab pages /sections itself)
+      ...(req.query.sections === "0" ? {} : { sections: sectionRows }),
+      sectionStats: {
+        total: sectionRows.length,
+        parsed: sectionRows.filter((x) => x.parseStatus === "parsed").length,
+        parsing: sectionRows.filter((x) => x.parseStatus === "parsing").length,
+        failed: sectionRows.filter((x) => x.parseStatus === "failed").length,
+        topics: sectionRows.reduce((n, x) => n + x.topicCount, 0),
+      },
       legacyTopics: legacy.map((t) => ({ title: t.title, summary: t.summary || "" })),
       classes: assigns.filter((a) => gById[a.groupId]).map((a) => ({
         _id: a.groupId, name: gById[a.groupId].name, archived: !!gById[a.groupId].archived, students: gById[a.groupId].members.length,
@@ -158,7 +168,8 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
         overrides: a.overrides || [],
       })),
       classrooms: groups.filter((g) => !g.archived).map((g) => ({ _id: String(g._id), name: g.name, students: g.members.length })),
-      access: grants.map((g) => ({ email: g.grantedToEmail, sections: g.sections.map((s) => ({ sectionId: String(s.sectionId), mode: s.mode })) })),
+      accessCount: grants.length,
+      ...(req.query.sections === "0" ? {} : { access: grants.map((g) => ({ email: g.grantedToEmail, sections: g.sections.map((s) => ({ sectionId: String(s.sectionId), mode: s.mode, title: sections.find((x) => String(x._id) === String(s.sectionId))?.title || "Section" })) })) }),
     });
   } catch (err) {
     console.error("GET /teacher/docs/:id error:", err);
@@ -213,6 +224,54 @@ router.get("/teacher/docs/:id/sections", isTeacher, async (req, res) => {
   }
 });
 
+/**
+ * GET /api/teacher/docs/:id/access — students who can open this doc (paginated, searchable).
+ * Query: page (default 1), limit (default 20, max 100), q (name or email), tab (all | direct | <classId>)
+ * Returns: access [{ email, name, classes:[{_id,name}], sections:[{sectionId,title,mode}] }], pagination,
+ *          tabs [{ _id, name, n }] (counts ignore q so the tab badges stay stable).
+ */
+router.get("/teacher/docs/:id/access", isTeacher, async (req, res) => {
+  try {
+    const file = await ownFile(req, res);
+    if (!file) return;
+    const fileId = String(file._id), teacherId = String(req.dbUser._id);
+    const [grants, assigns, groups, sections] = await Promise.all([
+      SectionGrant.find({ fileId, status: "active" }).lean(),
+      ClassDocAssignment.find({ fileId }).lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members").lean(),
+      PermissionSection.find({ fileId }).select("title").lean(),
+    ]);
+    const assigned = groups.filter((g) => assigns.some((a) => a.groupId === String(g._id)));
+    const title = Object.fromEntries(sections.map((x) => [String(x._id), x.title]));
+    const rows = grants.map((g) => {
+      const email = g.grantedToEmail;
+      const cls = assigned.filter((c) => c.members.some((m) => m.email === email));
+      const member = cls.flatMap((c) => c.members).find((m) => m.email === email);
+      return {
+        email, name: member?.name || "",
+        classes: cls.map((c) => ({ _id: String(c._id), name: c.name })),
+        sections: (g.sections || []).map((x) => ({ sectionId: String(x.sectionId), mode: x.mode, title: title[String(x.sectionId)] || "Section" })),
+      };
+    });
+    const inTab = (r, tab) => tab === "all" || (tab === "direct" ? !r.classes.length : r.classes.some((c) => c._id === tab));
+    const tabs = [
+      { _id: "all", name: "All students", n: rows.length },
+      ...assigned.map((c) => ({ _id: String(c._id), name: c.name, n: rows.filter((r) => inTab(r, String(c._id))).length })),
+      ...(rows.some((r) => !r.classes.length) ? [{ _id: "direct", name: "Direct shares", n: rows.filter((r) => !r.classes.length).length }] : []),
+    ];
+    const tab = String(req.query.tab || "all");
+    const q = String(req.query.q || "").trim().toLowerCase();
+    const filtered = rows
+      .filter((r) => inTab(r, tab) && (!q || `${r.name} ${r.email}`.toLowerCase().includes(q)))
+      .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+    const p = pageParams({ query: { page: req.query.page || "1", limit: req.query.limit } });
+    res.json({ success: true, access: filtered.slice(p.skip, p.skip + p.limit), pagination: pageMeta(p, filtered.length), tabs });
+  } catch (err) {
+    console.error("GET /teacher/docs/:id/access error:", err);
+    res.status(500).json({ success: false, message: "Failed to load student access" });
+  }
+});
+
 /** GET /api/teacher/docs/:id/sections/:sectionId — one section with all its topics + tags. */
 router.get("/teacher/docs/:id/sections/:sectionId", isTeacher, async (req, res) => {
   try {
@@ -246,7 +305,8 @@ router.put("/teacher/docs/:id/classes/:groupId", isTeacher, async (req, res) => 
     const group = mongoose.isValidObjectId(req.params.groupId) && await StudentGroup.findOne({ _id: req.params.groupId, ownerId: teacherId }).lean();
     if (!group) return res.status(404).json({ success: false, message: "Classroom not found" });
     const owned = new Set((await PermissionSection.find({ fileId: String(file._id) }).select("_id").lean()).map((s) => String(s._id)));
-    const sections = (req.body?.sections || [])
+    // { allSections: true } → give the class every section (Chat), so the client needn't load the list
+    const sections = (req.body?.allSections ? [...owned].map((sectionId) => ({ sectionId, mode: "assign" })) : (req.body?.sections || []))
       .filter((s) => owned.has(String(s?.sectionId)))
       .map((s) => ({ sectionId: s.sectionId, mode: MODES.has(s.mode) ? s.mode : "assign" }));
     // Empty list is allowed: the doc stays assigned to the class with every section set to "No access".

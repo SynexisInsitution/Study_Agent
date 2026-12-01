@@ -49,7 +49,7 @@ export function PermissionsTab({
     return { items: data.sections as Section[], pagination: data.pagination };
   }, [fileId, tab, sectionsKey]);
   const [toggling, setToggling] = useState("");
-  const loadClasses = useCallback(() => api.get(`/api/teacher/docs/${fileId}`).then((r) => {
+  const loadClasses = useCallback(() => api.get(`/api/teacher/docs/${fileId}`, { params: { sections: "0" } }).then((r) => {
     setTotalPages(r.data.doc?.pages || null);
     // Only classrooms this doc is assigned to (Assigned classrooms tab on the doc page).
     setClasses((r.data.classes || []) as Cls[]);

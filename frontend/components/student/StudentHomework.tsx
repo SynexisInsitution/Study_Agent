@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FilePen, Upload, CheckCircle2, ChevronDown, FileText } from "lucide-react";
 import api from "@/lib/axios/api";
-import { Pager, type PageMeta } from "@/components/ui/Pager";
+import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
 import { Loader } from "@/components/brand/Logo";
 
 type HW = {
@@ -24,7 +24,7 @@ export default function StudentHomework() {
   const target = useRef("");
 
   // Server-side: GET /api/student/homework?page&limit=20
-  const load = useCallback(() => api.get("/api/student/homework", { params: { page, limit: 20 } }).then((r) => { setRows(r.data.homework); setMeta(r.data.pagination || null); }).catch(() => setRows([])), [page]);
+  const load = useCallback(() => api.get("/api/student/homework", { params: { page, limit: 20 } }).then((r) => { setRows((prev) => appendPage(page, prev, r.data.homework)); setMeta(r.data.pagination || null); }).catch(() => setRows([])), [page]);
   useEffect(() => { load(); }, [load]);
 
   const pick = (id: string) => { target.current = id; fileRef.current?.click(); };
@@ -76,7 +76,7 @@ export default function StudentHomework() {
           </div>
         );
       })}
-      {meta && <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} />}
+      {meta && <LoadMore page={meta.page} pages={meta.pages} total={meta.total} loading={page > meta.page} onMore={() => setPage(meta.page + 1)} />}
     </div>
   );
 }

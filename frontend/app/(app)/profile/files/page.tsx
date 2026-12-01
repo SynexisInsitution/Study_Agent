@@ -5,7 +5,7 @@ import {
   Download, Trash2, Pencil, Check, X, UploadCloud, RefreshCw, UserPlus,
   FileText, Loader2, HardDrive, Files as FilesIcon, ArrowUpRight, Search,
 } from "lucide-react";
-import { Pager, type PageMeta } from "@/components/ui/Pager";
+import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
 import Link from "next/link";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
@@ -68,7 +68,7 @@ export default function ProfileFileStoragePage() {
       const resp = await fetch(`${API_URL}/api/files?${qs}`, { headers: { ...authHeaders() } });
       if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}`);
       const data = await resp.json();
-      setDocs(data.files || []);
+      setDocs((prev) => appendPage(pageRef.current, prev, data.files || []));
       setMeta(data.pagination || null);
       if (data.totals) setTotals(data.totals);
     } catch (err) {
@@ -480,7 +480,7 @@ export default function ProfileFileStoragePage() {
               </div>
             ))}
           </div>
-          {meta && <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} />}
+          {meta && <LoadMore page={meta.page} pages={meta.pages} total={meta.total} loading={page > meta.page} onMore={() => setPage(meta.page + 1)} />}
           </>
         )}
         </div>

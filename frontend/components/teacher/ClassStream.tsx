@@ -11,7 +11,7 @@ import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { btn, input, errMsg } from "./classrooms";
 import { useConfirm } from "./ConfirmDialog";
-import { Pager, type PageMeta } from "@/components/ui/Pager";
+import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
 import { useRef } from "react";
 
 type Item =
@@ -60,7 +60,7 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
 
   // Server-side: GET /api/teacher/classrooms/:id/stream?page&limit=20&kind
   const load = useCallback(() => api.get(`/api/teacher/classrooms/${classId}/stream`, { params: { page, limit: 20, kind: filter } })
-    .then((r) => { setItems(r.data.items); setUpcoming(r.data.upcoming); setMeta(r.data.pagination || null); })
+    .then((r) => { setItems((prev) => appendPage(page, prev, r.data.items)); setUpcoming(r.data.upcoming); setMeta(r.data.pagination || null); })
     .catch((e) => { setError(errMsg(e, "Couldn't load the stream")); setItems([]); }), [classId, page, filter]);
   useEffect(() => {
     load();
@@ -197,7 +197,7 @@ export default function ClassStream({ classId, className, vivas = [] }: { classI
             })()}
             <Comments classId={classId} item={i} reload={load} />
           </div>
-        ))}{meta && <Pager page={meta.page} pages={meta.pages} total={meta.total} perPage={meta.limit} onPage={setPage} />}</>}
+        ))}{meta && <LoadMore page={meta.page} pages={meta.pages} total={meta.total} loading={page > meta.page} onMore={() => setPage(meta.page + 1)} />}</>}
       </div>
 
       <aside className="space-y-4 xl:sticky xl:top-6">
