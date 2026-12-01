@@ -88,7 +88,20 @@ export default function ClassroomsPage() {
                 {c.docs?.length ? (
                   <>
                     <span className="truncate rounded-full bg-rust/10 text-rust px-2 py-0.5" title={c.docs[0].fileName}>{c.docs[0].fileName.replace(/\.pdf$/i, "")}</span>
-                    {c.docs.length > 1 && <span className="shrink-0 rounded-full bg-line text-stone px-1.5 py-0.5 font-label" title={c.docs.slice(1).map((d) => d.fileName).join("\n")}>+{c.docs.length - 1}</span>}
+                    {c.docs.length > 1 && (
+                      // hover "+N" → styled list of every assigned doc
+                      <span className="relative shrink-0 group/docs">
+                        <span className="rounded-full bg-line text-stone px-1.5 py-0.5 font-label cursor-default group-hover/docs:bg-char group-hover/docs:text-paper-2">+{c.docs.length - 1}</span>
+                        <span role="tooltip" className="invisible opacity-0 group-hover/docs:visible group-hover/docs:opacity-100 transition absolute right-0 bottom-full mb-2 z-30 w-64 card p-2.5 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-left">
+                          <span className="block font-label text-[10px] uppercase tracking-wider text-stone mb-1">{c.docs.length} assigned docs</span>
+                          {c.docs.map((d) => (
+                            <span key={d._id} className="flex items-center gap-1.5 py-0.5 text-xs text-char">
+                              <FileText size={11} className="text-rust shrink-0" /><span className="truncate">{d.fileName}</span>
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                    )}
                   </>
                 ) : <span className="text-stone">No docs assigned</span>}
               </div>
