@@ -95,17 +95,6 @@ export default function CreateAssignmentModal() {
   if (!open) return null;
 
   const toggleClass = (cid: string) => setTargets((p) => { const n = { ...p }; if (n[cid]) delete n[cid]; else n[cid] = { all: true, groups: new Set() }; return n; });
-  // Class ticked = every group in it. Unticking a group narrows to the rest; ticking them all goes back to the whole class.
-  const toggleGroup = (cid: string, gid: string) => setTargets((p) => {
-    const linked = classes?.find((c) => c._id === cid)?.linked.map((g) => g._id) || [];
-    const t = p[cid];
-    const g = new Set(t?.all ? linked : t?.groups || []);
-    if (g.has(gid)) g.delete(gid); else g.add(gid);
-    const n = { ...p };
-    if (!g.size) delete n[cid];
-    else n[cid] = g.size === linked.length ? { all: true, groups: new Set() } : { all: false, groups: g };
-    return n;
-  });
 
   const submit = async () => {
     if (dueAt && new Date(dueAt) < new Date()) return setError("The deadline can't be in the past.");
@@ -289,7 +278,7 @@ export default function CreateAssignmentModal() {
                           <span className="flex-1 min-w-0">
                             <span className="block truncate text-sm font-medium">{c.name}</span>
                             <span className="block text-[11px] text-stone">
-                              {!on ? `${c.memberCount} students` : t.all ? `Whole class · ${c.memberCount} students` : `${t.groups.size} group${t.groups.size === 1 ? "" : "s"}: ${c.linked.filter((g) => t.groups.has(g._id)).map((g) => g.name).join(", ") || "none picked"}`}
+                              {on ? `Whole class · all groups · ${c.memberCount} students` : `${c.memberCount} students`}
                             </span>
                           </span>
                           {c.linked.length > 0 && (
@@ -301,13 +290,13 @@ export default function CreateAssignmentModal() {
                         {open && (
                           <div className="px-3 pb-3 pl-11 space-y-1.5">
                             {c.linked.map((g) => {
-                              const gOn = !!t && (t.all || t.groups.has(g._id));
+                              const gOn = on;
                               return (
-                                <button key={g._id} type="button" onClick={() => toggleGroup(c._id, g._id)}
-                                  className={`w-full text-left rounded-lg border px-3 py-1.5 text-xs flex items-center gap-2 cursor-pointer ${gOn ? "border-[#6b5ca5] text-[#6b5ca5] bg-[#6b5ca5]/5" : "border-line hover:border-[#6b5ca5]/50"}`}>
+                                <div key={g._id}
+                                  className={`w-full rounded-lg border px-3 py-1.5 text-xs flex items-center gap-2 ${gOn ? "border-[#6b5ca5] text-[#6b5ca5] bg-[#6b5ca5]/5" : "border-line"}`}>
                                   <span className={`w-4 h-4 rounded border flex items-center justify-center ${gOn ? "bg-[#6b5ca5] border-[#6b5ca5] text-white" : "border-line"}`}>{gOn && <Check size={10} />}</span>
                                   <UsersRound size={12} /> <span className="flex-1">{g.name}</span> <span className="font-label text-[10px] text-stone">{g.memberCount}</span>
-                                </button>
+                                </div>
                               );
                             })}
                           </div>

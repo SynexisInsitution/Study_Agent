@@ -92,15 +92,6 @@ export default function CreateHomeworkModal() {
   if (!open) return null;
 
   const toggleClass = (cid: string) => setTargets((p) => { const n = { ...p }; if (n[cid]) delete n[cid]; else n[cid] = { all: true, groups: new Set() }; return n; });
-  const toggleGroup = (cid: string, gid: string) => setTargets((p) => {
-    const linked = classes?.find((c) => c._id === cid)?.linked.map((g) => g._id) || [];
-    const t = p[cid];
-    const g = new Set(t?.all ? linked : t?.groups || []);
-    if (g.has(gid)) g.delete(gid); else g.add(gid);
-    const n = { ...p };
-    if (!g.size) delete n[cid]; else n[cid] = g.size === linked.length ? { all: true, groups: new Set() } : { all: false, groups: g };
-    return n;
-  });
   const qs = withQuestions ? questions.map((q) => q.trim()).filter(Boolean) : [];
   const mode = withQuestions && qs.length ? answerMode : "file";
 
@@ -266,19 +257,19 @@ export default function CreateHomeworkModal() {
                           <School size={14} className="text-[#2f6f6a]" />
                           <span className="flex-1 min-w-0">
                             <span className="block truncate text-sm font-medium">{c.name}</span>
-                            <span className="block text-[11px] text-stone">{!on || t.all ? `${c.memberCount} students` : c.linked.filter((g) => t.groups.has(g._id)).map((g) => g.name).join(", ")}</span>
+                            <span className="block text-[11px] text-stone">{on ? `Whole class · all groups · ${c.memberCount} students` : `${c.memberCount} students`}</span>
                           </span>
                           {c.linked.length > 0 && <button type="button" onClick={() => setExpanded(ex ? "" : c._id)} className="text-xs text-stone hover:text-rust inline-flex items-center gap-1 cursor-pointer">Groups ({c.linked.length}) <ChevronDown size={12} className={ex ? "rotate-180" : ""} /></button>}
                         </div>
                         {ex && (
                           <div className="px-3 pb-3 pl-11 space-y-1.5">
                             {c.linked.map((g) => {
-                              const gOn = !!t && (t.all || t.groups.has(g._id));
+                              const gOn = on;
                               return (
-                                <button key={g._id} type="button" onClick={() => toggleGroup(c._id, g._id)} className={`w-full text-left rounded-lg border px-3 py-1.5 text-xs flex items-center gap-2 cursor-pointer ${gOn ? "border-[#6b5ca5] text-[#6b5ca5] bg-[#6b5ca5]/5" : "border-line"}`}>
+                                <div key={g._id} className={`w-full rounded-lg border px-3 py-1.5 text-xs flex items-center gap-2 ${gOn ? "border-[#6b5ca5] text-[#6b5ca5] bg-[#6b5ca5]/5" : "border-line"}`}>
                                   <span className={`w-4 h-4 rounded border flex items-center justify-center ${gOn ? "bg-[#6b5ca5] border-[#6b5ca5] text-white" : "border-line"}`}>{gOn && <Check size={10} />}</span>
                                   <UsersRound size={12} /> <span className="flex-1">{g.name}</span><span className="font-label text-[10px] text-stone">{g.memberCount}</span>
-                                </button>
+                                </div>
                               );
                             })}
                           </div>

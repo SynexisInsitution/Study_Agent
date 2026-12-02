@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import TeacherShell from "./TeacherShell";
+import StudentShell from "@/components/student/StudentShell";
 import { PageLoader } from "@/components/brand/Logo";
 
 // Picks the workspace by role.
@@ -33,5 +34,5 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (role === undefined) return <PageLoader />;
   if (isTeacher) return teacherOk ? <TeacherShell>{children}</TeacherShell> : <PageLoader />;
-  return studentOk ? <div className="app-surface h-[100dvh] w-full overflow-y-auto bg-paper text-char font-sans antialiased">{children}</div> : <PageLoader />;
+  return studentOk ? <StudentShell>{children}</StudentShell> : <PageLoader />;
 }

@@ -5,7 +5,7 @@ import { useUrlState } from "@/components/teacher/useUrlState";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Trash2, CheckCircle2, Clock, CircleDashed, School, UsersRound, FileText, Pencil, X, AlertTriangle, ChevronRight, Megaphone, Send } from "lucide-react";
+import { Trash2, CheckCircle2, Clock, CircleDashed, School, UsersRound, FileText, Pencil, X, AlertTriangle, ChevronRight, Megaphone, Send, ListChecks, Award, CalendarClock } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, btn, input, errMsg } from "@/components/teacher/classrooms";
@@ -54,7 +54,17 @@ export default function HomeworkDetail() {
       {dialog}
       <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Assignments", href: "/teacher/assignments" }, { label: h.title }]}
         title={h.title}
-        sub={`${h.maxMarks} marks · ${h.dueAt ? `${pastDue ? "closed" : "due"} ${new Date(h.dueAt).toLocaleString()}` : "no due date"}`}
+        sub={<span className="flex flex-wrap items-center gap-2 mt-1">
+          {!h.questions?.length
+            ? <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-stone/30 bg-stone/10 text-stone"><FileText size={12} /> File upload only</span>
+            : h.answerMode === "per_question"
+              ? <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-[#6b5ca5]/30 bg-[#6b5ca5]/10 text-[#6b5ca5]"><ListChecks size={12} /> Answer each question</span>
+              : <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-[#2f6f6a]/30 bg-[#2f6f6a]/10 text-[#2f6f6a]"><FileText size={12} /> One PDF / Word file</span>}
+          <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-rust/30 bg-rust/10 text-rust"><Award size={12} /> {h.maxMarks} marks</span>
+          {h.dueAt
+            ? <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${pastDue ? "border-rust/40 bg-rust/10 text-rust" : "border-[#b7791f]/30 bg-[#b7791f]/10 text-[#b7791f]"}`}><CalendarClock size={12} /> {pastDue ? "Closed" : "Due"} {new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
+            : <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-line bg-paper text-stone"><CalendarClock size={12} /> No due date</span>}
+        </span>}
         actions={<>
           <button onClick={() => setEditing(true)} className={btn.ghost}><Pencil size={14} /> Edit</button>
           <button onClick={del} className={btn.danger}><Trash2 size={15} /> Delete</button>

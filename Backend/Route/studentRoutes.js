@@ -1,0 +1,642 @@
+import express from "express";
+import mongoose from "mongoose";
+import StudentGroup from "../models/studentGroup.js";
+import Notification from "../models/notification.js";
+import UserFile from "../models/userFile.js";
+import User from "../models/user.js";
+import PermissionSection from "../models/permissionSection.js";
+import SectionGrant from "../models/sectionGrant.js";
+import ClassDocAssignment from "../models/classDocAssignment.js";
+import VivaAssignment from "../evaluation/vivaAssignment.js";
+import EvaluationSession from "../evaluation/evaluationSession.js";
+import { Homework, HomeworkSubmission } from "../models/homework.js";
+import Announcement from "../models/announcement.js";
+import ClassEvent from "../models/classEvent.js";
+import StreamComment from "../models/streamComment.js";
+
+const router = express.Router();
+const isId = (v) => mongoose.isValidObjectId(v);
+const meEmail = (req) => String(req.user?.email || "").toLowerCase();
+const meUserId = (req) => String(req.user?.userId || "");
+const pctOf = (score, max) => (score != null && max > 0 ? Math.round((score / max) * 100) : null);
+const avgOf = (nums) => (nums.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : null);
+
+/** Helper: joined (non-pending, non-archived) classrooms for this student. */
+async function joinedClassrooms(email) {
+  const [groups, pending] = await Promise.all([
+    StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).lean(),
+    Notification.find({ email, type: "class_invite", status: "pending" }).select("data").lean(),
+  ]);
+  const pendingIds = new Set(pending.map((p) => String(p.data?.groupId)));
+  return groups.filter((g) => !pendingIds.has(String(g._id)));
+}
+
+/**
+ * GET /api/student/overview
+ * Overview dashboard: KPIs, joined classrooms (with per-class avg marks),
+ * unified assignments list (written + vivas), and recent marks.
+ */
+router.get("/student/overview", async (req, res) => {
+  try {
+    const email = meEmail(req);
+    const userId = meUserId(req);
+
+    const classes = await joinedClassrooms(email);
+    const classIds = classes.map((c) => String(c._id));
+    const ownerIds = [...new Set(classes.map((c) => c.ownerId).filter(isId))];
+
+    const [owners, docAssigns, hwList, vivaList, grants] = await Promise.all([
+      User.find({ _id: { $in: ownerIds } }).select("name profilePicture").lean(),
+      ClassDocAssignment.find({ groupId: { $in: classIds } }).lean(),
+      Homework.find({ studentEmails: email }).sort({ dueAt: 1, createdAt: -1 }).lean(),
+      VivaAssignment.find({ studentEmails: email }).sort({ dueAt: 1, createdAt: -1 }).lean(),
+      SectionGrant.find({ grantedToEmail: email, status: "active" }).lean(),
+    ]);
+
+    const hwIds = hwList.map((h) => String(h._id));
+    const vivaIds = vivaList.map((v) => String(v._id));
+    const fileIds = [...new Set([...docAssigns.map((a) => a.fileId), ...grants.map((g) => g.fileId), ...vivaList.map((v) => v.fileId)].filter(isId))];
+
+    const [hwSubs, vivaSessions, files] = await Promise.all([
+      HomeworkSubmission.find({ homeworkId: { $in: hwIds }, email }).lean(),
+      EvaluationSession.find({ $or: [{ userId }, { userEmail: email }], ...(vivaIds.length ? {} : { assignmentId: null }) })
+        .select("assignmentId fileId status totalScore maxScore completedAt createdAt")
+        .sort({ createdAt: -1 })
+        .lean(),
+      UserFile.find({ _id: { $in: fileIds } }).select("fileName").lean(),
+    ]);
+
+    const ownerBy = Object.fromEntries(owners.map((o) => [String(o._id), o]));
+    const fileBy = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
+    const subByHw = Object.fromEntries(hwSubs.map((s) => [String(s.homeworkId), s]));
+    const classNameBy = Object.fromEntries(classes.map((c) => [String(c._id), c.name]));
+
+    // Best completed session or latest in-progress session per viva assignment
+    const sessionsByViva = new Map();
+    for (const s of vivaSessions) {
+      if (!s.assignmentId) continue;
+      const list = sessionsByViva.get(s.assignmentId) || [];
+      list.push(s);
+      sessionsByViva.set(s.assignmentId, list);
+    }
+
+    const assignments = [
+      ...hwList.map((h) => {
+        const s = subByHw[String(h._id)];
+        const status = s ? (s.marks != null ? "graded" : "submitted") : "pending";
+        const pct = s?.marks != null ? pctOf(s.marks, h.maxMarks) : null;
+        const clsName = (h.groupIds || []).map((id) => classNameBy[id]).find(Boolean) || "Class";
+        return {
+          _id: String(h._id),
+          kind: "homework",
+          title: h.title,
+          classroom: clsName,
+          groupIds: h.groupIds || [],
+          dueAt: h.dueAt || null,
+          createdAt: h.createdAt,
+          status,
+          score: s?.marks ?? null,
+          maxScore: h.maxMarks,
+          pct,
+          feedback: s?.feedback || "",
+          gradedAt: s?.gradedAt || null,
+          submittedAt: s?.submittedAt || null,
+        };
+      }),
+      ...vivaList.map((v) => {
+        const list = sessionsByViva.get(String(v._id)) || [];
+        const completed = list.filter((x) => x.status === "completed");
+        const best = completed.sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0))[0];
+        const inProg = list.find((x) => x.status === "in_progress");
+        const status = best ? "completed" : inProg ? "in_progress" : "pending";
+        const maxScore = best?.maxScore || v.count * 10;
+        const pct = best ? pctOf(best.totalScore, maxScore) : null;
+        const clsName = (v.groupIds || []).map((id) => classNameBy[id]).find(Boolean) || "Class";
+        return {
+          _id: String(v._id),
+          kind: "viva",
+          title: String(v.title || "").replace(/^viva:\s*/i, ""),
+          classroom: clsName,
+          fileName: fileBy[v.fileId] || "Doc",
+          sectionTitle: v.sectionTitle || "",
+          groupIds: v.groupIds || [],
+          dueAt: v.dueAt || null,
+          createdAt: v.createdAt,
+          status,
+          score: best?.totalScore ?? null,
+          maxScore,
+          pct,
+          sessionId: best ? String(best._id) : inProg ? String(inProg._id) : null,
+          completedAt: best?.completedAt || null,
+        };
+      }),
+    ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+    const marks = assignments
+      .filter((a) => a.pct != null)
+      .sort((a, b) => new Date(b.gradedAt || b.completedAt || b.createdAt) - new Date(a.gradedAt || a.completedAt || a.createdAt));
+
+    const classSummaries = classes.map((c) => {
+      const cid = String(c._id);
+      const ids = new Set([cid, ...(c.linkedGroups || [])]);
+      const clsAssigns = assignments.filter((a) => a.groupIds.some((g) => ids.has(g)));
+      const clsPcts = clsAssigns.map((a) => a.pct).filter((x) => x != null);
+      const clsDocs = docAssigns.filter((d) => d.groupId === cid);
+      return {
+        _id: cid,
+        name: c.name,
+        description: c.description || "",
+        teacher: ownerBy[c.ownerId]?.name || "Teacher",
+        teacherPicture: ownerBy[c.ownerId]?.profilePicture || null,
+        students: c.members.length,
+        docsCount: clsDocs.length,
+        assignmentsCount: clsAssigns.length,
+        pendingCount: clsAssigns.filter((a) => a.status === "pending" || a.status === "in_progress").length,
+        avgMarks: avgOf(clsPcts),
+      };
+    });
+
+    const activeDocIds = new Set(grants.filter((g) => (g.sections || []).length > 0).map((g) => g.fileId));
+
+    res.json({
+      success: true,
+      kpis: {
+        classrooms: classes.length,
+        assignmentsTotal: assignments.length,
+        assignmentsPending: assignments.filter((a) => a.status === "pending" || a.status === "in_progress").length,
+        docs: activeDocIds.size,
+        avgMarks: avgOf(marks.map((m) => m.pct)),
+        gradedCount: marks.length,
+      },
+      classrooms: classSummaries,
+      assignments,
+      marks,
+    });
+  } catch (err) {
+    console.error("GET /student/overview:", err);
+    res.status(500).json({ success: false, message: "Failed to load student overview" });
+  }
+});
+
+/**
+ * GET /api/student/classrooms/:id/overview
+ * Classroom detail for a joined student: stream + comments, overview & avg marks,
+ * performance breakdown, and assigned docs in this class.
+ */
+router.get("/student/classrooms/:id/overview", async (req, res) => {
+  try {
+    const email = meEmail(req);
+    const userId = meUserId(req);
+    if (!isId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid classroom id" });
+
+    const pending = await Notification.exists({ email, type: "class_invite", status: "pending", "data.groupId": req.params.id });
+    if (pending) return res.status(403).json({ success: false, message: "Accept the class invitation first" });
+
+    const c = await StudentGroup.findOne({ _id: req.params.id, kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).lean();
+    if (!c) return res.status(404).json({ success: false, message: "Classroom not found" });
+
+    const cid = String(c._id);
+    const ids = [cid, ...(c.linkedGroups || [])];
+
+    const [owner, ann, hwList, vivaList, docAssigns, events, comments, grants] = await Promise.all([
+      isId(c.ownerId) ? User.findById(c.ownerId).select("name profilePicture").lean() : null,
+      Announcement.find({ classId: cid }).lean(),
+      Homework.find({ ownerId: c.ownerId, groupIds: { $in: ids }, studentEmails: email }).lean(),
+      VivaAssignment.find({ ownerId: c.ownerId, groupIds: { $in: ids }, studentEmails: email }).lean(),
+      ClassDocAssignment.find({ groupId: cid }).lean(),
+      ClassEvent.find({ classId: cid }).lean(),
+      StreamComment.find({ classId: cid }).sort({ createdAt: 1 }).lean(),
+      SectionGrant.find({ grantedToEmail: email, status: "active" }).lean(),
+    ]);
+
+    const fileIds = [...new Set([...docAssigns.map((d) => d.fileId), ...vivaList.map((v) => v.fileId)].filter(isId))];
+    const sectionIds = docAssigns.flatMap((d) => (d.sections || []).map((s) => s.sectionId));
+
+    const [files, sections, hwSubs, vivaSessions] = await Promise.all([
+      UserFile.find({ _id: { $in: fileIds } }).select("fileName totalPages uploadedAt").lean(),
+      PermissionSection.find({ _id: { $in: sectionIds } }).select("title pageStart pageEnd parseStatus").lean(),
+      HomeworkSubmission.find({ homeworkId: { $in: hwList.map((h) => String(h._id)) }, email }).lean(),
+      EvaluationSession.find({ $or: [{ userId }, { userEmail: email }], assignmentId: { $in: vivaList.map((v) => String(v._id)) } })
+        .select("assignmentId status totalScore maxScore completedAt createdAt")
+        .sort({ createdAt: -1 })
+        .lean(),
+    ]);
+
+    const fileMap = Object.fromEntries(files.map((f) => [String(f._id), f]));
+    const secMap = Object.fromEntries(sections.map((s) => [String(s._id), s]));
+    const grantByFile = Object.fromEntries(grants.map((g) => [g.fileId, g]));
+    const subByHw = Object.fromEntries(hwSubs.map((s) => [String(s.homeworkId), s]));
+
+    // Assigned docs in this class, resolved with student's effective section modes
+    const docs = docAssigns.map((d) => {
+      const f = fileMap[d.fileId];
+      const grant = grantByFile[d.fileId];
+      const grantModes = Object.fromEntries((grant?.sections || []).map((s) => [String(s.sectionId), s.mode]));
+      const secs = (d.sections || [])
+        .map((s) => {
+          const sid = String(s.sectionId);
+          const ov = (d.overrides || []).find((o) => o.email === email && o.sectionId === sid);
+          const effectiveMode = ov ? ov.mode : (grantModes[sid] || s.mode);
+          if (effectiveMode === "none") return null;
+          const info = secMap[sid];
+          return {
+            _id: sid,
+            title: info?.title || "Section",
+            pageStart: info?.pageStart || 1,
+            pageEnd: info?.pageEnd || 1,
+            parseStatus: info?.parseStatus || "unparsed",
+            mode: effectiveMode,
+          };
+        })
+        .filter(Boolean);
+      return {
+        _id: d.fileId,
+        fileName: f?.fileName || "Document",
+        pages: f?.totalPages || null,
+        assignedAt: d.createdAt,
+        sections: secs,
+      };
+    });
+
+    // Performance & detailed items in this class
+    const homework = hwList.map((h) => {
+      const s = subByHw[String(h._id)];
+      return {
+        _id: String(h._id),
+        kind: "homework",
+        title: h.title,
+        instructions: h.instructions || "",
+        questions: (h.questions || []).map((q) => q.text),
+        answerMode: h.answerMode || "file",
+        announcements: h.announcements || [],
+        dueAt: h.dueAt,
+        status: s ? (s.marks != null ? "graded" : "submitted") : "pending",
+        score: s?.marks ?? null,
+        maxScore: h.maxMarks,
+        pct: s?.marks != null ? pctOf(s.marks, h.maxMarks) : null,
+        feedback: s?.feedback || "",
+        submission: s ? {
+          _id: String(s._id),
+          fileName: s.fileName,
+          submittedAt: s.submittedAt,
+          marks: s.marks ?? null,
+          feedback: s.feedback || "",
+        } : null,
+        at: s?.gradedAt || s?.submittedAt || h.createdAt,
+      };
+    }).sort((a, b) => new Date(b.at) - new Date(a.at));
+
+    const vivas = vivaList.map((v) => {
+      const attempts = vivaSessions.filter((s) => s.assignmentId === String(v._id));
+      const completed = attempts.filter((s) => s.status === "completed");
+      const best = completed.sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0))[0];
+      const inProg = attempts.find((s) => s.status === "in_progress");
+      const maxScore = best?.maxScore || v.count * 10;
+      return {
+        _id: String(v._id),
+        kind: "viva",
+        title: String(v.title || "").replace(/^viva:\s*/i, ""),
+        fileId: v.fileId,
+        fileName: fileMap[v.fileId]?.fileName || "Doc",
+        sectionTitle: v.sectionTitle || "",
+        count: v.count,
+        difficulty: v.difficulty,
+        answerTimeSec: v.answerTimeSec || 90,
+        dueAt: v.dueAt,
+        status: best ? "completed" : inProg ? "in_progress" : "pending",
+        score: best?.totalScore ?? null,
+        maxScore,
+        pct: best ? pctOf(best.totalScore, maxScore) : null,
+        sessionId: best ? String(best._id) : inProg ? String(inProg._id) : null,
+        attempts: attempts.length,
+        at: best?.completedAt || v.createdAt,
+      };
+    }).sort((a, b) => new Date(b.at) - new Date(a.at));
+
+    const hwPerf = homework;
+    const vivaPerf = vivas;
+    const allPerf = [...hwPerf, ...vivaPerf];
+    const scoredPcts = allPerf.map((p) => p.pct).filter((x) => x != null);
+    const doneCount = allPerf.filter((p) => p.status === "graded" || p.status === "submitted" || p.status === "completed").length;
+
+    // Stream items (announcements + assignments + vivas + events + docs)
+    const stream = [
+      ...ann.map((a) => ({ kind: "announcement", _id: String(a._id), text: a.text, pinned: a.pinned, at: a.createdAt, editedAt: a.updatedAt > a.createdAt ? a.updatedAt : null })),
+      ...hwList.map((h) => ({ kind: "assignment", _id: String(h._id), title: h.title, meta: `${h.questions.length} question${h.questions.length === 1 ? "" : "s"} · ${h.maxMarks} marks`, dueAt: h.dueAt, at: h.createdAt, href: "/student/assignments" })),
+      ...vivaList.map((v) => ({ kind: "viva", _id: String(v._id), title: v.title, meta: `${fileMap[v.fileId]?.fileName || "Doc"}${v.sectionTitle ? ` · ${v.sectionTitle}` : ""} · ${v.count} questions · ${v.difficulty}`, dueAt: v.dueAt, at: v.createdAt, href: "/student/assignments" })),
+      ...events.map((e) => ({ kind: "event", _id: String(e._id), title: e.title, description: e.description, location: e.location, startAt: e.startAt, endAt: e.endAt, dueAt: e.startAt, at: e.createdAt, meta: e.location || "" })),
+      ...docs.map((d) => ({ kind: "doc", _id: String(d._id), title: d.fileName, meta: `${d.sections.length} section${d.sections.length === 1 ? "" : "s"} shared`, at: d.assignedAt, href: `/student/docs` })),
+    ];
+    stream.forEach((i) => {
+      i.comments = comments
+        .filter((cm) => cm.itemId === i._id && cm.itemKind === i.kind)
+        .map((cm) => ({ _id: String(cm._id), name: cm.authorName || cm.authorEmail, email: cm.authorEmail, role: cm.role, text: cm.text, at: cm.createdAt }));
+    });
+    stream.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.at) - new Date(a.at));
+
+    res.json({
+      success: true,
+      classroom: {
+        _id: cid,
+        name: c.name,
+        description: c.description || "",
+        teacher: owner?.name || "Teacher",
+        teacherPicture: owner?.profilePicture || null,
+        students: c.members.length,
+      },
+      stats: {
+        avgMarks: avgOf(scoredPcts),
+        homeworkGraded: hwPerf.filter((h) => h.status === "graded").length,
+        homeworkTotal: hwPerf.length,
+        vivasCompleted: vivaPerf.filter((v) => v.status === "completed").length,
+        vivasTotal: vivaPerf.length,
+        docsCount: docs.length,
+        completionPct: allPerf.length ? Math.round((doneCount / allPerf.length) * 100) : null,
+      },
+      performance: allPerf.sort((a, b) => new Date(b.at) - new Date(a.at)),
+      homework,
+      vivas,
+      docs,
+      stream,
+    });
+  } catch (err) {
+    console.error("GET /student/classrooms/:id/overview:", err);
+    res.status(500).json({ success: false, message: "Failed to load classroom" });
+  }
+});
+
+/**
+ * GET /api/student/docs
+ * All documents assigned to this student across all joined classrooms (or direct grants),
+ * with sections, access modes, and classroom tags.
+ */
+router.get("/student/docs", async (req, res) => {
+  try {
+    const email = meEmail(req);
+    const [grants, classes] = await Promise.all([
+      SectionGrant.find({ grantedToEmail: email, status: "active" }).lean(),
+      joinedClassrooms(email),
+    ]);
+
+    const activeGrants = grants.filter((g) => (g.sections || []).length > 0);
+    const fileIds = activeGrants.map((g) => g.fileId).filter(isId);
+    const classIds = classes.map((c) => String(c._id));
+
+    const [files, sections, assigns] = await Promise.all([
+      UserFile.find({ _id: { $in: fileIds } }).select("fileName fileSize totalPages uploadedAt userId").lean(),
+      PermissionSection.find({ fileId: { $in: fileIds } }).sort({ order: 1, pageStart: 1 }).lean(),
+      ClassDocAssignment.find({ fileId: { $in: fileIds }, groupId: { $in: classIds } }).lean(),
+    ]);
+
+    const ownerIds = [...new Set(files.map((f) => f.userId).filter(isId))];
+    const owners = await User.find({ _id: { $in: ownerIds } }).select("name").lean();
+    const ownerBy = Object.fromEntries(owners.map((o) => [String(o._id), o.name]));
+    const classBy = Object.fromEntries(classes.map((c) => [String(c._id), c.name]));
+    const secBy = Object.fromEntries(sections.map((s) => [String(s._id), s]));
+    const grantByFile = Object.fromEntries(activeGrants.map((g) => [g.fileId, g]));
+
+    const docs = files.map((f) => {
+      const fid = String(f._id);
+      const grant = grantByFile[fid];
+      const docClasses = assigns
+        .filter((a) => a.fileId === fid && classBy[a.groupId])
+        .map((a) => ({ _id: a.groupId, name: classBy[a.groupId] }));
+
+      const grantedSections = (grant?.sections || [])
+        .map((gs) => {
+          const s = secBy[String(gs.sectionId)];
+          if (!s) return null;
+          return {
+            _id: String(s._id),
+            title: s.title,
+            pageStart: s.pageStart,
+            pageEnd: s.pageEnd,
+            parseStatus: s.parseStatus,
+            mode: gs.mode,
+          };
+        })
+        .filter(Boolean);
+
+      return {
+        _id: fid,
+        fileName: f.fileName,
+        fileSize: f.fileSize,
+        pages: f.totalPages || null,
+        uploadedAt: f.uploadedAt,
+        teacher: ownerBy[f.userId] || "Teacher",
+        classes: docClasses,
+        sections: grantedSections,
+      };
+    }).sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
+
+    res.json({
+      success: true,
+      docs,
+      classrooms: classes.map((c) => ({ _id: String(c._id), name: c.name })),
+    });
+  } catch (err) {
+    console.error("GET /student/docs:", err);
+    res.status(500).json({ success: false, message: "Failed to load docs" });
+  }
+});
+
+/**
+ * GET /api/student/results
+ * Complete student results: overall avg, written homework marks & feedback,
+ * voice viva scores & topic breakdown.
+ */
+router.get("/student/results", async (req, res) => {
+  try {
+    const email = meEmail(req);
+    const userId = meUserId(req);
+
+    const [classes, hwList, vivaList, hwSubs, sessions] = await Promise.all([
+      joinedClassrooms(email),
+      Homework.find({ studentEmails: email }).sort({ createdAt: -1 }).lean(),
+      VivaAssignment.find({ studentEmails: email }).sort({ createdAt: -1 }).lean(),
+      HomeworkSubmission.find({ email }).sort({ submittedAt: -1 }).lean(),
+      EvaluationSession.find({ $or: [{ userId }, { userEmail: email }] })
+        .select("assignmentId fileId sectionId status difficulty totalScore maxScore report questions.topicTitle questions.score completedAt createdAt")
+        .sort({ createdAt: -1 })
+        .lean(),
+    ]);
+
+    const classBy = Object.fromEntries(classes.map((c) => [String(c._id), c.name]));
+    const ownerIds = [...new Set([...hwList.map((h) => h.ownerId), ...vivaList.map((v) => v.ownerId)].filter(isId))];
+    const fileIds = [...new Set([...sessions.map((s) => s.fileId), ...vivaList.map((v) => v.fileId)].filter(isId))];
+
+    const [owners, files] = await Promise.all([
+      User.find({ _id: { $in: ownerIds } }).select("name").lean(),
+      UserFile.find({ _id: { $in: fileIds } }).select("fileName").lean(),
+    ]);
+
+    const ownerBy = Object.fromEntries(owners.map((o) => [String(o._id), o.name]));
+    const fileBy = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
+    const vivaBy = Object.fromEntries(vivaList.map((v) => [String(v._id), v]));
+    const subByHw = Object.fromEntries(hwSubs.map((s) => [String(s.homeworkId), s]));
+
+    const homework = hwList.map((h) => {
+      const s = subByHw[String(h._id)];
+      return {
+        _id: String(h._id),
+        title: h.title,
+        classroom: (h.groupIds || []).map((id) => classBy[id]).find(Boolean) || "Class",
+        teacher: ownerBy[h.ownerId] || "Teacher",
+        maxMarks: h.maxMarks,
+        marks: s?.marks ?? null,
+        pct: s?.marks != null ? pctOf(s.marks, h.maxMarks) : null,
+        feedback: s?.feedback || "",
+        status: s ? (s.marks != null ? "graded" : "submitted") : "pending",
+        submittedAt: s?.submittedAt || null,
+        gradedAt: s?.gradedAt || null,
+        dueAt: h.dueAt || null,
+      };
+    });
+
+    const vivas = sessions.map((s) => {
+      const a = s.assignmentId ? vivaBy[s.assignmentId] : null;
+      const maxScore = s.maxScore || (s.questions?.length || 5) * 10;
+      return {
+        sessionId: String(s._id),
+        assignmentId: s.assignmentId || null,
+        title: a ? String(a.title || "").replace(/^viva:\s*/i, "") : (fileBy[s.fileId] || "Practice Viva"),
+        fileName: fileBy[s.fileId] || "Doc",
+        sectionTitle: a?.sectionTitle || "",
+        classroom: a ? ((a.groupIds || []).map((id) => classBy[id]).find(Boolean) || "Class") : "Self-practice",
+        difficulty: s.difficulty,
+        status: s.status,
+        totalScore: s.totalScore ?? 0,
+        maxScore,
+        pct: s.status === "completed" ? pctOf(s.totalScore, maxScore) : null,
+        summary: s.report?.summary || "",
+        strengths: s.report?.strengths || [],
+        weakTopics: s.report?.weakTopics || [],
+        completedAt: s.completedAt || null,
+        createdAt: s.createdAt,
+      };
+    });
+
+    // Aggregate topic mastery from completed viva questions
+    const topicBuckets = new Map();
+    for (const s of sessions) {
+      if (s.status !== "completed") continue;
+      for (const q of s.questions || []) {
+        if (!q.topicTitle || q.score == null) continue;
+        const b = topicBuckets.get(q.topicTitle) || { topic: q.topicTitle, scores: [], fileName: fileBy[s.fileId] || "" };
+        b.scores.push(Math.round((q.score / 10) * 100));
+        topicBuckets.set(q.topicTitle, b);
+      }
+    }
+    const topics = [...topicBuckets.values()]
+      .map((b) => ({ topic: b.topic, fileName: b.fileName, avgPct: avgOf(b.scores), attempts: b.scores.length }))
+      .sort((a, b) => (a.avgPct ?? 0) - (b.avgPct ?? 0));
+
+    const hwPcts = homework.map((h) => h.pct).filter((x) => x != null);
+    const vivaPcts = vivas.map((v) => v.pct).filter((x) => x != null);
+
+    res.json({
+      success: true,
+      summary: {
+        overallAvg: avgOf([...hwPcts, ...vivaPcts]),
+        homeworkAvg: avgOf(hwPcts),
+        vivaAvg: avgOf(vivaPcts),
+        gradedHomework: hwPcts.length,
+        totalHomework: homework.length,
+        completedVivas: vivaPcts.length,
+      },
+      homework,
+      vivas,
+      topics,
+    });
+  } catch (err) {
+    console.error("GET /student/results:", err);
+    res.status(500).json({ success: false, message: "Failed to load results" });
+  }
+});
+
+/**
+ * GET /api/student/calendar?from=ISO&to=ISO&classId=...
+ * Events, assignment deadlines, and viva deadlines across all joined classrooms
+ * (or filtered to a single classroom).
+ */
+router.get("/student/calendar", async (req, res) => {
+  try {
+    const email = meEmail(req);
+    const from = req.query.from ? new Date(req.query.from) : new Date(Date.now() - 45 * 864e5);
+    const to = req.query.to ? new Date(req.query.to) : new Date(Date.now() + 90 * 864e5);
+    const classIdFilter = req.query.classId ? String(req.query.classId) : "";
+
+    const classes = await joinedClassrooms(email);
+    const targetClasses = classIdFilter ? classes.filter((c) => String(c._id) === classIdFilter) : classes;
+    const classIds = targetClasses.map((c) => String(c._id));
+    const classSet = new Set(classIds);
+
+    const classesOf = (ids = []) => {
+      const matched = targetClasses
+        .filter((c) => {
+          const cid = String(c._id);
+          const allIds = new Set([cid, ...(c.linkedGroups || [])]);
+          return ids.some((id) => allIds.has(String(id)));
+        })
+        .map((c) => String(c._id));
+      return matched;
+    };
+
+    const [events, hw, vivas] = await Promise.all([
+      ClassEvent.find({ classId: { $in: classIds }, startAt: { $gte: from, $lte: to } }).lean(),
+      Homework.find({ studentEmails: email, dueAt: { $gte: from, $lte: to } }).select("title dueAt groupIds maxMarks").lean(),
+      VivaAssignment.find({ studentEmails: email, dueAt: { $gte: from, $lte: to } }).select("title dueAt groupIds count difficulty").lean(),
+    ]);
+
+    const items = [
+      ...events
+        .filter((e) => classSet.has(String(e.classId)))
+        .map((e) => ({
+          kind: "event",
+          _id: String(e._id),
+          title: e.title,
+          at: e.startAt,
+          end: e.endAt || null,
+          location: e.location || "",
+          description: e.description || "",
+          classIds: [String(e.classId)],
+          href: `/student/classrooms/${e.classId}`,
+        })),
+      ...hw
+        .map((h) => ({ h, cids: classesOf(h.groupIds) }))
+        .filter(({ cids }) => !classIdFilter || cids.length > 0)
+        .map(({ h, cids }) => ({
+          kind: "assignment",
+          _id: String(h._id),
+          title: h.title,
+          at: h.dueAt,
+          meta: `${h.maxMarks} marks`,
+          classIds: cids,
+          href: cids[0] ? `/student/classrooms/${cids[0]}` : "/student/assignments",
+        })),
+      ...vivas
+        .map((v) => ({ v, cids: classesOf(v.groupIds) }))
+        .filter(({ cids }) => !classIdFilter || cids.length > 0)
+        .map(({ v, cids }) => ({
+          kind: "viva",
+          _id: String(v._id),
+          title: String(v.title || "").replace(/^viva:\s*/i, ""),
+          at: v.dueAt,
+          meta: `${v.count} questions · ${v.difficulty}`,
+          classIds: cids,
+          href: cids[0] ? `/student/classrooms/${cids[0]}` : "/student/assignments",
+        })),
+    ].sort((a, b) => new Date(a.at) - new Date(b.at));
+
+    res.json({
+      success: true,
+      items,
+      classrooms: classes.map((c) => ({ _id: String(c._id), name: c.name })),
+    });
+  } catch (err) {
+    console.error("GET /student/calendar:", err);
+    res.status(500).json({ success: false, message: "Failed to load calendar" });
+  }
+});
+
+export default router;
