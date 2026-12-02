@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard, School, FileText, Award, Bell, Check, X, CheckCheck,
+  LayoutDashboard, School, FileText, Award, CalendarDays, Bell, Check, X, CheckCheck,
   LogOut, PanelLeftClose, Search, Menu, Mail, UserMinus, Mic,
 } from "lucide-react";
 import api from "@/lib/axios/api";
@@ -76,6 +76,13 @@ export const STUDENT_SECTIONS: Section[] = [
         ],
       },
     ],
+  },
+  {
+    id: "calendar",
+    label: "Calendar",
+    Icon: CalendarDays,
+    base: `${S}/calendar`,
+    groups: [],
   },
 ];
 
@@ -314,13 +321,13 @@ export default function StudentShell({ children }: { children: React.ReactNode }
     <div className="app-surface h-[100dvh] w-full flex bg-paper text-char font-sans antialiased overflow-hidden">
       <div className="hidden md:flex h-full">
         {rail}
-        {panelOpen && panel}
+        {panelOpen && active.groups.length > 0 && panel}
       </div>
 
       {mobileOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">
           {rail}
-          {panel}
+          {active.groups.length > 0 && panel}
           <button aria-label="Close menu" className="flex-1 bg-char/30" onClick={() => setMobileOpen(false)} />
         </div>
       )}

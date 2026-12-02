@@ -15,6 +15,8 @@ import express from "express";
 import multer from "multer";
 import mongoose from "mongoose";
 import EvaluationSession from "./evaluationSession.js";
+import VivaAssignment from "./vivaAssignment.js";
+import UserFile from "../models/userFile.js";
 import { speechToText } from "./speechToText.js";
 import { textToSpeech } from "./textToSpeech.js";
 import { paginate } from "../middleware/paginate.js";
@@ -100,7 +102,22 @@ router.get("/evaluation/:sessionId", validId, async (req, res) => {
   try {
     const session = await EvaluationSession.findOne({ _id: req.params.sessionId, userId: String(req.user.userId) });
     if (!session) return res.status(404).json({ success: false, message: "Viva session not found" });
-    res.json({ success: true, session: publicView(session) });
+    const [file, assignment] = await Promise.all([
+      mongoose.isValidObjectId(session.fileId) ? UserFile.findById(session.fileId).select("fileName").lean() : null,
+      session.assignmentId && mongoose.isValidObjectId(session.assignmentId)
+        ? VivaAssignment.findById(session.assignmentId).select("title sectionTitle dueAt").lean()
+        : null,
+    ]);
+    res.json({
+      success: true,
+      session: {
+        ...publicView(session),
+        title: assignment ? String(assignment.title || "").replace(/^viva:\s*/i, "") : (file?.fileName || "Voice Viva"),
+        fileName: file?.fileName || "",
+        sectionTitle: assignment?.sectionTitle || "",
+        dueAt: assignment?.dueAt || null,
+      },
+    });
   } catch (err) {
     fail(res, err, "Could not load viva");
   }

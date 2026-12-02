@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Award, FilePen, Mic, BarChart3, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import { Award, FilePen, Mic, BarChart3, CheckCircle2, Play } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 
@@ -51,7 +52,7 @@ export default function StudentResultsPage() {
   const { summary, homework, vivas, topics } = data;
 
   return (
-    <div className="max-w-6xl mx-auto px-6 lg:px-10 py-8 space-y-6">
+    <div className="w-full px-5 lg:px-8 py-6 space-y-6">
       <div>
         <p className="font-label text-[11px] uppercase tracking-[0.2em] text-rust">Results</p>
         <h1 className="font-label font-bold text-3xl tracking-tight mt-1">Marks &amp; Performance</h1>
@@ -149,13 +150,23 @@ export default function StudentResultsPage() {
                       <p className="font-medium text-sm">{v.title}</p>
                       <p className="text-xs text-stone">{v.classroom} · {v.fileName}{v.sectionTitle ? ` · ${v.sectionTitle}` : ""} · {v.difficulty}</p>
                     </div>
-                    <div className="text-right shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
                       {v.pct != null ? (
-                        <span className="font-label text-xs rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2.5 py-1">
-                          {v.totalScore}/{v.maxScore} ({v.pct}%)
-                        </span>
+                        <>
+                          <span className="font-label text-xs rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2.5 py-1">
+                            {v.totalScore}/{v.maxScore} ({v.pct}%)
+                          </span>
+                          <Link href={`/student/vivas/${v.sessionId}/report`} className="font-label text-xs rounded-lg border border-line bg-paper px-3 py-1.5 hover:border-rust hover:text-rust">
+                            View Report
+                          </Link>
+                        </>
                       ) : (
-                        <span className="font-label text-[11px] px-2.5 py-1 rounded-full bg-rust/10 text-rust">{v.status}</span>
+                        <>
+                          <span className="font-label text-[11px] px-2.5 py-1 rounded-full bg-rust/10 text-rust">{v.status}</span>
+                          <Link href={`/student/vivas/${v.sessionId}`} className="font-label text-xs rounded-lg bg-[#6b5ca5] text-white px-3 py-1.5 inline-flex items-center gap-1 hover:opacity-90">
+                            <Play size={12} /> Resume
+                          </Link>
+                        </>
                       )}
                     </div>
                   </div>

@@ -1,22 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   LayoutDashboard, MessageSquare, BarChart3, FileText, Award, Pin, Send,
   CalendarDays, Mic, FilePen, Users, ArrowLeft, BookOpen, Upload, CheckCircle2,
-  ChevronDown, ArrowRight,
+  ChevronDown, ArrowRight, Play,
 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
+import StudentCalendarView from "@/components/student/StudentCalendarView";
 
-type Tab = "overview" | "stream" | "assignments" | "vivas" | "docs" | "performance";
+type Tab = "overview" | "stream" | "assignments" | "vivas" | "docs" | "students" | "performance" | "calendar";
 
 type StreamComment = { _id: string; name: string; email: string; role: string; text: string; at: string };
 type StreamItem = {
   kind: string; _id: string; title?: string; text?: string; meta?: string;
   pinned?: boolean; dueAt?: string | null; at: string; href?: string;
+  status?: string; score?: number | null; maxScore?: number; pct?: number | null; sessionId?: string | null;
   comments?: StreamComment[];
 };
 
@@ -48,6 +50,7 @@ type PerfItem = {
 
 type ClassData = {
   classroom: { _id: string; name: string; description: string; teacher: string; students: number };
+  studentsList?: { name: string; email: string }[];
   stats: { avgMarks: number | null; homeworkGraded: number; homeworkTotal: number; vivasCompleted: number; vivasTotal: number; docsCount: number; completionPct: number | null };
   performance: PerfItem[];
   homework: HomeworkItem[];
@@ -64,7 +67,9 @@ const MODE_LABEL: Record<string, string> = {
 
 export default function StudentClassroomDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview");
+  const [startingViva, setStartingViva] = useState<string | null>(null);
   const [data, setData] = useState<ClassData | null>(null);
   const [err, setErr] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -135,13 +140,13 @@ export default function StudentClassroomDetailPage() {
 
   if (!data) return <div className="py-20 flex justify-center"><Loader size={36} label="Loading classroom" /></div>;
 
-  const { classroom, stats, performance, homework = [], vivas = [], docs, stream } = data;
+  const { classroom, studentsList = [], stats, performance, homework = [], vivas = [], docs, stream } = data;
   const upcoming = [...homework.map((h) => ({ ...h, kind: "homework" as const })), ...vivas.map((v) => ({ ...v, kind: "viva" as const }))]
     .filter((x) => x.dueAt && x.status === "pending")
     .sort((a, b) => new Date(a.dueAt!).getTime() - new Date(b.dueAt!).getTime());
 
   return (
-    <div className="max-w-6xl mx-auto px-6 lg:px-10 py-8 space-y-6">
+    <div className="w-full px-5 lg:px-8 py-6 space-y-6">
       <input ref={fileRef} type="file" hidden accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => uploadHw(e.target.files?.[0])} />
 
       {/* Header */}
@@ -175,7 +180,9 @@ export default function StudentClassroomDetailPage() {
           ["assignments", `Assignments (${homework.length})`, FilePen],
           ["vivas", `Vivas (${vivas.length})`, Mic],
           ["docs", `Docs (${docs.length})`, FileText],
+          ["students", `Students (${studentsList.length || classroom.students})`, Users],
           ["performance", "Performance", BarChart3],
+          ["calendar", "Calendar", CalendarDays],
         ] as const).map(([k, label, Icon]) => (
           <button
             key={k}
@@ -296,14 +303,29 @@ export default function StudentClassroomDetailPage() {
                         {item.kind === "viva" ? <Mic size={16} /> : item.kind === "assignment" ? <FilePen size={16} /> : item.kind === "doc" ? <FileText size={16} /> : item.kind === "event" ? <CalendarDays size={16} /> : <MessageSquare size={16} />}
                       </span>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-label text-[10px] uppercase tracking-wider text-rust">{item.kind}</span>
                           {item.pinned && <span className="font-label text-[10px] text-stone inline-flex items-center gap-0.5"><Pin size={10} /> Pinned</span>}
+                          {(item.status === "completed" || item.status === "graded") && (
+                            <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] inline-flex items-center gap-1">
+                              <CheckCircle2 size={10} /> Completed{item.pct != null ? ` · ${item.score}/${item.maxScore} (${item.pct}%)` : ""}
+                            </span>
+                          )}
+                          {item.status === "submitted" && (
+                            <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-char/10 text-char">Submitted</span>
+                          )}
                         </div>
                         {item.title && <p className="font-semibold mt-0.5">{item.title}</p>}
                         {item.text && <p className="text-sm whitespace-pre-wrap mt-1">{item.text}</p>}
                         {item.meta && <p className="text-xs text-stone mt-1">{item.meta}</p>}
-                        {item.dueAt && <p className="text-xs text-rust mt-1">Due {new Date(item.dueAt).toLocaleString()}</p>}
+                        {item.dueAt && item.status !== "completed" && item.status !== "graded" && (
+                          <p className="text-xs text-rust mt-1">Due {new Date(item.dueAt).toLocaleString()}</p>
+                        )}
+                        {item.kind === "viva" && item.status === "completed" && item.sessionId && (
+                          <Link href={`/student/vivas/${item.sessionId}/report`} className="inline-block mt-1.5 font-label text-xs text-rust hover:underline">
+                            View Full Report →
+                          </Link>
+                        )}
                       </div>
                     </div>
                     <span className="font-label text-[11px] text-stone shrink-0">{new Date(item.at).toLocaleDateString()}</span>
@@ -411,13 +433,37 @@ export default function StudentClassroomDetailPage() {
                     {v.dueAt ? ` · due ${new Date(v.dueAt).toLocaleDateString()}` : ""}
                   </p>
                 </div>
-                <div className="text-right shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   {v.pct != null ? (
-                    <span className="font-label text-xs rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2.5 py-1">
-                      {v.score}/{v.maxScore} ({v.pct}%)
-                    </span>
+                    <>
+                      <span className="font-label text-xs rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2.5 py-1">
+                        {v.score}/{v.maxScore} ({v.pct}%)
+                      </span>
+                      {v.sessionId && (
+                        <Link href={`/student/vivas/${v.sessionId}/report`} className="font-label text-xs rounded-lg border border-line bg-paper px-3 py-1.5 hover:border-rust hover:text-rust">
+                          View Report
+                        </Link>
+                      )}
+                    </>
                   ) : (
-                    <span className="font-label text-[11px] px-2.5 py-1 rounded-full bg-rust/10 text-rust uppercase">{v.status}</span>
+                    <button
+                      type="button"
+                      disabled={startingViva === v._id}
+                      onClick={async () => {
+                        setStartingViva(v._id);
+                        try {
+                          const { data: res } = await api.post(`/api/evaluation/assignments/${v._id}/start`);
+                          const sid = res?.session?._id || res?.session?.sessionId;
+                          if (sid) router.push(`/student/vivas/${sid}`);
+                        } finally {
+                          setStartingViva(null);
+                        }
+                      }}
+                      className="font-label text-xs rounded-lg bg-[#6b5ca5] text-white px-3.5 py-1.5 inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer disabled:opacity-50"
+                    >
+                      {startingViva === v._id ? <Loader size={12} /> : <Play size={12} />}
+                      {v.status === "in_progress" ? "Resume Viva" : "Start Viva"}
+                    </button>
                   )}
                 </div>
               </div>
@@ -460,7 +506,28 @@ export default function StudentClassroomDetailPage() {
         </div>
       )}
 
-      {/* 6. PERFORMANCE TAB */}
+      {/* 6. STUDENTS TAB */}
+      {tab === "students" && (
+        <div className="card divide-y divide-line">
+          {studentsList.length === 0 ? (
+            <p className="p-6 text-sm text-stone">No students in this classroom yet.</p>
+          ) : (
+            studentsList.map((st) => (
+              <div key={st.email} className="p-4 flex items-center gap-3">
+                <span className="w-9 h-9 rounded-full bg-rust/10 text-rust font-label text-xs font-bold flex items-center justify-center shrink-0">
+                  {(st.name || st.email || "S")[0].toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium truncate">{st.name || st.email.split("@")[0]}</p>
+                  <p className="text-xs text-stone truncate">{st.email}</p>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* 7. PERFORMANCE TAB */}
       {tab === "performance" && (
         <div className="card divide-y divide-line">
           {performance.length === 0 ? (
@@ -494,6 +561,11 @@ export default function StudentClassroomDetailPage() {
             ))
           )}
         </div>
+      )}
+
+      {/* 7. CLASS CALENDAR TAB */}
+      {tab === "calendar" && (
+        <StudentCalendarView initialClassId={classroom._id} lockClass />
       )}
     </div>
   );

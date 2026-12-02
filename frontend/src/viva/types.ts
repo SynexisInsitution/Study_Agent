@@ -75,6 +75,11 @@ export type VivaSession = {
   totalQuestions: number;
   totalScore: number;
   maxScore: number;
+  topics?: string[];
+  title?: string;
+  fileName?: string;
+  sectionTitle?: string;
+  dueAt?: string | null;
   currentQuestion: { index: number; topic: string; question: string } | null;
   answered: AnsweredQuestion[];
   report: Report | null;

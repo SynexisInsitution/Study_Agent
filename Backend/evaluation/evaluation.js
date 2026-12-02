@@ -64,6 +64,7 @@ export function publicView(session) {
     totalQuestions: s.questions.length,
     totalScore: s.totalScore,
     maxScore: s.maxScore,
+    topics: [...new Set((s.questions || []).map((q) => q.topicTitle).filter(Boolean))],
     currentQuestion:
       s.status === "in_progress" && s.questions[s.currentIndex]
         ? { index: s.currentIndex, topic: s.questions[s.currentIndex].topicTitle, question: s.questions[s.currentIndex].question }

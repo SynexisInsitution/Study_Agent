@@ -25,7 +25,14 @@ export function LiveVivaScreen({ sessionId }: { sessionId: string }) {
   const s = v.session;
   const started = v.phase !== "ready";
   const finished = s?.status === "completed";
-  const exit = () => router.push("/home");
+  const exit = () => {
+    try {
+      const role = JSON.parse(localStorage.getItem("user") || "{}")?.role;
+      router.push(role === "teacher" || role === "institution_admin" ? "/teacher/vivas" : "/student/assignments");
+    } catch {
+      router.push("/student/assignments");
+    }
+  };
 
   return (
     <div ref={boxRef} className="fixed inset-0 z-50 bg-neutral-950 text-white flex flex-col">
@@ -62,7 +69,30 @@ export function LiveVivaScreen({ sessionId }: { sessionId: string }) {
             <div className="w-20 h-20 mx-auto rounded-full bg-teal-600/20 flex items-center justify-center mb-6">
               <Mic size={36} className="text-teal-400" />
             </div>
-            <h1 className="text-2xl font-bold mb-3">Ready for your viva?</h1>
+            <h1 className="text-2xl font-bold mb-2">{s?.title || "Ready for your viva?"}</h1>
+            {s && (
+              <p className="text-sm text-neutral-400 mb-5">
+                {s.fileName ? `${s.fileName}` : ""}
+                {s.sectionTitle ? ` · ${s.sectionTitle}` : ""}
+                {` · ${s.totalQuestions} questions · ${s.difficulty} · ${s.answerTimeSec || 90}s per answer`}
+              </p>
+            )}
+
+            {s?.topics && s.topics.length > 0 && (
+              <div className="text-left bg-neutral-900 border border-neutral-800 rounded-xl p-4 mb-4">
+                <p className="text-xs uppercase tracking-wider text-teal-400 font-semibold mb-2.5">
+                  Topics covered in this viva ({s.topics.length})
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {s.topics.map((t, i) => (
+                    <span key={`${t}-${i}`} className="text-xs px-2.5 py-1 rounded-lg bg-neutral-800 border border-neutral-700 text-neutral-200">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <ul className="text-neutral-300 text-sm space-y-2 text-left bg-neutral-900 border border-neutral-800 rounded-xl p-5 mb-6">
               <li>• The examiner will ask questions out loud. Answer by speaking.</li>
               <li>• Press <b>Done</b> when you finish, or pause for a few seconds.</li>
@@ -205,8 +235,25 @@ function Report({ session, onExit }: { session: VivaSession; onExit: () => void 
         ))}
       </div>
 
-      <div className="text-center mt-8">
-        <button onClick={onExit} className="px-6 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-500 font-semibold">Back to book</button>
+      <div className="flex items-center justify-center gap-3 mt-8">
+        <button
+          onClick={() => {
+            try {
+              const role = JSON.parse(localStorage.getItem("user") || "{}")?.role;
+              if (role !== "teacher" && role !== "institution_admin") {
+                window.location.href = `/student/vivas/${session.sessionId}/report`;
+                return;
+              }
+            } catch {}
+            onExit();
+          }}
+          className="px-6 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-500 font-semibold cursor-pointer"
+        >
+          View Full Report
+        </button>
+        <button onClick={onExit} className="px-5 py-2.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 font-semibold cursor-pointer">
+          Back
+        </button>
       </div>
     </div>
   );

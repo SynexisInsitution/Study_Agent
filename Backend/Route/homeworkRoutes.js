@@ -266,16 +266,26 @@ router.get("/student/homework", paginate("homework"), async (req, res) => {
     const email = meEmail(req);
     const list = await Homework.find({ studentEmails: email }).sort({ createdAt: -1 }).lean();
     const subs = await HomeworkSubmission.find({ email, homeworkId: { $in: list.map((h) => String(h._id)) } }).lean();
-    const owners = await User.find({ _id: { $in: [...new Set(list.map((h) => h.ownerId))].filter(isId) } }).select("name").lean();
+    const [owners, groups] = await Promise.all([
+      User.find({ _id: { $in: [...new Set(list.map((h) => h.ownerId))].filter(isId) } }).select("name").lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).select("name linkedGroups").lean(),
+    ]);
     const ownerName = Object.fromEntries(owners.map((o) => [String(o._id), o.name]));
+    const classOf = (gids = []) => {
+      const g = groups.find((c) => gids.includes(String(c._id)) || (c.linkedGroups || []).some((lg) => gids.includes(lg)));
+      return g ? { _id: String(g._id), name: g.name } : null;
+    };
     res.json({
       success: true,
       homework: list.map((h) => {
         const s = subs.find((x) => x.homeworkId === String(h._id));
+        const cls = classOf(h.groupIds);
         return {
           _id: String(h._id), title: h.title, instructions: h.instructions, questions: h.questions.map((q) => q.text), answerMode: h.answerMode || "file",
           announcements: (h.announcements || []).map((a) => ({ text: a.text, at: a.at })).reverse(), maxMarks: h.maxMarks, dueAt: h.dueAt, createdAt: h.createdAt,
-          teacher: ownerName[h.ownerId] || "",
+          teacher: ownerName[h.ownerId] || "Teacher",
+          classroom: cls?.name || "",
+          classroomId: cls?._id || "",
           submission: s ? { _id: String(s._id), fileName: s.fileName, submittedAt: s.submittedAt, marks: s.marks, feedback: s.feedback,
             answers: (s.answers || []).map((x) => ({ qIndex: x.qIndex, text: x.text, fileName: x.fileName, hasFile: !!x.s3Key })) } : null,
         };

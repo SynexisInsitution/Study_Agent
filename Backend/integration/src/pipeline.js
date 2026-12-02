@@ -84,7 +84,6 @@ export async function extractPagesText(buffer, pageStart, pageEnd) {
   }
   return { pages, totalPages, start, end };
 }
-
 /**
  * Chunk page texts by max char length while tracking the page range each chunk
  * spans. Prefers page boundaries; hard-splits a single oversized page.

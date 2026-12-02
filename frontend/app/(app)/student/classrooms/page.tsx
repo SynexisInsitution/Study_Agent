@@ -39,7 +39,7 @@ export default function StudentClassroomsPage() {
   if (!classes) return <div className="py-20 flex justify-center"><Loader size={36} label="Loading classes" /></div>;
 
   return (
-    <div className="max-w-6xl mx-auto px-6 lg:px-10 py-8 space-y-6">
+    <div className="w-full px-5 lg:px-8 py-6 space-y-6">
       <div>
         <p className="font-label text-[11px] uppercase tracking-[0.2em] text-rust">Classes</p>
         <h1 className="font-label font-bold text-3xl tracking-tight mt-1">My Classrooms</h1>

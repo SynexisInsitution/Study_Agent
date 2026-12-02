@@ -9,7 +9,7 @@ import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
 import { Loader } from "@/components/brand/Logo";
 
 type HW = {
-  _id: string; title: string; instructions: string; questions: string[]; answerMode?: "file" | "per_question"; announcements?: { text: string; at: string }[]; maxMarks: number; dueAt: string | null; teacher: string;
+  _id: string; title: string; instructions: string; questions: string[]; answerMode?: "file" | "per_question"; announcements?: { text: string; at: string }[]; maxMarks: number; dueAt: string | null; createdAt?: string; teacher: string; classroom?: string; classroomId?: string;
   submission: { _id: string; fileName: string; submittedAt: string; marks: number | null; feedback: string; answers?: { qIndex: number; text: string; fileName: string; hasFile: boolean }[] } | null;
 };
 
@@ -104,20 +104,33 @@ export default function StudentHomework() {
         const overdue = !s && h.dueAt && new Date(h.dueAt) < new Date();
         return (
           <div key={h._id} className="p-4 text-sm">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="w-9 h-9 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><FilePen size={16} /></span>
               <button onClick={() => setOpen(ex ? "" : h._id)} className="min-w-0 flex-1 text-left cursor-pointer">
-                <p className="font-medium truncate flex items-center gap-1">{h.title} <ChevronDown size={13} className={`text-stone transition-transform ${ex ? "rotate-180" : ""}`} /></p>
-                <p className={`text-xs ${overdue ? "text-rust" : "text-stone"}`}>{h.teacher}{h.dueAt ? ` · due ${new Date(h.dueAt).toLocaleString()}` : ""} · {h.maxMarks} marks</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium truncate flex items-center gap-1">{h.title} <ChevronDown size={13} className={`text-stone transition-transform ${ex ? "rotate-180" : ""}`} /></p>
+                  {h.classroom && <span className="font-label text-[10px] px-2 py-0.5 rounded-md border border-line bg-paper text-char">{h.classroom}</span>}
+                </div>
+                <p className={`text-xs mt-0.5 ${overdue ? "text-rust" : "text-stone"}`}>
+                  By {h.teacher || "Teacher"}
+                  {h.createdAt ? ` · assigned ${new Date(h.createdAt).toLocaleDateString()}` : ""}
+                  {h.dueAt ? ` · due ${new Date(h.dueAt).toLocaleString()}` : " · no due date"}
+                  {` · ${h.questions.length} question${h.questions.length === 1 ? "" : "s"} · ${h.maxMarks} marks`}
+                </p>
               </button>
-              {s?.marks != null ? <span className="text-[11px] font-label rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2 py-0.5 inline-flex items-center gap-1"><CheckCircle2 size={11} /> {s.marks}/{h.maxMarks}</span>
-                : h.answerMode === "per_question"
-                  ? <button onClick={() => setOpen(h._id)} className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer">
-                      <FilePen size={12} /> {s?.answers?.length ? `${s.answers.length}/${h.questions.length} answered` : "Answer"}
-                    </button>
-                  : <button onClick={() => pick(h._id)} disabled={busy === h._id} className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
-                    {busy === h._id ? <Loader size={12} /> : <Upload size={12} />} {s ? "Re-upload" : "Upload answer"}
-                  </button>}
+              <div className="flex items-center gap-2 shrink-0">
+                <button type="button" onClick={() => setOpen(ex ? "" : h._id)} className="font-label text-xs rounded-lg border border-line bg-paper px-2.5 py-1.5 hover:border-rust cursor-pointer">
+                  {ex ? "Hide" : "Open"}
+                </button>
+                {s?.marks != null ? <span className="text-[11px] font-label rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2 py-0.5 inline-flex items-center gap-1"><CheckCircle2 size={11} /> {s.marks}/{h.maxMarks}</span>
+                  : h.answerMode === "per_question"
+                    ? <button onClick={() => setOpen(h._id)} className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer">
+                        <FilePen size={12} /> {s?.answers?.length ? `${s.answers.length}/${h.questions.length} answered` : "Answer"}
+                      </button>
+                    : <button onClick={() => pick(h._id)} disabled={busy === h._id} className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                      {busy === h._id ? <Loader size={12} /> : <Upload size={12} />} {s ? "Re-upload" : "Upload answer"}
+                    </button>}
+              </div>
             </div>
             {(ex || msg[h._id]) && (
               <div className="mt-3 pl-12 space-y-2">

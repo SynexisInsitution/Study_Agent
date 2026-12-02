@@ -6,6 +6,7 @@ import UserFile from "../models/userFile.js";
 import User from "../models/user.js";
 import PermissionSection from "../models/permissionSection.js";
 import SectionGrant from "../models/sectionGrant.js";
+import Topic from "../models/topic.js";
 import ClassDocAssignment from "../models/classDocAssignment.js";
 import VivaAssignment from "../evaluation/vivaAssignment.js";
 import EvaluationSession from "../evaluation/evaluationSession.js";
@@ -60,7 +61,7 @@ router.get("/student/overview", async (req, res) => {
     const [hwSubs, vivaSessions, files] = await Promise.all([
       HomeworkSubmission.find({ homeworkId: { $in: hwIds }, email }).lean(),
       EvaluationSession.find({ $or: [{ userId }, { userEmail: email }], ...(vivaIds.length ? {} : { assignmentId: null }) })
-        .select("assignmentId fileId status totalScore maxScore completedAt createdAt")
+        .select("assignmentId fileId status totalScore maxScore currentIndex questions.answeredAt completedAt createdAt")
         .sort({ createdAt: -1 })
         .lean(),
       UserFile.find({ _id: { $in: fileIds } }).select("fileName").lean(),
@@ -70,6 +71,7 @@ router.get("/student/overview", async (req, res) => {
     const fileBy = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
     const subByHw = Object.fromEntries(hwSubs.map((s) => [String(s.homeworkId), s]));
     const classNameBy = Object.fromEntries(classes.map((c) => [String(c._id), c.name]));
+    const classTeacherBy = Object.fromEntries(classes.map((c) => [String(c._id), ownerBy[c.ownerId]?.name || "Teacher"]));
 
     // Best completed session or latest in-progress session per viva assignment
     const sessionsByViva = new Map();
@@ -107,7 +109,7 @@ router.get("/student/overview", async (req, res) => {
         const list = sessionsByViva.get(String(v._id)) || [];
         const completed = list.filter((x) => x.status === "completed");
         const best = completed.sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0))[0];
-        const inProg = list.find((x) => x.status === "in_progress");
+        const inProg = list.find((x) => x.status === "in_progress" && ((x.currentIndex || 0) > 0 || (x.questions || []).some((q) => q.answeredAt)));
         const status = best ? "completed" : inProg ? "in_progress" : "pending";
         const maxScore = best?.maxScore || v.count * 10;
         const pct = best ? pctOf(best.totalScore, maxScore) : null;
@@ -117,8 +119,12 @@ router.get("/student/overview", async (req, res) => {
           kind: "viva",
           title: String(v.title || "").replace(/^viva:\s*/i, ""),
           classroom: clsName,
+          teacher: ownerBy[v.ownerId]?.name || (v.groupIds || []).map((id) => classTeacherBy[id]).find(Boolean) || "Teacher",
           fileName: fileBy[v.fileId] || "Doc",
           sectionTitle: v.sectionTitle || "",
+          count: v.count,
+          difficulty: v.difficulty,
+          answerTimeSec: v.answerTimeSec || 90,
           groupIds: v.groupIds || [],
           dueAt: v.dueAt || null,
           createdAt: v.createdAt,
@@ -217,7 +223,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
       PermissionSection.find({ _id: { $in: sectionIds } }).select("title pageStart pageEnd parseStatus").lean(),
       HomeworkSubmission.find({ homeworkId: { $in: hwList.map((h) => String(h._id)) }, email }).lean(),
       EvaluationSession.find({ $or: [{ userId }, { userEmail: email }], assignmentId: { $in: vivaList.map((v) => String(v._id)) } })
-        .select("assignmentId status totalScore maxScore completedAt createdAt")
+        .select("assignmentId status totalScore maxScore currentIndex questions.answeredAt completedAt createdAt")
         .sort({ createdAt: -1 })
         .lean(),
     ]);
@@ -239,16 +245,18 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
           const effectiveMode = ov ? ov.mode : (grantModes[sid] || s.mode);
           if (effectiveMode === "none") return null;
           const info = secMap[sid];
+          if (!info || info.parseStatus !== "parsed") return null;
           return {
             _id: sid,
-            title: info?.title || "Section",
-            pageStart: info?.pageStart || 1,
-            pageEnd: info?.pageEnd || 1,
-            parseStatus: info?.parseStatus || "unparsed",
+            title: info.title || "Section",
+            pageStart: info.pageStart || 1,
+            pageEnd: info.pageEnd || 1,
+            parseStatus: info.parseStatus || "unparsed",
             mode: effectiveMode,
           };
         })
         .filter(Boolean);
+      if (!secs.length) return null;
       return {
         _id: d.fileId,
         fileName: f?.fileName || "Document",
@@ -256,7 +264,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
         assignedAt: d.createdAt,
         sections: secs,
       };
-    });
+    }).filter(Boolean);
 
     // Performance & detailed items in this class
     const homework = hwList.map((h) => {
@@ -290,7 +298,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
       const attempts = vivaSessions.filter((s) => s.assignmentId === String(v._id));
       const completed = attempts.filter((s) => s.status === "completed");
       const best = completed.sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0))[0];
-      const inProg = attempts.find((s) => s.status === "in_progress");
+      const inProg = attempts.find((s) => s.status === "in_progress" && ((s.currentIndex || 0) > 0 || (s.questions || []).some((q) => q.answeredAt)));
       const maxScore = best?.maxScore || v.count * 10;
       return {
         _id: String(v._id),
@@ -320,10 +328,18 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
     const doneCount = allPerf.filter((p) => p.status === "graded" || p.status === "submitted" || p.status === "completed").length;
 
     // Stream items (announcements + assignments + vivas + events + docs)
+    const hwById = Object.fromEntries(homework.map((h) => [h._id, h]));
+    const vivaById = Object.fromEntries(vivas.map((v) => [v._id, v]));
     const stream = [
       ...ann.map((a) => ({ kind: "announcement", _id: String(a._id), text: a.text, pinned: a.pinned, at: a.createdAt, editedAt: a.updatedAt > a.createdAt ? a.updatedAt : null })),
-      ...hwList.map((h) => ({ kind: "assignment", _id: String(h._id), title: h.title, meta: `${h.questions.length} question${h.questions.length === 1 ? "" : "s"} · ${h.maxMarks} marks`, dueAt: h.dueAt, at: h.createdAt, href: "/student/assignments" })),
-      ...vivaList.map((v) => ({ kind: "viva", _id: String(v._id), title: v.title, meta: `${fileMap[v.fileId]?.fileName || "Doc"}${v.sectionTitle ? ` · ${v.sectionTitle}` : ""} · ${v.count} questions · ${v.difficulty}`, dueAt: v.dueAt, at: v.createdAt, href: "/student/assignments" })),
+      ...hwList.map((h) => {
+        const hp = hwById[String(h._id)];
+        return { kind: "assignment", _id: String(h._id), title: h.title, meta: `${h.questions.length} question${h.questions.length === 1 ? "" : "s"} · ${h.maxMarks} marks`, dueAt: h.dueAt, at: h.createdAt, status: hp?.status || "pending", score: hp?.score ?? null, maxScore: h.maxMarks, pct: hp?.pct ?? null, href: "/student/assignments" };
+      }),
+      ...vivaList.map((v) => {
+        const vp = vivaById[String(v._id)];
+        return { kind: "viva", _id: String(v._id), title: v.title, meta: `${fileMap[v.fileId]?.fileName || "Doc"}${v.sectionTitle ? ` · ${v.sectionTitle}` : ""} · ${v.count} questions · ${v.difficulty}`, dueAt: v.dueAt, at: v.createdAt, status: vp?.status || "pending", score: vp?.score ?? null, maxScore: vp?.maxScore ?? v.count * 10, pct: vp?.pct ?? null, sessionId: vp?.sessionId || null, href: "/student/assignments" };
+      }),
       ...events.map((e) => ({ kind: "event", _id: String(e._id), title: e.title, description: e.description, location: e.location, startAt: e.startAt, endAt: e.endAt, dueAt: e.startAt, at: e.createdAt, meta: e.location || "" })),
       ...docs.map((d) => ({ kind: "doc", _id: String(d._id), title: d.fileName, meta: `${d.sections.length} section${d.sections.length === 1 ? "" : "s"} shared`, at: d.assignedAt, href: `/student/docs` })),
     ];
@@ -333,6 +349,10 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
         .map((cm) => ({ _id: String(cm._id), name: cm.authorName || cm.authorEmail, email: cm.authorEmail, role: cm.role, text: cm.text, at: cm.createdAt }));
     });
     stream.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.at) - new Date(a.at));
+
+    const studentsList = (c.members || [])
+      .map((m) => ({ name: m.name || "", email: m.email }))
+      .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
 
     res.json({
       success: true,
@@ -344,6 +364,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
         teacherPicture: owner?.profilePicture || null,
         students: c.members.length,
       },
+      studentsList,
       stats: {
         avgMarks: avgOf(scoredPcts),
         homeworkGraded: hwPerf.filter((h) => h.status === "graded").length,
@@ -382,10 +403,11 @@ router.get("/student/docs", async (req, res) => {
     const fileIds = activeGrants.map((g) => g.fileId).filter(isId);
     const classIds = classes.map((c) => String(c._id));
 
-    const [files, sections, assigns] = await Promise.all([
+    const [files, sections, assigns, topics] = await Promise.all([
       UserFile.find({ _id: { $in: fileIds } }).select("fileName fileSize totalPages uploadedAt userId").lean(),
       PermissionSection.find({ fileId: { $in: fileIds } }).sort({ order: 1, pageStart: 1 }).lean(),
       ClassDocAssignment.find({ fileId: { $in: fileIds }, groupId: { $in: classIds } }).lean(),
+      Topic.find({ fileId: { $in: fileIds }, level: 0 }).select("sectionId title").lean(),
     ]);
 
     const ownerIds = [...new Set(files.map((f) => f.userId).filter(isId))];
@@ -405,7 +427,9 @@ router.get("/student/docs", async (req, res) => {
       const grantedSections = (grant?.sections || [])
         .map((gs) => {
           const s = secBy[String(gs.sectionId)];
-          if (!s) return null;
+          if (!s || gs.mode === "none") return null;
+          const secTopics = topics.filter((t) => String(t.sectionId) === String(s._id)).map((t) => t.title);
+          if (!secTopics.length) return null;
           return {
             _id: String(s._id),
             title: s.title,
@@ -413,9 +437,12 @@ router.get("/student/docs", async (req, res) => {
             pageEnd: s.pageEnd,
             parseStatus: s.parseStatus,
             mode: gs.mode,
+            topics: secTopics,
           };
         })
         .filter(Boolean);
+
+      if (!grantedSections.length) return null;
 
       return {
         _id: fid,
@@ -427,7 +454,7 @@ router.get("/student/docs", async (req, res) => {
         classes: docClasses,
         sections: grantedSections,
       };
-    }).sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
+    }).filter(Boolean).sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
 
     res.json({
       success: true,
@@ -456,7 +483,7 @@ router.get("/student/results", async (req, res) => {
       VivaAssignment.find({ studentEmails: email }).sort({ createdAt: -1 }).lean(),
       HomeworkSubmission.find({ email }).sort({ submittedAt: -1 }).lean(),
       EvaluationSession.find({ $or: [{ userId }, { userEmail: email }] })
-        .select("assignmentId fileId sectionId status difficulty totalScore maxScore report questions.topicTitle questions.score completedAt createdAt")
+        .select("assignmentId fileId sectionId status difficulty totalScore maxScore currentIndex report questions.topicTitle questions.score questions.answeredAt completedAt createdAt")
         .sort({ createdAt: -1 })
         .lean(),
     ]);
@@ -493,7 +520,9 @@ router.get("/student/results", async (req, res) => {
       };
     });
 
-    const vivas = sessions.map((s) => {
+    const vivas = sessions
+      .filter((s) => s.status === "completed" || (s.currentIndex || 0) > 0 || (s.questions || []).some((q) => q.answeredAt))
+      .map((s) => {
       const a = s.assignmentId ? vivaBy[s.assignmentId] : null;
       const maxScore = s.maxScore || (s.questions?.length || 5) * 10;
       return {
@@ -636,6 +665,152 @@ router.get("/student/calendar", async (req, res) => {
   } catch (err) {
     console.error("GET /student/calendar:", err);
     res.status(500).json({ success: false, message: "Failed to load calendar" });
+  }
+});
+
+/**
+ * GET /api/student/vivas/:sessionId
+ * Full viva report for the student who took it (completed sessions only).
+ */
+router.get("/student/vivas/:sessionId", async (req, res) => {
+  try {
+    const email = meEmail(req);
+    const userId = meUserId(req);
+    if (!isId(req.params.sessionId)) return res.status(400).json({ success: false, message: "Invalid id" });
+
+    const s = await EvaluationSession.findOne({
+      _id: req.params.sessionId,
+      $or: [{ userId }, ...(email ? [{ userEmail: email }] : [])],
+    }).lean();
+    if (!s) return res.status(404).json({ success: false, message: "Viva not found" });
+    if (s.status !== "completed") {
+      return res.status(400).json({ success: false, message: "Complete the viva to view the full report" });
+    }
+
+    const [student, file, assignment, section, classes] = await Promise.all([
+      isId(s.userId) ? User.findById(s.userId).select("name email profilePicture").lean().catch(() => null) : null,
+      isId(s.fileId) ? UserFile.findById(s.fileId).select("fileName").lean() : null,
+      s.assignmentId && isId(s.assignmentId)
+        ? VivaAssignment.findById(s.assignmentId).select("title difficulty count answerTimeSec sectionTitle createdAt").lean()
+        : null,
+      s.sectionId && isId(s.sectionId)
+        ? PermissionSection.findById(s.sectionId).select("title pageStart pageEnd").lean()
+        : null,
+      joinedClassrooms(email),
+    ]);
+
+    let prev = new Date(s.createdAt).getTime();
+    const questions = (s.questions || []).map((q, i) => {
+      const at = q.answeredAt ? new Date(q.answeredAt).getTime() : null;
+      const took = at ? Math.max(0, Math.round((at - prev) / 1000)) : null;
+      if (at) prev = at;
+      const words = q.transcript ? q.transcript.trim().split(/\s+/).filter(Boolean).length : 0;
+      return {
+        index: i + 1,
+        topic: q.topicTitle || "",
+        question: q.question,
+        transcript: q.transcript,
+        words,
+        score: q.score,
+        verdict: q.verdict,
+        feedback: q.feedback,
+        coveredPoints: q.coveredPoints || [],
+        missingPoints: q.missingPoints || [],
+        keyPoints: q.keyPoints || [],
+        referenceAnswer: q.referenceAnswer || "",
+        sourceExcerpt: q.sourceExcerpt || "",
+        answeredAt: q.answeredAt,
+        secondsTaken: took,
+      };
+    });
+
+    const answered = questions.filter((q) => q.score != null);
+    const covered = answered.reduce((n, q) => n + q.coveredPoints.length, 0);
+    const missed = answered.reduce((n, q) => n + q.missingPoints.length, 0);
+    const times = answered.map((q) => q.secondsTaken).filter((x) => x != null);
+
+    const byTopic = {};
+    answered.forEach((q) => (byTopic[q.topic || "General"] ||= []).push(q.score * 10));
+
+    const [history, peers] = await Promise.all([
+      EvaluationSession.find({
+        fileId: s.fileId,
+        status: "completed",
+        $or: [{ userId }, ...(email ? [{ userEmail: email }] : [])],
+      })
+        .select("totalScore maxScore completedAt createdAt assignmentId")
+        .sort({ createdAt: 1 })
+        .lean(),
+      s.assignmentId
+        ? EvaluationSession.find({ assignmentId: s.assignmentId, status: "completed" }).select("totalScore maxScore").lean()
+        : [],
+    ]);
+
+    const peerScores = peers.map((x) => pctOf(x.totalScore, x.maxScore)).filter((x) => x != null).sort((a, b) => b - a);
+    const myPct = pctOf(s.totalScore, s.maxScore);
+
+    res.json({
+      success: true,
+      viva: {
+        _id: String(s._id),
+        status: s.status,
+        difficulty: s.difficulty,
+        answerTimeSec: s.answerTimeSec,
+        startedAt: s.createdAt,
+        completedAt: s.completedAt,
+        durationSec: s.completedAt ? Math.round((new Date(s.completedAt) - new Date(s.createdAt)) / 1000) : null,
+        score: myPct,
+        totalScore: s.totalScore,
+        maxScore: s.maxScore,
+        integrity: { tabSwitches: s.tabSwitches || 0, fullscreenExits: s.fullscreenExits || 0 },
+        report: s.report || {},
+      },
+      student: {
+        email: email || student?.email || "",
+        name: student?.name || email || "Student",
+        picture: student?.profilePicture || null,
+        classes: classes.map((c) => ({ _id: String(c._id), name: c.name })),
+      },
+      doc: {
+        _id: String(s.fileId),
+        fileName: file?.fileName || "Document",
+        section: section ? { title: section.title, pages: `${section.pageStart}–${section.pageEnd}` } : null,
+      },
+      assignment: assignment
+        ? {
+            _id: String(assignment._id),
+            title: String(assignment.title || "").replace(/^viva:\s*/i, ""),
+            difficulty: assignment.difficulty,
+            count: assignment.count,
+            answerTimeSec: assignment.answerTimeSec,
+            section: assignment.sectionTitle,
+          }
+        : null,
+      stats: {
+        questions: questions.length,
+        answered: answered.length,
+        keyPoints: {
+          covered,
+          missed,
+          coverage: covered + missed ? Math.round((covered / (covered + missed)) * 100) : null,
+        },
+        avgAnswerSec: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null,
+        avgWords: answered.length ? Math.round(answered.reduce((n, q) => n + q.words, 0) / answered.length) : null,
+        verdicts: answered.reduce((m, q) => ((m[q.verdict || "unrated"] = (m[q.verdict || "unrated"] || 0) + 1), m), {}),
+      },
+      topics: Object.entries(byTopic).map(([topic, v]) => ({ topic, score: avgOf(v), questions: v.length })),
+      questions,
+      history: history.map((h) => ({
+        _id: String(h._id),
+        score: pctOf(h.totalScore, h.maxScore),
+        date: h.completedAt || h.createdAt,
+        current: String(h._id) === String(s._id),
+      })),
+      peers: s.assignmentId ? { count: peerScores.length, avg: avgOf(peerScores), rank: myPct != null ? peerScores.indexOf(myPct) + 1 : null } : null,
+    });
+  } catch (err) {
+    console.error("GET /student/vivas/:sessionId:", err);
+    res.status(500).json({ success: false, message: "Failed to load viva report" });
   }
 });
 

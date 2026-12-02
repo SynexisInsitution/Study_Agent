@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, CalendarDays, FilePen, Mic, MapPin, School, List, LayoutGrid } from "lucide-react";
+import { ChevronLeft, ChevronRight, CalendarDays, FilePen, Mic, MapPin, School, List, LayoutGrid, X } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 
@@ -69,9 +69,17 @@ export default function StudentCalendarView({
     })
       .then((r) => {
         setItems(r.data.items || []);
-        setClasses(r.data.classrooms || []);
+        if (r.data.classrooms?.length) setClasses(r.data.classrooms);
       })
       .catch(() => setItems([]));
+    if (!lockClass) {
+      api.get("/api/student/classrooms")
+        .then((r) => {
+          const list = (r.data.classrooms || []).map((c: { _id: string; name: string }) => ({ _id: c._id, name: c.name }));
+          if (list.length) setClasses(list);
+        })
+        .catch(() => {});
+    }
   }, [grid, month, view, lockClass, initialClassId]);
 
   useEffect(() => { load(); }, [load]);
@@ -160,7 +168,7 @@ export default function StudentCalendarView({
                   <button
                     key={k}
                     type="button"
-                    onClick={() => setDay(d)}
+                    onClick={() => setDay(isSel ? null : d)}
                     className={`min-h-[96px] p-2 text-left flex flex-col gap-1 transition cursor-pointer hover:bg-paper ${
                       !inMonth ? "opacity-45 bg-paper/30" : ""
                     } ${isSel ? "ring-2 ring-inset ring-rust bg-rust/[0.04]" : ""}`}
@@ -186,9 +194,20 @@ export default function StudentCalendarView({
 
           {/* Day sidebar */}
           <aside className="card p-4 space-y-3">
-            <p className="font-label text-xs uppercase tracking-wider text-stone">
-              {day ? day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }) : "Select a day"}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-label text-xs uppercase tracking-wider text-stone">
+                {day ? day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }) : "Select a day"}
+              </p>
+              {day && (
+                <button
+                  type="button"
+                  onClick={() => setDay(null)}
+                  className="font-label text-[11px] text-stone hover:text-rust inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X size={12} /> Clear
+                </button>
+              )}
+            </div>
             {!day ? (
               <p className="text-xs text-stone">Click any date on the calendar to inspect events and deadlines.</p>
             ) : selectedDayItems.length === 0 ? (
