@@ -57,7 +57,7 @@ export default function GroupsPage() {
             <label className="block"><span className="block text-xs font-medium text-stone mb-1.5">Description</span>
               <input maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Who is in this group?" className={input} /></label>
           </section>
-          <section className="p-6"><h2 className="font-semibold mb-3">Members</h2><StudentPicker value={students} onChange={setStudents} /></section>
+          <section className="p-6"><h2 className="font-semibold mb-3">Members</h2><StudentPicker kind="group" value={students} onChange={setStudents} /></section>
           <footer className="px-6 py-4 border-t border-line bg-paper/60 flex justify-end gap-2">
             <span className="text-xs text-stone mr-auto self-center">Groups don&apos;t send invitations. Students are invited when a group is linked into a classroom.</span>
             <button type="button" onClick={() => setCreating(false)} className={btn.ghost}>Cancel</button>

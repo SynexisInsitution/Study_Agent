@@ -222,7 +222,9 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
                   <div className="flex items-center gap-3">
                     <Avatar s={{ name: m.name, email: m.email, picture: statOf(m.email)?.picture }} />
                     <div className="min-w-0">
-                      <Link href={`/teacher/students/${encodeURIComponent(m.email)}`} className="truncate block hover:text-rust hover:underline underline-offset-4">{m.name || <span className="text-stone">Not signed in yet</span>}</Link>
+                      <Link href={`/teacher/students/${encodeURIComponent(m.email)}`} className="truncate block hover:text-rust hover:underline underline-offset-4">
+                        {m.name || statOf(m.email)?.name || (statOf(m.email)?.joined || statOf(m.email)?.lastActive ? m.email.split("@")[0] : <span className="text-stone">Not signed in yet</span>)}
+                      </Link>
                       <p className="text-xs text-stone truncate md:hidden">{m.email}</p>
                     </div>
                   </div>

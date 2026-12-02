@@ -264,12 +264,11 @@ router.patch("/homework/:id/submissions/:sid", isTeacher, async (req, res) => {
 router.get("/student/homework", paginate("homework"), async (req, res) => {
   try {
     const email = meEmail(req);
-    const list = await Homework.find({ studentEmails: email }).sort({ createdAt: -1 }).lean();
+    const groups = await StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).select("name linkedGroups").lean();
+    const gids = [...new Set(groups.flatMap((c) => [String(c._id), ...(c.linkedGroups || [])]))];
+    const list = await Homework.find(gids.length ? { $or: [{ studentEmails: email }, { groupIds: { $in: gids } }] } : { studentEmails: email }).sort({ createdAt: -1 }).lean();
     const subs = await HomeworkSubmission.find({ email, homeworkId: { $in: list.map((h) => String(h._id)) } }).lean();
-    const [owners, groups] = await Promise.all([
-      User.find({ _id: { $in: [...new Set(list.map((h) => h.ownerId))].filter(isId) } }).select("name").lean(),
-      StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).select("name linkedGroups").lean(),
-    ]);
+    const owners = await User.find({ _id: { $in: [...new Set(list.map((h) => h.ownerId))].filter(isId) } }).select("name").lean();
     const ownerName = Object.fromEntries(owners.map((o) => [String(o._id), o.name]));
     const classOf = (gids = []) => {
       const g = groups.find((c) => gids.includes(String(c._id)) || (c.linkedGroups || []).some((lg) => gids.includes(lg)));
@@ -306,8 +305,12 @@ router.get("/student/homework", paginate("homework"), async (req, res) => {
 router.post("/homework/:id/submit", (req, res, next) => upload.any()(req, res, (err) => (err ? res.status(400).json({ success: false, message: err.message }) : next())), async (req, res) => {
   try {
     const email = meEmail(req);
-    const h = isId(req.params.id) && await Homework.findOne({ _id: req.params.id, studentEmails: email }).lean();
-    if (!h) return res.status(404).json({ success: false, message: "Assignment not found" });
+    const h = isId(req.params.id) && await Homework.findById(req.params.id).lean();
+    const inClass = h && (h.studentEmails.includes(email) || await StudentGroup.exists({
+      "members.email": email,
+      $or: [{ _id: { $in: (h.groupIds || []).filter(isId) } }, { linkedGroups: { $in: h.groupIds || [] } }],
+    }));
+    if (!h || !inClass) return res.status(404).json({ success: false, message: "Assignment not found" });
     const prev = await HomeworkSubmission.findOne({ homeworkId: String(h._id), email });
     if (prev?.marks != null) return res.status(409).json({ success: false, message: "Already graded — ask your teacher to reopen it" });
     const files = req.files || [];

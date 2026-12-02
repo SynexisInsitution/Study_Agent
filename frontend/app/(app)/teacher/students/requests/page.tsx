@@ -42,7 +42,8 @@ export default function JoinRequestsPage() {
     for (const r of rows || []) {
       if (cls && r.classId !== cls) continue;
       if (qq && !`${r.name} ${r.email}`.toLowerCase().includes(qq)) continue;
-      const s = map.get(r.email) || { email: r.email, name: r.name, hasAccount: r.hasAccount, items: [] };
+      const s = map.get(r.email) || { email: r.email, name: r.name, hasAccount: r.hasAccount || r.status === "accepted", items: [] };
+      if (r.hasAccount || r.status === "accepted") s.hasAccount = true;
       s.items.push(r); map.set(r.email, s);
     }
     return [...map.values()]

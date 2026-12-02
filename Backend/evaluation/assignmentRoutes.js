@@ -322,7 +322,11 @@ router.post("/evaluation/assignments/:id/start", async (req, res) => {
     if (!a) return res.status(404).json({ success: false, message: "Assignment not found" });
 
     const isOwner = a.ownerId === userId; // owner may test-run their own assignment
-    if (!isOwner && !a.studentEmails.includes(email)) {
+    const inClass = a.studentEmails.includes(email) || await StudentGroup.exists({
+      "members.email": email,
+      $or: [{ _id: { $in: (a.groupIds || []).filter(isId) } }, { linkedGroups: { $in: a.groupIds || [] } }],
+    });
+    if (!isOwner && !inClass) {
       return res.status(403).json({ success: false, message: "This viva is not assigned to you" });
     }
 

@@ -72,8 +72,12 @@ router.get("/teacher/invites", paginate("invites"), requireRole("teacher", "inst
     }
     const emails = [...new Set(rows.map((r) => r.email))];
     const users = await User.find({ email: { $in: emails } }).select("email name").lean();
-    const hasAccount = new Map(users.map((u) => [u.email, u.name]));
-    rows.forEach((r) => { r.hasAccount = hasAccount.has(r.email); if (!r.name) r.name = hasAccount.get(r.email) || ""; });
+    const hasAccount = new Map(users.map((u) => [String(u.email || "").toLowerCase(), u.name]));
+    rows.forEach((r) => {
+      const em = String(r.email || "").toLowerCase();
+      r.hasAccount = hasAccount.has(em) || r.status === "accepted";
+      if (!r.name) r.name = hasAccount.get(em) || "";
+    });
     res.json({ success: true, invites: rows });
   } catch (err) {
     console.error("invites:", err);
@@ -748,10 +752,14 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
     const fileIds = files.map((f) => String(f._id));
     const fileName = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
 
-    const users = await User.find({ email: { $in: emails } }).select("email name profilePicture").lean();
-    const idOf = Object.fromEntries(users.map((u) => [u.email, String(u._id)]));
-    const emailOfId = Object.fromEntries(users.map((u) => [String(u._id), u.email]));
-    users.forEach((u) => { if (!nameOf[u.email]) nameOf[u.email] = u.name; });
+    const emailRx = emails.map((e) => new RegExp(`^${e.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"));
+    const users = await User.find({ email: { $in: emailRx } }).select("email name profilePicture").lean();
+    const idOf = Object.fromEntries(users.map((u) => [String(u.email || "").toLowerCase(), String(u._id)]));
+    const emailOfId = Object.fromEntries(users.map((u) => [String(u._id), String(u.email || "").toLowerCase()]));
+    users.forEach((u) => {
+      const em = String(u.email || "").toLowerCase();
+      if (!nameOf[em] && u.name) nameOf[em] = u.name;
+    });
 
     const [sessions, chats, assignments, allTopics, grants] = await Promise.all([
       EvaluationSession.find({ fileId: { $in: fileIds }, status: "completed", $or: [{ userEmail: { $in: emails } }, { userId: { $in: Object.values(idOf) } }] })
@@ -805,7 +813,7 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
       const lastActive = x.last ? new Date(x.last) : null;
       const status = !lastActive ? "never_active" : a != null && a < 50 ? "struggling" : now - x.last > 14 * DAY ? "inactive" : a == null ? "not_tested" : "on_track";
       return {
-        email: e, name: nameOf[e] || "", picture: users.find((u) => u.email === e)?.profilePicture || null, joined: !!idOf[e],
+        email: e, name: nameOf[e] || "", picture: users.find((u) => String(u.email || "").toLowerCase() === e)?.profilePicture || null, joined: !!idOf[e] || !!x.last,
         avgScore: a, vivas: x.scores.length, chats: x.chats, lastActive, delta, status,
         coverage: open.length ? Math.round((tested / open.length) * 100) : 0, openTopics: open.length, testedTopics: tested,
         keyPoints: x.covered + x.missed ? Math.round((x.covered / (x.covered + x.missed)) * 100) : null,

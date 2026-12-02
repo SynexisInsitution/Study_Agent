@@ -107,7 +107,7 @@ export default function GroupDetailPage() {
                 <Search size={13} className="text-stone" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter members…" className="bg-transparent outline-none text-xs w-full" />
               </label>
             </div>
-            <StudentPicker value={q ? members.filter((m) => `${m.name} ${m.email}`.toLowerCase().includes(q.toLowerCase())) : members}
+            <StudentPicker kind="group" value={q ? members.filter((m) => `${m.name} ${m.email}`.toLowerCase().includes(q.toLowerCase())) : members}
               onChange={(v) => setMembers(q ? [...members.filter((m) => !`${m.name} ${m.email}`.toLowerCase().includes(q.toLowerCase())), ...v] : v)} />
           </section>
           <footer className="px-6 py-4 border-t border-line bg-paper/60 flex items-center justify-end gap-2">

@@ -93,9 +93,10 @@ router.get("/student/classrooms", paginate("classrooms"), async (req, res) => {
     const owners = await User.find({ _id: { $in: joined.map((g) => g.ownerId).filter((i) => mongoose.isValidObjectId(i)) } }).select("name profilePicture").lean();
     const ownerBy = Object.fromEntries(owners.map((o) => [String(o._id), o]));
     const ids = joined.map((g) => String(g._id));
+    const allIds = [...new Set(joined.flatMap((g) => [String(g._id), ...(g.linkedGroups || [])]))];
     const [docAssigns, vivas] = await Promise.all([
       ClassDocAssignment.find({ groupId: { $in: ids } }).lean(),
-      VivaAssignment.find({ studentEmails: email }).select("title fileId groupIds dueAt createdAt").lean(),
+      VivaAssignment.find(allIds.length ? { $or: [{ studentEmails: email }, { groupIds: { $in: allIds } }] } : { studentEmails: email }).select("title fileId groupIds dueAt createdAt").lean(),
     ]);
     const files = await UserFile.find({ _id: { $in: [...new Set(docAssigns.map((a) => a.fileId))] } }).select("fileName").lean();
     const fname = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));

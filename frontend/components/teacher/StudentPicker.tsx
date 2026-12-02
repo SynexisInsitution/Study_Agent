@@ -12,11 +12,11 @@ import { parseMembers, input, classroomApi, type Member } from "./classrooms";
 export type VerifyStatus = "checking" | "not_registered" | "student" | "no_role" | "teacher" | "institution_admin" | "self";
 export type PickedStudent = Member & { status: VerifyStatus; accountName?: string; /** added via a group — locked in this list */ fromGroup?: { _id: string; name: string } };
 
-const BADGE: Record<VerifyStatus, { label: string; cls: string; icon: typeof CheckCircle2; blocked?: boolean }> = {
+const BADGE: Record<VerifyStatus, { label: string; groupLabel?: string; cls: string; icon: typeof CheckCircle2; blocked?: boolean }> = {
   checking: { label: "Checking…", cls: "bg-line text-stone", icon: Loader2 },
-  student: { label: "Has account · will be invited", cls: "bg-[#2f6f6a]/12 text-[#2f6f6a]", icon: CheckCircle2 },
-  no_role: { label: "Has account · will be invited", cls: "bg-[#2f6f6a]/12 text-[#2f6f6a]", icon: CheckCircle2 },
-  not_registered: { label: "No account yet · will be invited", cls: "bg-[#d9a441]/15 text-[#8a6417]", icon: CircleDashed },
+  student: { label: "Has account · will be invited", groupLabel: "Has account", cls: "bg-[#2f6f6a]/12 text-[#2f6f6a]", icon: CheckCircle2 },
+  no_role: { label: "Has account · will be invited", groupLabel: "Has account", cls: "bg-[#2f6f6a]/12 text-[#2f6f6a]", icon: CheckCircle2 },
+  not_registered: { label: "No account yet · will be invited", groupLabel: "No account yet", cls: "bg-[#d9a441]/15 text-[#8a6417]", icon: CircleDashed },
   teacher: { label: "Registered as teacher", cls: "bg-rust/12 text-rust", icon: ShieldAlert, blocked: true },
   institution_admin: { label: "Registered as institution", cls: "bg-rust/12 text-rust", icon: ShieldAlert, blocked: true },
   self: { label: "That's you", cls: "bg-rust/12 text-rust", icon: ShieldAlert, blocked: true },
@@ -162,10 +162,12 @@ function GroupMenu({ onAdd }: { onAdd: (members: Member[], source: string, group
   );
 }
 
-export default function StudentPicker({ value, onChange, existing = [], onImport, groupOnly = false }: {
+export default function StudentPicker({ value, onChange, existing = [], onImport, groupOnly = false, kind = "classroom" }: {
   value: PickedStudent[];
   /** classrooms: students come only from groups — no paste, import or single picks */
   groupOnly?: boolean;
+  /** "group" hides "will be invited" since groups don't send class invites */
+  kind?: "classroom" | "group";
   /** called with the file name after a CSV / Excel import */
   onImport?: (fileName: string) => void;
   onChange: (v: PickedStudent[]) => void;
@@ -278,8 +280,12 @@ export default function StudentPicker({ value, onChange, existing = [], onImport
         <div className="rounded-xl border border-line overflow-hidden">
           <div className="px-4 py-2.5 bg-paper/70 border-b border-line flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             <span className="font-medium">{value.length} students</span>
-            <span className="text-[#2f6f6a]">{counts.registered} with account</span>
-            <span className="text-[#8a6417]">{counts.invite} to invite</span>
+            {kind !== "group" && (
+              <>
+                <span className="text-[#2f6f6a]">{counts.registered} with account</span>
+                <span className="text-[#8a6417]">{counts.invite} to invite</span>
+              </>
+            )}
             {blocked.length > 0 && <span className="text-rust">{blocked.length} can&apos;t be added</span>}
             <span className="ml-auto flex gap-3">
               {blocked.length > 0 && <button type="button" onClick={() => onChange(value.filter((v) => !isBlocked(v)))} className="text-rust hover:underline cursor-pointer">Remove blocked</button>}
@@ -297,9 +303,11 @@ export default function StudentPicker({ value, onChange, existing = [], onImport
                     <span className="block truncate">{v.name || <span className="text-stone">No name</span>}</span>
                     <span className="block text-[11px] text-stone truncate">{v.email}</span>
                   </span>
-                  <span className={`text-[11px] font-label rounded-full px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap ${b.cls}`}>
-                    <I size={11} className={v.status === "checking" ? "animate-spin" : ""} />{b.label}
-                  </span>
+                  {(kind !== "group" || b.blocked || v.status === "checking") && (
+                    <span className={`text-[11px] font-label rounded-full px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap ${b.cls}`}>
+                      <I size={11} className={v.status === "checking" ? "animate-spin" : ""} />{b.label}
+                    </span>
+                  )}
                   {v.fromGroup && !b.blocked ? (
                     <span title={`Comes from group “${v.fromGroup.name}”. Edit the group to change its members.`}
                       className="text-[10.5px] font-label rounded-full bg-[#6b5ca5]/10 text-[#6b5ca5] px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap max-w-[9rem]">

@@ -22,6 +22,13 @@ const meUserId = (req) => String(req.user?.userId || "");
 const pctOf = (score, max) => (score != null && max > 0 ? Math.round((score / max) * 100) : null);
 const avgOf = (nums) => (nums.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : null);
 
+/** Helper: all classroom + linkedGroup IDs for joined classrooms. */
+const classAndGroupIds = (classes) => [...new Set(classes.flatMap((c) => [String(c._id), ...(c.linkedGroups || [])]))];
+const assignedFilter = (email, classes) => {
+  const ids = classAndGroupIds(classes);
+  return ids.length ? { $or: [{ studentEmails: email }, { groupIds: { $in: ids } }] } : { studentEmails: email };
+};
+
 /** Helper: joined (non-pending, non-archived) classrooms for this student. */
 async function joinedClassrooms(email) {
   const [groups, pending] = await Promise.all([
@@ -49,8 +56,8 @@ router.get("/student/overview", async (req, res) => {
     const [owners, docAssigns, hwList, vivaList, grants] = await Promise.all([
       User.find({ _id: { $in: ownerIds } }).select("name profilePicture").lean(),
       ClassDocAssignment.find({ groupId: { $in: classIds } }).lean(),
-      Homework.find({ studentEmails: email }).sort({ dueAt: 1, createdAt: -1 }).lean(),
-      VivaAssignment.find({ studentEmails: email }).sort({ dueAt: 1, createdAt: -1 }).lean(),
+      Homework.find(assignedFilter(email, classes)).sort({ dueAt: 1, createdAt: -1 }).lean(),
+      VivaAssignment.find(assignedFilter(email, classes)).sort({ dueAt: 1, createdAt: -1 }).lean(),
       SectionGrant.find({ grantedToEmail: email, status: "active" }).lean(),
     ]);
 
@@ -207,8 +214,8 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
     const [owner, ann, hwList, vivaList, docAssigns, events, comments, grants] = await Promise.all([
       isId(c.ownerId) ? User.findById(c.ownerId).select("name profilePicture").lean() : null,
       Announcement.find({ classId: cid }).lean(),
-      Homework.find({ ownerId: c.ownerId, groupIds: { $in: ids }, studentEmails: email }).lean(),
-      VivaAssignment.find({ ownerId: c.ownerId, groupIds: { $in: ids }, studentEmails: email }).lean(),
+      Homework.find({ ownerId: c.ownerId, groupIds: { $in: ids } }).lean(),
+      VivaAssignment.find({ ownerId: c.ownerId, groupIds: { $in: ids } }).lean(),
       ClassDocAssignment.find({ groupId: cid }).lean(),
       ClassEvent.find({ classId: cid }).lean(),
       StreamComment.find({ classId: cid }).sort({ createdAt: 1 }).lean(),
@@ -477,10 +484,10 @@ router.get("/student/results", async (req, res) => {
     const email = meEmail(req);
     const userId = meUserId(req);
 
-    const [classes, hwList, vivaList, hwSubs, sessions] = await Promise.all([
-      joinedClassrooms(email),
-      Homework.find({ studentEmails: email }).sort({ createdAt: -1 }).lean(),
-      VivaAssignment.find({ studentEmails: email }).sort({ createdAt: -1 }).lean(),
+    const classes = await joinedClassrooms(email);
+    const [hwList, vivaList, hwSubs, sessions] = await Promise.all([
+      Homework.find(assignedFilter(email, classes)).sort({ createdAt: -1 }).lean(),
+      VivaAssignment.find(assignedFilter(email, classes)).sort({ createdAt: -1 }).lean(),
       HomeworkSubmission.find({ email }).sort({ submittedAt: -1 }).lean(),
       EvaluationSession.find({ $or: [{ userId }, { userEmail: email }] })
         .select("assignmentId fileId sectionId status difficulty totalScore maxScore currentIndex report questions.topicTitle questions.score questions.answeredAt completedAt createdAt")
@@ -613,8 +620,8 @@ router.get("/student/calendar", async (req, res) => {
 
     const [events, hw, vivas] = await Promise.all([
       ClassEvent.find({ classId: { $in: classIds }, startAt: { $gte: from, $lte: to } }).lean(),
-      Homework.find({ studentEmails: email, dueAt: { $gte: from, $lte: to } }).select("title dueAt groupIds maxMarks").lean(),
-      VivaAssignment.find({ studentEmails: email, dueAt: { $gte: from, $lte: to } }).select("title dueAt groupIds count difficulty").lean(),
+      Homework.find({ ...assignedFilter(email, targetClasses), dueAt: { $gte: from, $lte: to } }).select("title dueAt groupIds maxMarks").lean(),
+      VivaAssignment.find({ ...assignedFilter(email, targetClasses), dueAt: { $gte: from, $lte: to } }).select("title dueAt groupIds count difficulty").lean(),
     ]);
 
     const items = [
