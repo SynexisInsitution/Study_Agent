@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Radio, RefreshCw, Mic, Clock, WifiOff, School, LayoutGrid, List } from "lucide-react";
+import { Radio, RefreshCw, Mic, Clock, WifiOff, School, LayoutGrid, List, Search } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, btn } from "@/components/teacher/classrooms";
@@ -14,6 +14,7 @@ export default function TeacherLiveVivasPage() {
   const [live, setLive] = useState<LiveGridSession[] | null>(null);
   const [classes, setClasses] = useState<ClassOpt[]>([]);
   const [cls, setCls] = useState("");
+  const [q, setQ] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [listeningId, setListeningId] = useState<string | null>(null);
   const [watch, setWatch] = useState<LiveGridSession | null>(null);
@@ -36,10 +37,16 @@ export default function TeacherLiveVivasPage() {
     return () => clearInterval(t);
   }, [load]);
 
-  const shown = useMemo(
-    () => (live || []).filter((s) => !cls || (s.classIds || []).includes(cls)),
-    [live, cls]
-  );
+  const shown = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    return (live || []).filter((s) => {
+      if (cls && !(s.classIds || []).includes(cls)) return false;
+      if (!query) return true;
+      return [s.studentName, s.studentEmail, s.title, s.fileName]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(query));
+    });
+  }, [live, cls, q]);
 
   if (!live) return <div className="h-full flex items-center justify-center"><Loader size={44} label="Checking live interviews" /></div>;
 
@@ -51,6 +58,15 @@ export default function TeacherLiveVivasPage() {
         sub="Watch all active students at once, toggle individual audio, monitor live tab/fullscreen logs, or open full transcripts."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 border border-line bg-paper-2 rounded-lg px-3 py-2 w-56 focus-within:border-rust">
+              <Search size={14} className="text-stone shrink-0" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search student or viva…"
+                className="bg-transparent outline-none text-sm w-full"
+              />
+            </label>
             <select
               value={cls}
               onChange={(e) => setCls(e.target.value)}
@@ -61,12 +77,22 @@ export default function TeacherLiveVivasPage() {
                 <option key={c._id} value={c._id}>{c.name}</option>
               ))}
             </select>
-            <div className="flex border border-line rounded-lg overflow-hidden bg-paper-2">
-              <button type="button" onClick={() => setView("grid")} className={`px-2.5 py-2 cursor-pointer ${view === "grid" ? "bg-char text-paper-2" : "text-stone hover:text-char"}`} title="Grid view (watch all)" aria-label="Grid view">
-                <LayoutGrid size={15} />
+            <div className="flex border border-line rounded-lg overflow-hidden bg-paper-2 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setView("grid")}
+                className={`flex items-center gap-1.5 px-3 py-2 cursor-pointer ${view === "grid" ? "bg-char text-paper-2" : "text-stone hover:text-char"}`}
+                title="Grid view (watch all)"
+              >
+                <LayoutGrid size={14} /> All (Grid)
               </button>
-              <button type="button" onClick={() => setView("list")} className={`px-2.5 py-2 cursor-pointer ${view === "list" ? "bg-char text-paper-2" : "text-stone hover:text-char"}`} title="List view" aria-label="List view">
-                <List size={15} />
+              <button
+                type="button"
+                onClick={() => setView("list")}
+                className={`flex items-center gap-1.5 px-3 py-2 cursor-pointer border-l border-line ${view === "list" ? "bg-char text-paper-2" : "text-stone hover:text-char"}`}
+                title="List view"
+              >
+                <List size={14} /> List
               </button>
             </div>
             <button type="button" onClick={() => load(true)} disabled={refreshing} className={btn.ghost}>
