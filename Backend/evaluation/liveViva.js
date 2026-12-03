@@ -63,13 +63,23 @@ async function speakPayload(text, next) {
 
 // ── Live state for the teacher's "Live monitor" (in-memory, per server process) ──
 const live = new Map(); // sessionId -> { connected, phase, caption, examiner, lastEvaluated, events[], updatedAt }
+const studentSockets = new Map(); // sessionId -> WebSocket
+const monitorSockets = new Map(); // sessionId -> Set<WebSocket>
+const sendJson = (ws, obj) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(obj));
+
 const touch = (id, patch) => {
   const cur = live.get(id) || { connected: false, phase: "ready", caption: "", examiner: "", lastEvaluated: null, events: [] };
   live.set(id, { ...cur, ...patch, updatedAt: Date.now() });
 };
 const logEvent = (id, text) => {
-  const cur = live.get(id); if (!cur) return;
-  cur.events = [...cur.events, { text, at: Date.now() }].slice(-30);
+  const cur = live.get(id);
+  if (cur) cur.events = [...cur.events, { text, at: Date.now() }].slice(-30);
+  if (mongoose.isValidObjectId(id)) {
+    EvaluationSession.updateOne(
+      { _id: id },
+      { $push: { activityLog: { $each: [{ text, at: new Date() }], $slice: -100 } } }
+    ).catch(() => {});
+  }
 };
 export const getLiveState = (sessionId) => live.get(String(sessionId)) || null;
 
@@ -82,8 +92,14 @@ export function attachLiveViva(server) {
     try {
       const user = jwt.verify(url.searchParams.get("token") || "", process.env.JWT_SECRET);
       const sessionId = url.searchParams.get("sessionId");
+      const role = url.searchParams.get("role");
       if (!mongoose.isValidObjectId(sessionId)) throw new Error("bad session");
-      wss.handleUpgrade(req, socket, head, (ws) => handle(ws, String(user.userId), sessionId));
+      if (role === "monitor") {
+        if (user.role !== "teacher" && user.role !== "institution_admin") throw new Error("forbidden");
+        wss.handleUpgrade(req, socket, head, (ws) => handleMonitor(ws, sessionId));
+      } else {
+        wss.handleUpgrade(req, socket, head, (ws) => handle(ws, String(user.userId), sessionId));
+      }
     } catch {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
       socket.destroy();
@@ -91,6 +107,31 @@ export function attachLiveViva(server) {
   });
 
   console.log("🎙️  Live viva WebSocket ready at /ws/viva");
+}
+
+async function handleMonitor(ws, sessionId) {
+  const monitorId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  let map = monitorSockets.get(sessionId);
+  if (!map) { map = new Map(); monitorSockets.set(sessionId, map); }
+  map.set(monitorId, ws);
+
+  // Ask the student's client to initiate a WebRTC offer for this specific monitorId
+  const stu = studentSockets.get(sessionId);
+  if (stu?.readyState === WebSocket.OPEN) sendJson(stu, { type: "rtc_watch", monitorId });
+
+  ws.on("message", (data, isBinary) => {
+    if (isBinary) return;
+    let msg;
+    try { msg = JSON.parse(data.toString()); } catch { return; }
+    if (msg.type === "rtc_answer" || msg.type === "rtc_ice") {
+      sendJson(studentSockets.get(sessionId), { ...msg, monitorId });
+    }
+  });
+
+  ws.on("close", () => {
+    map.delete(monitorId);
+    if (!map.size) monitorSockets.delete(sessionId);
+  });
 }
 
 async function handle(ws, userId, sessionId) {
@@ -110,8 +151,13 @@ async function handle(ws, userId, sessionId) {
     }
     return sendRaw(obj);
   };
+  studentSockets.set(sessionId, ws);
   touch(sessionId, { connected: true });
   logEvent(sessionId, "Student connected");
+  const existingMonitors = monitorSockets.get(sessionId);
+  if (existingMonitors?.size) {
+    existingMonitors.forEach((_, monitorId) => sendRaw({ type: "rtc_watch", monitorId }));
+  }
 
   let session = await EvaluationSession.findOne({ _id: sessionId, userId });
   if (!session) {
@@ -255,6 +301,15 @@ async function handle(ws, userId, sessionId) {
       case "repeat":
         if (!busy && !answering && session.status === "in_progress") await speakQuestion();
         break;
+      case "rtc_offer":
+      case "rtc_ice": {
+        const mons = monitorSockets.get(sessionId);
+        if (mons) {
+          if (msg.monitorId && mons.has(msg.monitorId)) sendJson(mons.get(msg.monitorId), msg);
+          else mons.forEach((m) => sendJson(m, msg));
+        }
+        break;
+      }
       case "proctor": {
         const field = msg.event === "fullscreen_exit" ? "fullscreenExits" : msg.event === "tab_hidden" ? "tabSwitches" : null;
         if (field) {
@@ -268,6 +323,9 @@ async function handle(ws, userId, sessionId) {
   });
 
   ws.on("close", async () => {
+    if (studentSockets.get(sessionId) === ws) studentSockets.delete(sessionId);
+    const mons = monitorSockets.get(sessionId);
+    if (mons) mons.forEach((m) => sendJson(m, { type: "rtc_offline" }));
     touch(sessionId, { connected: false });
     logEvent(sessionId, "Student disconnected");
     clearTimers();

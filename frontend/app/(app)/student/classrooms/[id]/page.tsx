@@ -33,7 +33,7 @@ type HomeworkItem = {
   answerMode?: "file" | "per_question"; announcements?: { text: string; at: string }[];
   dueAt: string | null; status: string; score: number | null; maxScore: number;
   pct: number | null; feedback: string;
-  submission: { _id: string; fileName: string; submittedAt: string; marks: number | null; feedback: string } | null;
+  submission: { _id: string; fileName: string; submittedAt: string; marks: number | null; feedback: string; answers?: { qIndex: number; text: string; fileName: string; hasFile: boolean }[] } | null;
 };
 
 type VivaItem = {
@@ -380,7 +380,8 @@ export default function StudentClassroomDetailPage() {
                       <p className="font-medium truncate flex items-center gap-1">{h.title} <ChevronDown size={13} className={`text-stone transition-transform ${ex ? "rotate-180" : ""}`} /></p>
                       <p className={`text-xs ${overdue ? "text-rust" : "text-stone"}`}>
                         {h.questions.length} question{h.questions.length === 1 ? "" : "s"} · {h.maxScore} marks
-                        {h.dueAt ? ` · due ${new Date(h.dueAt).toLocaleString()}` : ""}
+                        {h.dueAt ? ` · due ${new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                        {s?.submittedAt ? ` · submitted on ${new Date(s.submittedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
                       </p>
                     </button>
                     {s?.marks != null ? (
@@ -388,9 +389,10 @@ export default function StudentClassroomDetailPage() {
                         <CheckCircle2 size={11} /> {s.marks}/{h.maxScore} ({h.pct}%)
                       </span>
                     ) : h.answerMode === "per_question" ? (
-                      <Link href="/student/assignments" className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5">
-                        <FilePen size={12} /> Answer
-                      </Link>
+                      <button type="button" onClick={() => setOpenHw(ex ? "" : h._id)}
+                        className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer">
+                        <FilePen size={12} /> {s?.answers?.length ? `${s.answers.length}/${h.questions.length} answered` : "Answer"}
+                      </button>
                     ) : (
                       <button type="button" onClick={() => pickFile(h._id)} disabled={uploadingHw === h._id}
                         className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
@@ -400,14 +402,21 @@ export default function StudentClassroomDetailPage() {
                   </div>
                   {(ex || hwMsg[h._id]) && (
                     <div className="mt-3 pl-12 space-y-2">
+                      {ex && s?.feedback && <p className="text-xs rounded-lg bg-paper border border-rust/30 px-3 py-2 font-medium">Teacher Feedback: {s.feedback}</p>}
                       {ex && h.instructions && <p className="whitespace-pre-wrap text-stone text-xs">{h.instructions}</p>}
-                      {ex && h.questions.length > 0 && (
+                      {ex && h.answerMode === "per_question" && (
+                        <PerQuestionAnswers
+                          key={s?.submittedAt || h._id}
+                          h={{ ...h, maxMarks: h.maxScore, teacher: classroom.teacher }}
+                          onSaved={load}
+                        />
+                      )}
+                      {ex && h.answerMode !== "per_question" && h.questions.length > 0 && (
                         <ol className="list-decimal pl-5 space-y-1 text-xs">
                           {h.questions.map((q, i) => <li key={i} className="whitespace-pre-wrap">{q}</li>)}
                         </ol>
                       )}
-                      {s && <p className="text-xs text-stone inline-flex items-center gap-1"><FileText size={12} /> {s.fileName} · submitted {new Date(s.submittedAt).toLocaleString()}</p>}
-                      {s?.feedback && <p className="text-xs rounded-lg bg-paper border border-line px-3 py-2">Feedback: {s.feedback}</p>}
+                      {s && h.answerMode !== "per_question" && <p className="text-xs text-stone inline-flex items-center gap-1"><FileText size={12} /> {s.fileName} · submitted {new Date(s.submittedAt).toLocaleString()}</p>}
                       {hwMsg[h._id] && <p className="text-xs text-rust">{hwMsg[h._id]}</p>}
                     </div>
                   )}

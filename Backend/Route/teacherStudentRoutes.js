@@ -764,7 +764,7 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
 
     const [sessions, chats, assignments, allTopics, grants, hwList] = await Promise.all([
       EvaluationSession.find({ fileId: { $in: fileIds }, status: "completed", $or: [{ userEmail: { $in: emails } }, { userId: { $in: Object.values(idOf) } }] })
-        .select("userId userEmail fileId assignmentId totalScore maxScore questions.topicTitle questions.score questions.coveredPoints questions.missingPoints completedAt createdAt tabSwitches fullscreenExits").lean(),
+        .select("userId userEmail fileId assignmentId totalScore maxScore questions.topicTitle questions.score questions.coveredPoints questions.missingPoints completedAt createdAt tabSwitches fullscreenExits activityLog").lean(),
       ChatSession.find({ fileId: { $in: fileIds }, userId: { $in: Object.values(idOf) } }).select("chatId userId fileId updatedAt").lean(),
       VivaAssignment.find({ ownerId: teacherId, $or: [{ groupIds: String(group._id) }, { studentEmails: { $in: emails } }] }).select("title fileId sectionTitle difficulty studentEmails groupIds createdAt dueAt count").sort({ createdAt: -1 }).lean(),
       Topic.find({ fileId: { $in: fileIds }, level: 0 }).select("fileId sectionId title").lean(),
@@ -1054,6 +1054,7 @@ router.get("/teacher/vivas/:sessionId", requireRole("teacher", "institution_admi
         durationSec: s.completedAt ? Math.round((new Date(s.completedAt) - new Date(s.createdAt)) / 1000) : null,
         score: myPct, totalScore: s.totalScore, maxScore: s.maxScore,
         integrity: { tabSwitches: s.tabSwitches || 0, fullscreenExits: s.fullscreenExits || 0 },
+        activityLog: s.activityLog || [],
         report: s.report || {},
       },
       student: { email, name: student?.name || email, picture: student?.profilePicture || null, classes: classes.map((c) => ({ _id: String(c._id), name: c.name })) },
@@ -1228,7 +1229,7 @@ router.get("/teacher/live-vivas", requireRole("teacher", "institution_admin"), a
             ...(fIds.length ? [{ fileId: { $in: fIds } }] : []),
           ],
         })
-          .select("assignmentId fileId userId userEmail difficulty currentIndex questions.answeredAt totalScore maxScore createdAt updatedAt")
+          .select("assignmentId fileId userId userEmail difficulty currentIndex questions.answeredAt totalScore maxScore tabSwitches fullscreenExits createdAt updatedAt")
           .sort({ updatedAt: -1 })
           .lean()
       : [];
@@ -1262,6 +1263,10 @@ router.get("/teacher/live-vivas", requireRole("teacher", "institution_admin"), a
         studentPicture: u?.profilePicture || null,
         connected,
         phase: connected ? (l?.phase || "ready") : "offline",
+        caption: l?.caption || "",
+        events: l?.events || [],
+        tabSwitches: s.tabSwitches || 0,
+        fullscreenExits: s.fullscreenExits || 0,
         classIds,
         classroomNames: classIds.map((id) => cName[id]).filter(Boolean),
         currentIndex: s.currentIndex || 0,

@@ -21,9 +21,12 @@ export function useLiveViva(sessionId: string) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [listenStartedAt, setListenStartedAt] = useState<number | null>(null);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const videoStreamRef = useRef<MediaStream | null>(null);
+  const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const recRef = useRef<MediaRecorder | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -108,9 +111,17 @@ export function useLiveViva(sessionId: string) {
         return setError("Full screen is required to take this viva. Please allow it and try again.");
       }
       try {
-        streamRef.current = await navigator.mediaDevices.getUserMedia({
+        const full = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        });
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+        }).catch(() =>
+          navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          })
+        );
+        videoStreamRef.current = full;
+        if (full.getVideoTracks().length) setCameraStream(full);
+        streamRef.current = new MediaStream(full.getAudioTracks());
       } catch {
         return setError("Microphone access is required. Please allow the mic and try again.");
       }
@@ -144,6 +155,36 @@ export function useLiveViva(sessionId: string) {
             completedRef.current = true;
             setSession(msg.session);
             break;
+          case "rtc_watch": {
+            const mid = msg.monitorId || "default";
+            pcsRef.current.get(mid)?.close();
+            const full = videoStreamRef.current;
+            if (!full) break;
+            const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+            pcsRef.current.set(mid, pc);
+            full.getTracks().forEach((tr) => pc.addTrack(tr, full));
+            pc.onicecandidate = (e) => {
+              if (e.candidate) send({ type: "rtc_ice", monitorId: mid, candidate: e.candidate });
+            };
+            pc.createOffer()
+              .then((offer) => pc.setLocalDescription(offer).then(() => send({ type: "rtc_offer", monitorId: mid, sdp: offer })))
+              .catch(() => {});
+            break;
+          }
+          case "rtc_answer": {
+            const pc = pcsRef.current.get(msg.monitorId || "default");
+            if (pc && msg.sdp) {
+              pc.setRemoteDescription(new RTCSessionDescription(msg.sdp)).catch(() => {});
+            }
+            break;
+          }
+          case "rtc_ice": {
+            const pc = pcsRef.current.get(msg.monitorId || "default");
+            if (pc && msg.candidate) {
+              pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+            }
+            break;
+          }
           case "error":
             setError(msg.message);
             break;
@@ -195,14 +236,17 @@ export function useLiveViva(sessionId: string) {
   useEffect(
     () => () => {
       stopRecorder();
+      pcsRef.current.forEach((pc) => pc.close());
+      pcsRef.current.clear();
       wsRef.current?.close();
       audioRef.current?.pause();
       streamRef.current?.getTracks().forEach((t) => t.stop());
+      videoStreamRef.current?.getTracks().forEach((t) => t.stop());
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     },
     [stopRecorder]
   );
 
-  return { phase, session, aiText, caption, lastEvaluated, error, isFullscreen, micLevel, listenStartedAt, begin, done, repeat, enterFullscreen };
+  return { phase, session, aiText, caption, lastEvaluated, error, isFullscreen, micLevel, listenStartedAt, cameraStream, begin, done, repeat, enterFullscreen };
 }

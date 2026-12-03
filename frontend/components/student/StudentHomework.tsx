@@ -115,6 +115,7 @@ export default function StudentHomework() {
                   By {h.teacher || "Teacher"}
                   {h.createdAt ? ` · assigned ${new Date(h.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
                   {h.dueAt ? ` · due ${new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : " · no due date"}
+                  {s?.submittedAt ? ` · submitted on ${new Date(s.submittedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
                   {` · ${h.questions.length} question${h.questions.length === 1 ? "" : "s"} · ${h.maxMarks} marks`}
                 </p>
               </button>
@@ -134,6 +135,7 @@ export default function StudentHomework() {
             </div>
             {(ex || msg[h._id]) && (
               <div className="mt-3 pl-12 space-y-2">
+                {ex && s?.feedback && <p className="text-xs rounded-lg bg-paper border border-rust/30 px-3 py-2 font-medium">Teacher Feedback: {s.feedback}</p>}
                 {ex && (h.announcements || []).map((a, i) => (
                   <p key={i} className="text-xs rounded-lg border border-rust/30 bg-rust/5 px-3 py-2 whitespace-pre-wrap"><b className="text-rust">Teacher · {new Date(a.at).toLocaleDateString()}:</b> {a.text}</p>
                 ))}
@@ -141,7 +143,6 @@ export default function StudentHomework() {
                 {ex && h.answerMode === "per_question" && <PerQuestionAnswers key={s?.submittedAt || "new"} h={h} onSaved={load} />}
                 {ex && h.answerMode !== "per_question" && h.questions.length > 0 && <ol className="list-decimal pl-5 space-y-1">{h.questions.map((q, i) => <li key={i} className="whitespace-pre-wrap">{q}</li>)}</ol>}
                 {s && h.answerMode !== "per_question" && <p className="text-xs text-stone inline-flex items-center gap-1"><FileText size={12} /> {s.fileName} · submitted {new Date(s.submittedAt).toLocaleString()}</p>}
-                {s?.feedback && <p className="text-xs rounded-lg bg-paper border border-line px-3 py-2">Feedback: {s.feedback}</p>}
                 {msg[h._id] && <p className="text-xs text-rust">{msg[h._id]}</p>}
               </div>
             )}

@@ -149,8 +149,12 @@ export default function HomeworkDetail() {
               <p className="text-sm whitespace-pre-wrap">{h.instructions}</p>
             </div>
           )}
-          {h.questions.length > 0 && <p className="text-[11px] font-label uppercase tracking-[0.12em] text-stone -mb-2">Questions ({h.questions.length})</p>}
-          {h.questions.length > 0 && <ol className="space-y-2 text-sm list-decimal pl-5">{h.questions.map((q, i) => <li key={i} className="whitespace-pre-wrap">{q.text}</li>)}</ol>}
+          {h.questions.length > 0 && (
+            <div className="space-y-2.5">
+              <p className="text-[11px] font-label uppercase tracking-[0.12em] text-stone">Questions ({h.questions.length})</p>
+              <ol className="space-y-2.5 text-sm list-decimal pl-5">{h.questions.map((q, i) => <li key={i} className="whitespace-pre-wrap">{q.text}</li>)}</ol>
+            </div>
+          )}
           {h.doc && <Link href={`/teacher/docs/${h.doc._id}`} className="text-xs text-rust hover:underline inline-flex items-center gap-1"><FileText size={12} /> {h.doc.fileName}</Link>}
           <Announcements hid={h._id} list={h.announcements || []} reload={load} />
           {pastDue && <p className="text-[11px] text-stone border-t border-line pt-3">Past the deadline, students who didn&apos;t submit are scored 0. Extend the due date with <b>Edit</b> to reopen it.</p>}

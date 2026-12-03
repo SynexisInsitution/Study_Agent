@@ -14,7 +14,7 @@ type Q = {
   coveredPoints: string[]; missingPoints: string[]; keyPoints: string[]; referenceAnswer: string; sourceExcerpt: string; answeredAt: string | null; secondsTaken: number | null;
 };
 type Data = {
-  viva: { _id: string; status: string; difficulty: string; answerTimeSec: number; startedAt: string; completedAt: string | null; durationSec: number | null; score: number | null; totalScore: number; maxScore: number; integrity: { tabSwitches: number; fullscreenExits: number }; report: { summary?: string; strengths?: string[]; weakTopics?: string[]; nextSteps?: string[] } };
+  viva: { _id: string; status: string; difficulty: string; answerTimeSec: number; startedAt: string; completedAt: string | null; durationSec: number | null; score: number | null; totalScore: number; maxScore: number; integrity: { tabSwitches: number; fullscreenExits: number }; activityLog?: { text: string; at: string }[]; report: { summary?: string; strengths?: string[]; weakTopics?: string[]; nextSteps?: string[] } };
   student: { email: string; name: string; picture: string | null; classes: { _id: string; name: string }[] };
   doc: { _id: string; fileName: string; section: { title: string; pages: string } | null };
   assignment: { _id: string; title: string; difficulty: string; count: number; answerTimeSec: number; section: string } | null;
@@ -293,6 +293,20 @@ export default function VivaReportPage() {
           );
         })}
       </section>
+
+      {v.activityLog && v.activityLog.length > 0 && (
+        <section className="card p-5 space-y-3">
+          <h3 className="font-semibold flex items-center gap-2"><ShieldAlert size={15} className="text-rust" /> Session Activity &amp; Integrity Log</h3>
+          <ul className="space-y-1.5 max-h-64 overflow-y-auto text-xs">
+            {v.activityLog.map((ev, i) => (
+              <li key={i} className={`flex items-center gap-3 py-1 border-b border-line/60 last:border-b-0 ${ev.text.startsWith("⚠") ? "text-rust font-medium" : "text-char"}`}>
+                <span className="font-mono text-stone shrink-0">{new Date(ev.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+                <span>{ev.text}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

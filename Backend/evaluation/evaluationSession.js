@@ -37,6 +37,10 @@ const evaluationSessionSchema = new mongoose.Schema(
     answerTimeSec: { type: Number, default: 90 },
     fullscreenExits: { type: Number, default: 0 },
     tabSwitches: { type: Number, default: 0 },
+    activityLog: {
+      type: [new mongoose.Schema({ text: String, at: { type: Date, default: Date.now } }, { _id: false })],
+      default: [],
+    },
     difficulty: { type: String, enum: ["easy", "medium", "hard"], default: "medium" },
     status: { type: String, enum: ["in_progress", "completed"], default: "in_progress" },
 

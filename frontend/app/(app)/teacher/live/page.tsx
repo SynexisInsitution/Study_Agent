@@ -1,42 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Radio, RefreshCw, Mic, Clock, WifiOff, School } from "lucide-react";
+import { Radio, RefreshCw, Mic, Clock, WifiOff, School, LayoutGrid, List } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, btn } from "@/components/teacher/classrooms";
 import LiveVivaMonitor from "@/components/teacher/LiveVivaMonitor";
-
-type LiveSession = {
-  sessionId: string;
-  assignmentId: string;
-  title: string;
-  fileName: string;
-  sectionTitle: string;
-  difficulty: string;
-  studentEmail: string;
-  studentName: string;
-  studentPicture: string | null;
-  connected: boolean;
-  phase: string;
-  classIds: string[];
-  classroomNames: string[];
-  currentIndex: number;
-  answered: number;
-  totalQuestions: number;
-  totalScore: number;
-  maxScore: number;
-  startedAt: string;
-  updatedAt: string;
-};
+import LiveStudentTile, { type LiveGridSession } from "@/components/teacher/LiveStudentTile";
 
 type ClassOpt = { _id: string; name: string };
 
 export default function TeacherLiveVivasPage() {
-  const [live, setLive] = useState<LiveSession[] | null>(null);
+  const [live, setLive] = useState<LiveGridSession[] | null>(null);
   const [classes, setClasses] = useState<ClassOpt[]>([]);
   const [cls, setCls] = useState("");
-  const [watch, setWatch] = useState<LiveSession | null>(null);
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [listeningId, setListeningId] = useState<string | null>(null);
+  const [watch, setWatch] = useState<LiveGridSession | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback((manual = false) => {
@@ -52,7 +32,7 @@ export default function TeacherLiveVivasPage() {
 
   useEffect(() => {
     load();
-    const t = setInterval(() => load(false), 5000);
+    const t = setInterval(() => load(false), 3000);
     return () => clearInterval(t);
   }, [load]);
 
@@ -68,7 +48,7 @@ export default function TeacherLiveVivasPage() {
       <PageHeader
         crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Live" }]}
         title="Live Interviews"
-        sub="Students currently taking a voice viva. Updates automatically every 5 seconds."
+        sub="Watch all active students at once, toggle individual audio, monitor live tab/fullscreen logs, or open full transcripts."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -81,6 +61,14 @@ export default function TeacherLiveVivasPage() {
                 <option key={c._id} value={c._id}>{c.name}</option>
               ))}
             </select>
+            <div className="flex border border-line rounded-lg overflow-hidden bg-paper-2">
+              <button type="button" onClick={() => setView("grid")} className={`px-2.5 py-2 cursor-pointer ${view === "grid" ? "bg-char text-paper-2" : "text-stone hover:text-char"}`} title="Grid view (watch all)" aria-label="Grid view">
+                <LayoutGrid size={15} />
+              </button>
+              <button type="button" onClick={() => setView("list")} className={`px-2.5 py-2 cursor-pointer ${view === "list" ? "bg-char text-paper-2" : "text-stone hover:text-char"}`} title="List view" aria-label="List view">
+                <List size={15} />
+              </button>
+            </div>
             <button type="button" onClick={() => load(true)} disabled={refreshing} className={btn.ghost}>
               <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} /> Refresh
             </button>
@@ -90,8 +78,20 @@ export default function TeacherLiveVivasPage() {
 
       {shown.length === 0 ? (
         <Empty title={cls ? "No live interviews in this classroom" : "No live interviews right now"}>
-          When a student starts a voice viva, it will appear here in real time so you can watch live.
+          When students start a voice viva, they will appear here in real time so you can watch all at once.
         </Empty>
+      ) : view === "grid" ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {shown.map((s) => (
+            <LiveStudentTile
+              key={s.sessionId}
+              s={s}
+              muted={listeningId !== s.sessionId}
+              onToggleMute={() => setListeningId((cur) => (cur === s.sessionId ? null : s.sessionId))}
+              onInspect={() => setWatch(s)}
+            />
+          ))}
+        </div>
       ) : (
         <div className="card divide-y divide-line">
           {shown.map((s) => (

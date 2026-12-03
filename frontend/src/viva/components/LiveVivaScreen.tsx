@@ -22,6 +22,7 @@ const verdictColor = (v?: string | null) =>
 export function LiveVivaScreen({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const boxRef = useRef<HTMLDivElement>(null);
+  const camRef = useRef<HTMLVideoElement>(null);
   const v = useLiveViva(sessionId);
   const [info, setInfo] = useState<VivaSession | null>(null);
   useEffect(() => { fetchSession(sessionId).then(setInfo).catch(() => {}); }, [sessionId]);
@@ -30,6 +31,12 @@ export function LiveVivaScreen({ sessionId }: { sessionId: string }) {
   useEffect(() => { try { setMe(JSON.parse(localStorage.getItem("user") || "{}") || {}); } catch {} }, []);
   const started = v.phase !== "ready";
   const finished = s?.status === "completed";
+
+  useEffect(() => {
+    if (camRef.current && v.cameraStream) {
+      camRef.current.srcObject = v.cameraStream;
+    }
+  }, [v.cameraStream, started, finished]);
   const exit = () => {
     try {
       const role = JSON.parse(localStorage.getItem("user") || "{}")?.role;
@@ -184,6 +191,16 @@ export function LiveVivaScreen({ sessionId }: { sessionId: string }) {
           </div>
         )}
       </div>
+
+      {/* live self-view camera preview */}
+      {started && !finished && v.cameraStream && (
+        <div className="fixed bottom-4 right-4 z-50 w-36 sm:w-44 aspect-video rounded-xl overflow-hidden border border-neutral-700 bg-black shadow-xl">
+          <video ref={camRef} autoPlay muted playsInline className="w-full h-full object-cover scale-x-[-1]" />
+          <span className="absolute top-1.5 left-1.5 text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-black/60 text-emerald-400">
+            Cam live
+          </span>
+        </div>
+      )}
 
       {/* must stay in full screen */}
       {started && !finished && !v.isFullscreen && v.phase !== "error" && (

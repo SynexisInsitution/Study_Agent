@@ -3,8 +3,9 @@
 // Teacher's live monitor for one student's viva: mirrors what the student sees
 // (question, examiner speech, live captions, score) plus integrity events. Polls every 2s.
 import { useEffect, useRef, useState } from "react";
-import { X, Mic, Radio, ShieldAlert, Volume2, Loader2, CheckCircle2, WifiOff } from "lucide-react";
+import { X, Mic, Radio, ShieldAlert, Volume2, VolumeX, Loader2, CheckCircle2, WifiOff, Video } from "lucide-react";
 import api from "@/lib/axios/api";
+import { liveVivaUrl } from "@/src/viva/services";
 
 type Live = {
   connected: boolean;
@@ -42,6 +43,9 @@ const verdictTone = (v?: string) => (v === "correct" ? "text-emerald-400" : v ==
 export default function LiveVivaMonitor({ assignmentId, sessionId, email, onClose }: { assignmentId: string; sessionId: string; email: string; onClose: () => void }) {
   const [d, setD] = useState<{ session: Sess; live: Live } | null>(null);
   const [err, setErr] = useState("");
+  const [hasVideo, setHasVideo] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const closeRef = useRef(onClose); closeRef.current = onClose;
 
   useEffect(() => {
@@ -59,6 +63,53 @@ export default function LiveVivaMonitor({ assignmentId, sessionId, email, onClos
   const s = d?.session; const l = d?.live;
   const done = s?.status === "completed";
   const [label, tone] = PHASE[done ? "completed" : l?.phase || "ready"] || PHASE.ready;
+
+  // Live-only WebRTC video receiver (zero video stored on server)
+  useEffect(() => {
+    if (!l?.connected || done) {
+      setHasVideo(false);
+      return;
+    }
+    let closed = false;
+    let pc: RTCPeerConnection | null = null;
+    const ws = new WebSocket(`${liveVivaUrl(sessionId)}&role=monitor`);
+    const sendSig = (obj: object) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(obj));
+
+    ws.onmessage = async (ev) => {
+      if (closed) return;
+      let msg: { type?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
+      try { msg = JSON.parse(ev.data); } catch { return; }
+
+      if (msg.type === "rtc_offer" && msg.sdp) {
+        pc?.close();
+        pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+        pc.ontrack = (e) => {
+          if (videoRef.current && e.streams[0]) {
+            videoRef.current.srcObject = e.streams[0];
+            setHasVideo(true);
+          }
+        };
+        pc.onicecandidate = (e) => {
+          if (e.candidate) sendSig({ type: "rtc_ice", candidate: e.candidate });
+        };
+        await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+        const ans = await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        sendSig({ type: "rtc_answer", sdp: ans });
+      } else if (msg.type === "rtc_ice" && msg.candidate && pc) {
+        pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+      } else if (msg.type === "rtc_offline") {
+        setHasVideo(false);
+      }
+    };
+
+    return () => {
+      closed = true;
+      pc?.close();
+      ws.close();
+      setHasVideo(false);
+    };
+  }, [sessionId, l?.connected, done]);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
@@ -144,8 +195,27 @@ export default function LiveVivaMonitor({ assignmentId, sessionId, email, onClos
               )}
             </div>
 
-            {/* integrity + activity */}
+            {/* integrity + activity + live camera */}
             <div className="p-5 space-y-4 text-left">
+              {l?.connected && !done && (
+                <div className="rounded-xl overflow-hidden border border-neutral-800 bg-black relative aspect-video">
+                  <video ref={videoRef} autoPlay playsInline muted={muted} className="w-full h-full object-cover" />
+                  {!hasVideo && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center text-neutral-500 text-xs gap-1.5">
+                      <Video size={18} />
+                      <span>Waiting for student camera…</span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMuted((m) => !m)}
+                    title={muted ? "Unmute student audio" : "Mute student audio"}
+                    className="absolute bottom-2 right-2 rounded-lg bg-black/70 border border-neutral-700 p-1.5 text-neutral-200 hover:text-white cursor-pointer"
+                  >
+                    {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                  </button>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <div className={`rounded-xl border p-3 ${s!.tabSwitches ? "border-red-900 bg-red-500/10" : "border-neutral-800 bg-neutral-900"}`}>
                   <p className="text-[10px] uppercase tracking-wider text-neutral-500">Tab switches</p>
