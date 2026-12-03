@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: 22
       # package-lock.json is git-ignored, so npm ci isn't possible yet
-      - run: npm install --no-audit --no-fund
+      - run: npm install --no-audit --no-fund --legacy-peer-deps
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm run build
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
+      - run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: Syntax check every module
         run: find . -name "*.js" -not -path "./node_modules/*" -print0 | xargs -0 -n1 node --check
       - run: npm run lint

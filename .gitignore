@@ -19,3 +19,6 @@ __pycache__/
 .env
 # Local scratch output (may contain secrets)
 Claude outputs/
+
+# API reference doc
+docs/API_REFERENCE.md
