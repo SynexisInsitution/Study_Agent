@@ -76,7 +76,7 @@ export default function StudentDocsPage() {
     return docs
       .map((d) => ({
         ...d,
-        sections: d.sections.filter((s) => (s.topics || []).length > 0),
+        sections: d.sections.filter((s) => (!s.parseStatus || s.parseStatus === "parsed") && (s.topics || []).length > 0),
       }))
       .filter((d) => d.sections.length > 0)
       .filter((d) => {
@@ -149,6 +149,17 @@ export default function StudentDocsPage() {
                         <School size={11} /> {c.name}
                       </Link>
                     ))}
+                    {d.sections.some((s) => s.mode === "full" || s.mode === "assign") && (
+                      <Link
+                        href={`/student/chat/chat-${Date.now()}?${new URLSearchParams({
+                          fileId: d._id,
+                          fileName: d.fileName,
+                        }).toString()}`}
+                        className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90"
+                      >
+                        <Plus size={12} /> Chat
+                      </Link>
+                    )}
                   </div>
                 </div>
 

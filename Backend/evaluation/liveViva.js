@@ -30,7 +30,7 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import EvaluationSession from "./evaluationSession.js";
 import { textToSpeech } from "./textToSpeech.js";
-import { submitAnswer, publicView } from "./evaluation.js";
+import { submitAnswer, publicView, finishViva } from "./evaluation.js";
 
 const DG_LIVE = "wss://api.deepgram.com/v1/listen";
 const SILENCE_MS = 3500;     // auto-submit after this much silence once the student has spoken
@@ -65,6 +65,8 @@ async function speakPayload(text, next) {
 const live = new Map(); // sessionId -> { connected, phase, caption, examiner, lastEvaluated, events[], updatedAt }
 const studentSockets = new Map(); // sessionId -> WebSocket
 const monitorSockets = new Map(); // sessionId -> Set<WebSocket>
+const disconnectTimers = new Map(); // sessionId -> NodeJS.Timeout (2-min auto-complete)
+const RECONNECT_GRACE_MS = 2 * 60 * 1000;
 const sendJson = (ws, obj) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(obj));
 
 const touch = (id, patch) => {
@@ -163,6 +165,31 @@ async function handle(ws, userId, sessionId) {
   if (!session) {
     send({ type: "error", message: "Viva session not found" });
     return ws.close();
+  }
+
+  // Cancel any pending 2-min disconnect auto-complete timer
+  const pendingTimer = disconnectTimers.get(sessionId);
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    disconnectTimers.delete(sessionId);
+  }
+
+  // If student disconnected > 2 mins ago, auto-complete & block rejoin
+  if (
+    session.status === "in_progress" &&
+    session.lastDisconnectedAt &&
+    Date.now() - new Date(session.lastDisconnectedAt).getTime() > RECONNECT_GRACE_MS
+  ) {
+    await finishViva(session);
+    logEvent(sessionId, "Auto-completed (rejoin after 2 min disconnect limit)");
+    touch(sessionId, { phase: "completed", connected: false });
+    send({ type: "completed", session: publicView(session) });
+    return;
+  }
+
+  if (session.lastDisconnectedAt) {
+    session.lastDisconnectedAt = null;
+    await EvaluationSession.updateOne({ _id: sessionId }, { $set: { lastDisconnectedAt: null } }).catch(() => {});
   }
 
   // ── per-answer state ──
@@ -301,6 +328,16 @@ async function handle(ws, userId, sessionId) {
       case "repeat":
         if (!busy && !answering && session.status === "in_progress") await speakQuestion();
         break;
+      case "end_session":
+        answering = false;
+        clearTimers();
+        await closeDeepgram().catch(() => {});
+        if (session.status === "in_progress") {
+          session = await finishViva(session);
+          logEvent(sessionId, "Session ended by student");
+        }
+        send({ type: "completed", session: publicView(session) });
+        break;
       case "rtc_offer":
       case "rtc_ice": {
         const mons = monitorSockets.get(sessionId);
@@ -331,6 +368,30 @@ async function handle(ws, userId, sessionId) {
     clearTimers();
     answering = false;
     await closeDeepgram().catch(() => {});
+
+    // Start 2-minute grace timer: if student doesn't rejoin within 2 mins, mark completed & evaluate
+    if (session?.status === "in_progress") {
+      await EvaluationSession.updateOne({ _id: sessionId }, { $set: { lastDisconnectedAt: new Date() } }).catch(() => {});
+      const prev = disconnectTimers.get(sessionId);
+      if (prev) clearTimeout(prev);
+      disconnectTimers.set(
+        sessionId,
+        setTimeout(async () => {
+          disconnectTimers.delete(sessionId);
+          if (studentSockets.has(sessionId)) return;
+          try {
+            const latest = await EvaluationSession.findById(sessionId);
+            if (latest && latest.status === "in_progress") {
+              await finishViva(latest);
+              logEvent(sessionId, "Auto-completed (did not rejoin within 2 mins)");
+              touch(sessionId, { phase: "completed", connected: false });
+            }
+          } catch (e) {
+            console.error("[liveViva] 2-min auto-complete failed:", e.message);
+          }
+        }, RECONNECT_GRACE_MS)
+      );
+    }
   });
 
   // ── greet ──

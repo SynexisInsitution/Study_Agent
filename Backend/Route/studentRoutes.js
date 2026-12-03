@@ -437,7 +437,7 @@ router.get("/student/docs", async (req, res) => {
       const grantedSections = (grant?.sections || [])
         .map((gs) => {
           const s = secBy[String(gs.sectionId)];
-          if (!s || gs.mode === "none") return null;
+          if (!s || gs.mode === "none" || s.parseStatus !== "parsed") return null;
           const secTopics = topics.filter((t) => String(t.sectionId) === String(s._id)).map((t) => t.title);
           if (!secTopics.length) return null;
           return {

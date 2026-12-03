@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MessageSquare, Plus, BookOpen, FileText, ChevronDown, ArrowRight } from "lucide-react";
+import { MessageSquare, Plus, BookOpen, FileText, ChevronDown, ArrowRight, X, ChevronLeft } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 
@@ -12,6 +12,7 @@ type DocSection = {
   title: string;
   pageStart: number;
   pageEnd: number;
+  parseStatus?: string;
   mode: string;
   topics?: string[];
 };
@@ -38,14 +39,32 @@ export default function StudentChatHomePage() {
   const [docs, setDocs] = useState<DocRow[] | null>(null);
   const [chats, setChats] = useState<ChatRow[] | null>(null);
   const [openDoc, setOpenDoc] = useState<string | null>(null);
+  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [pickedBook, setPickedBook] = useState<DocRow | null>(null);
 
   useEffect(() => {
-    api.get("/api/student/docs").then((r) => setDocs(r.data.docs || [])).catch(() => setDocs([]));
+    api.get("/api/student/docs").then((r) => {
+      const parsedDocs = ((r.data.docs || []) as DocRow[])
+        .map((d) => ({
+          ...d,
+          sections: (d.sections || []).filter((s) => (!s.parseStatus || s.parseStatus === "parsed") && (s.topics || []).length > 0),
+        }))
+        .filter((d) => d.sections.length > 0);
+      setDocs(parsedDocs);
+    }).catch(() => setDocs([]));
     api.get("/api/chats").then((r) => setChats(r.data.chats || [])).catch(() => setChats([]));
   }, []);
 
   const startGeneralChat = () => {
     router.push(`/student/chat/chat-${Date.now()}`);
+  };
+
+  const startBookChat = (d: DocRow) => {
+    const q = new URLSearchParams({
+      fileId: d._id,
+      fileName: d.fileName,
+    });
+    router.push(`/student/chat/chat-${Date.now()}?${q.toString()}`);
   };
 
   const startSectionChat = (d: DocRow, s: DocSection) => {
@@ -74,7 +93,7 @@ export default function StudentChatHomePage() {
         </div>
         <button
           type="button"
-          onClick={startGeneralChat}
+          onClick={() => { setPickedBook(null); setNewChatOpen(true); }}
           className="font-label text-xs rounded-lg bg-rust text-white px-4 py-2.5 inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
         >
           <Plus size={14} /> New Chat
@@ -94,24 +113,35 @@ export default function StudentChatHomePage() {
               const expanded = openDoc === d._id;
               return (
                 <div key={d._id} className="p-4">
-                  <button
-                    type="button"
-                    onClick={() => setOpenDoc(expanded ? null : d._id)}
-                    className="w-full flex items-center gap-3 text-left cursor-pointer"
-                  >
-                    <span className="w-9 h-9 rounded-xl bg-[#2f6f6a]/10 text-[#2f6f6a] flex items-center justify-center shrink-0">
-                      <BookOpen size={16} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-sm truncate flex items-center gap-1.5">
-                        {d.fileName}
-                        <ChevronDown size={14} className={`text-stone transition-transform ${expanded ? "rotate-180" : ""}`} />
-                      </p>
-                      <p className="text-xs text-stone">
-                        By {d.teacher} · {d.sections.length} section{d.sections.length === 1 ? "" : "s"}
-                      </p>
-                    </div>
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setOpenDoc(expanded ? null : d._id)}
+                      className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+                    >
+                      <span className="w-9 h-9 rounded-xl bg-[#2f6f6a]/10 text-[#2f6f6a] flex items-center justify-center shrink-0">
+                        <BookOpen size={16} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-sm truncate flex items-center gap-1.5">
+                          {d.fileName}
+                          <ChevronDown size={14} className={`text-stone transition-transform ${expanded ? "rotate-180" : ""}`} />
+                        </p>
+                        <p className="text-xs text-stone">
+                          By {d.teacher} · {d.sections.length} section{d.sections.length === 1 ? "" : "s"}
+                        </p>
+                      </div>
+                    </button>
+                    {d.sections.some((s) => s.mode === "full" || s.mode === "assign") && (
+                      <button
+                        type="button"
+                        onClick={() => startBookChat(d)}
+                        className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90 cursor-pointer shrink-0"
+                      >
+                        <Plus size={12} /> Chat
+                      </button>
+                    )}
+                  </div>
 
                   {expanded && (
                     <ul className="mt-3 pl-12 space-y-1.5">
@@ -183,6 +213,116 @@ export default function StudentChatHomePage() {
           </div>
         )}
       </section>
+
+      {newChatOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => setNewChatOpen(false)}
+        >
+          <div className="card w-full max-w-md p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                {pickedBook && (
+                  <button
+                    type="button"
+                    onClick={() => setPickedBook(null)}
+                    className="rounded-lg p-1 text-stone hover:text-char hover:bg-paper cursor-pointer"
+                    title="Back to books"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                )}
+                <div className="min-w-0">
+                  <p className="font-label text-[10px] uppercase tracking-wider text-rust">
+                    {pickedBook ? "Select a Section" : "New Chat"}
+                  </p>
+                  <h3 className="font-semibold text-sm truncate">
+                    {pickedBook ? pickedBook.fileName : "Select a Book"}
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewChatOpen(false)}
+                className="rounded-lg p-1 text-stone hover:text-char hover:bg-paper cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {!pickedBook ? (
+              docs.length === 0 ? (
+                <p className="text-xs text-stone">No parsed books assigned yet.</p>
+              ) : (
+                <ul className="space-y-2 max-h-72 overflow-y-auto">
+                  {docs.map((d) => (
+                    <li key={d._id}>
+                      <button
+                        type="button"
+                        onClick={() => setPickedBook(d)}
+                        className="w-full text-left flex items-center justify-between gap-3 rounded-lg border border-line bg-paper px-3 py-2.5 text-xs hover:border-rust cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <BookOpen size={14} className="text-[#2f6f6a] shrink-0" />
+                          <span className="font-medium truncate">{d.fileName}</span>
+                        </span>
+                        <span className="font-label text-[11px] text-stone shrink-0">{d.sections.length}s</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : (
+              <ul className="space-y-2 max-h-72 overflow-y-auto">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => { setNewChatOpen(false); startBookChat(pickedBook); }}
+                    className="w-full text-left flex items-center justify-between gap-3 rounded-lg border border-rust/40 bg-rust/[0.06] px-3 py-2.5 text-xs hover:border-rust cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-char">Continue as normal</p>
+                      <p className="text-[11px] text-stone">Chat across all accessible sections of this book</p>
+                    </div>
+                    <span className="font-label text-[11px] text-rust shrink-0">+ Chat</span>
+                  </button>
+                </li>
+                {pickedBook.sections.map((s) => {
+                  const canChat = s.mode === "full" || s.mode === "assign";
+                  return (
+                    <li key={s._id}>
+                      <button
+                        type="button"
+                        disabled={!canChat}
+                        onClick={() => { setNewChatOpen(false); startSectionChat(pickedBook, s); }}
+                        className="w-full text-left flex items-center justify-between gap-3 rounded-lg border border-line bg-paper px-3 py-2.5 text-xs hover:border-rust disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">{s.title}</p>
+                          <p className="text-[11px] text-stone">pp. {s.pageStart}–{s.pageEnd}</p>
+                        </div>
+                        <span className="font-label text-[11px] text-rust shrink-0">
+                          {canChat ? "+ Chat" : "Outline Only"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="pt-2 border-t border-line flex justify-end">
+              <button
+                type="button"
+                onClick={() => { setNewChatOpen(false); startGeneralChat(); }}
+                className="font-label text-xs text-stone hover:text-rust cursor-pointer"
+              >
+                Or start a general chat without a book →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

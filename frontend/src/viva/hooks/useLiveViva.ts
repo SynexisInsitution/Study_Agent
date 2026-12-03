@@ -3,6 +3,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import api from "@/lib/axios/api";
 import { liveVivaUrl } from "../services";
 import type { Evaluated, LivePhase, VivaSession } from "../types";
 
@@ -66,7 +67,11 @@ export function useLiveViva(sessionId: string) {
       setAiText(text);
       setPhase("speaking");
       audioRef.current?.pause();
-      const after = () => (next === "answer" ? startListening() : setPhase("completed"));
+      const after = () => {
+        if (completedRef.current) return;
+        if (next === "answer") setPhase("ready_to_answer");
+        else setPhase("completed");
+      };
       if (!audio) {
         // TTS failed on the server → browser voice fallback
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -81,7 +86,7 @@ export function useLiveViva(sessionId: string) {
       el.onended = after;
       el.play().catch(after);
     },
-    [startListening]
+    [setPhase]
   );
 
   // ── mic level meter (visual only) ──
@@ -199,6 +204,11 @@ export function useLiveViva(sessionId: string) {
     [sessionId, speak, stopRecorder]
   );
 
+  const startMic = useCallback(() => {
+    if (phase !== "ready_to_answer") return;
+    startListening();
+  }, [phase, startListening]);
+
   const done = useCallback(() => {
     if (phase !== "listening") return;
     stopRecorder();
@@ -206,11 +216,31 @@ export function useLiveViva(sessionId: string) {
   }, [phase, stopRecorder]);
 
   const repeat = useCallback(() => {
-    if (phase !== "listening") return;
-    stopRecorder();
-    send({ type: "answer_cancel" }); // drop this answer, no grading
-    send({ type: "repeat" });        // server re-speaks the question → listening restarts after it
+    if (phase !== "listening" && phase !== "ready_to_answer") return;
+    if (phase === "listening") {
+      stopRecorder();
+      send({ type: "answer_cancel" }); // drop this answer, no grading
+    }
+    send({ type: "repeat" });          // server re-speaks the question
   }, [phase, stopRecorder]);
+
+  const endSession = useCallback(async () => {
+    stopRecorder();
+    audioRef.current?.pause();
+    completedRef.current = true;
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "end_session" }));
+      return;
+    }
+    try {
+      const { data } = await api.post(`/api/evaluation/sessions/${sessionId}/end`);
+      if (data?.session) setSession(data.session);
+      setPhase("completed");
+    } catch {
+      setError("Could not end session");
+    }
+  }, [sessionId, stopRecorder]);
 
   const enterFullscreen = useCallback((el: HTMLElement | null) => el?.requestFullscreen?.().catch(() => {}), []);
 
@@ -248,5 +278,5 @@ export function useLiveViva(sessionId: string) {
     [stopRecorder]
   );
 
-  return { phase, session, aiText, caption, lastEvaluated, error, isFullscreen, micLevel, listenStartedAt, cameraStream, begin, done, repeat, enterFullscreen };
+  return { phase, session, aiText, caption, lastEvaluated, error, isFullscreen, micLevel, listenStartedAt, cameraStream, begin, startMic, done, repeat, endSession, enterFullscreen };
 }

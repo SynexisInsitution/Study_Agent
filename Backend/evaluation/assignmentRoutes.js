@@ -17,7 +17,7 @@ import StudentGroup from "../models/studentGroup.js";
 import VivaAssignment from "./vivaAssignment.js";
 import EvaluationSession from "./evaluationSession.js";
 import { paginate } from "../middleware/paginate.js";
-import { generateVivaQuestions, startViva, publicView } from "./evaluation.js";
+import { generateVivaQuestions, startViva, publicView, finishViva } from "./evaluation.js";
 import { getLiveState } from "./liveViva.js";
 
 const router = express.Router();
@@ -361,9 +361,15 @@ router.post("/evaluation/assignments/:id/start", async (req, res) => {
       return res.status(403).json({ success: false, message: "This viva is not assigned to you" });
     }
 
-    // resume an unfinished attempt instead of creating a new one
+    // resume an unfinished attempt instead of creating a new one (unless disconnected > 2 mins)
     const open = await EvaluationSession.findOne({ assignmentId: String(a._id), userId, status: "in_progress" });
-    if (open) return res.json({ success: true, resumed: true, session: publicView(open) });
+    if (open) {
+      if (open.lastDisconnectedAt && Date.now() - new Date(open.lastDisconnectedAt).getTime() > 2 * 60 * 1000) {
+        await finishViva(open);
+        return res.json({ success: true, resumed: false, expired: true, session: publicView(open) });
+      }
+      return res.json({ success: true, resumed: true, session: publicView(open) });
+    }
 
     const session = await startViva({
       userId,
@@ -381,6 +387,23 @@ router.post("/evaluation/assignments/:id/start", async (req, res) => {
     res.json({ success: true, resumed: false, session: publicView(session) });
   } catch (err) {
     fail(res, err, "Could not start viva");
+  }
+});
+
+// POST /api/evaluation/sessions/:sessionId/end — student manually ends an in-progress viva
+router.post("/evaluation/sessions/:sessionId/end", async (req, res) => {
+  try {
+    const { userId } = me(req);
+    if (!isId(req.params.sessionId)) return res.status(400).json({ success: false, message: "Invalid id" });
+    const session = await EvaluationSession.findOne({ _id: req.params.sessionId, userId });
+    if (!session) return res.status(404).json({ success: false, message: "Session not found" });
+    if (session.status === "in_progress") {
+      session.activityLog = [...(session.activityLog || []), { text: "Session ended by student", at: new Date() }].slice(-100);
+      await finishViva(session);
+    }
+    res.json({ success: true, session: publicView(session) });
+  } catch (err) {
+    fail(res, err, "Could not end viva");
   }
 });
 

@@ -530,6 +530,17 @@ export default function StudentClassroomDetailPage() {
                     <p className="font-semibold truncate">{d.fileName}</p>
                     <p className="text-xs text-stone">{d.sections.length} section{d.sections.length === 1 ? "" : "s"} accessible{d.pages ? ` · ${d.pages} pages` : ""}</p>
                   </div>
+                  {d.sections.some((s) => s.mode === "full" || s.mode === "assign") && (
+                    <Link
+                      href={`/student/chat/chat-${Date.now()}?${new URLSearchParams({
+                        fileId: d._id,
+                        fileName: d.fileName,
+                      }).toString()}`}
+                      className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1 hover:opacity-90 shrink-0"
+                    >
+                      + Chat
+                    </Link>
+                  )}
                 </div>
                 <ul className="space-y-1.5">
                   {d.sections.map((s) => {

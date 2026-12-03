@@ -121,4 +121,4 @@ export type AssignmentResults = {
 export type GroupOption = { _id: string; name: string; memberCount: number };
 
 /** What the live screen is doing right now. */
-export type LivePhase = "ready" | "connecting" | "speaking" | "listening" | "thinking" | "completed" | "error";
+export type LivePhase = "ready" | "connecting" | "speaking" | "ready_to_answer" | "listening" | "thinking" | "completed" | "error";

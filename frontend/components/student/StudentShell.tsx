@@ -100,9 +100,9 @@ function sectionFor(pathname: string): Section {
   return matches.sort((a, b) => b.base.length - a.base.length)[0] || STUDENT_SECTIONS[0];
 }
 
-type Item = { _id: string; name: string; meta?: string };
+type ModalSection = { _id: string; title: string; pageStart: number; pageEnd: number; mode?: "assign" | "full" | "see"; parseStatus?: string; topics?: string[] };
+type Item = { _id: string; name: string; meta?: string; sections?: ModalSection[] };
 type ChatRow = { chatId: string; title: string; updatedAt: string; fileId?: string; sectionTitle?: string };
-type ModalSection = { _id: string; title: string; pageStart: number; pageEnd: number; mode?: "assign" | "full" | "see"; parseStatus?: string };
 type Note = {
   _id: string;
   type: string;
@@ -156,7 +156,10 @@ export default function StudentShell({ children }: { children: React.ReactNode }
   const [expandedBooks, setExpandedBooks] = useState<Set<string>>(new Set());
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<{ chatId: string; title: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [sectionModal, setSectionModal] = useState<{ fileId: string; fileName: string } | null>(null);
+  const [bookPickerOpen, setBookPickerOpen] = useState(false);
   const [modalSections, setModalSections] = useState<ModalSection[]>([]);
   const [modalLoading, setModalLoading] = useState(false);
 
@@ -179,11 +182,15 @@ export default function StudentShell({ children }: { children: React.ReactNode }
       }))))
       .catch(() => setClasses([]));
     api.get("/api/student/docs")
-      .then((r) => setDocs((r.data.docs || []).map((d: { _id: string; fileName: string; sections?: unknown[] }) => ({
-        _id: d._id,
-        name: d.fileName,
-        meta: `${(d.sections || []).length}s`,
-      }))))
+      .then((r) => setDocs((r.data.docs || []).map((d: { _id: string; fileName: string; sections?: ModalSection[] }) => {
+        const parsed = (d.sections || []).filter((s) => s.parseStatus === "parsed" && (s.topics || []).length > 0);
+        return {
+          _id: d._id,
+          name: d.fileName,
+          meta: `${parsed.length}s`,
+          sections: parsed,
+        };
+      }).filter((d: Item) => (d.sections || []).length > 0)))
       .catch(() => setDocs([]));
     api.get("/api/chats")
       .then((r) => setChats(r.data.chats || []))
@@ -275,24 +282,19 @@ export default function StudentShell({ children }: { children: React.ReactNode }
     router.push(`${S}/chat/chat-${Date.now()}?${params.toString()}`);
   };
 
-  const openBookChatPicker = async (fileId: string, fileName: string) => {
+  const startBookChat = (fileId: string, fileName: string) => {
+    const params = new URLSearchParams({ fileId, fileName });
+    setSectionModal(null);
+    setMobileOpen(false);
+    router.push(`${S}/chat/chat-${Date.now()}?${params.toString()}`);
+  };
+
+  const openBookChatPicker = (fileId: string, fileName: string) => {
+    const doc = (docs || []).find((d) => d._id === fileId);
+    const secs = (doc?.sections || []).filter((s) => s.parseStatus === "parsed" && (s.topics || []).length > 0);
+    setModalLoading(false);
+    setModalSections(secs);
     setSectionModal({ fileId, fileName });
-    setModalSections([]);
-    setModalLoading(true);
-    try {
-      const { data } = await api.get(`/api/access/${fileId}/overview`);
-      const secs: ModalSection[] = data?.isOwner ? (data.sections || []) : (data?.mySections || []);
-      const ready = secs.filter((s) => (s.mode ? s.mode === "assign" || s.mode === "full" : s.parseStatus === "parsed"));
-      if (ready.length === 1) {
-        startSectionChat(fileId, fileName, ready[0]);
-        return;
-      }
-      setModalSections(secs);
-    } catch {
-      setModalSections([]);
-    } finally {
-      setModalLoading(false);
-    }
   };
 
   const submitRename = async (chatId: string) => {
@@ -308,15 +310,20 @@ export default function StudentShell({ children }: { children: React.ReactNode }
     } catch {}
   };
 
-  const deleteChat = async (chatId: string) => {
-    if (!confirm("Delete this chat and all its messages?")) return;
+  const confirmDeleteChat = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const { data } = await api.delete(`/api/chat/${chatId}`);
+      const { data } = await api.delete(`/api/chat/${deleteTarget.chatId}`);
       if (data?.success) {
-        setChats((prev) => (prev || []).filter((c) => c.chatId !== chatId));
-        if (pathname === `${S}/chat/${chatId}`) router.push(`${S}/chat`);
+        setChats((prev) => (prev || []).filter((c) => c.chatId !== deleteTarget.chatId));
+        if (pathname === `${S}/chat/${deleteTarget.chatId}`) router.push(`${S}/chat`);
+        setDeleteTarget(null);
       }
-    } catch {}
+    } catch {
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const rail = (
@@ -388,7 +395,7 @@ export default function StudentShell({ children }: { children: React.ReactNode }
             <div className="px-1 space-y-1.5">
               <button
                 type="button"
-                onClick={() => { setMobileOpen(false); router.push(`${S}/chat/chat-${Date.now()}`); }}
+                onClick={() => { setMobileOpen(false); setBookPickerOpen(true); }}
                 className="w-full font-label text-xs rounded-lg bg-rust text-white px-3 py-2 inline-flex items-center justify-center gap-1.5 hover:opacity-90 cursor-pointer"
               >
                 <Plus size={14} /> Create Chat
@@ -447,17 +454,37 @@ export default function StudentShell({ children }: { children: React.ReactNode }
                               return (
                                 <li key={c.chatId} className="group/chat flex items-center gap-1 rounded-md hover:bg-paper pr-1">
                                   {renamingId === c.chatId ? (
-                                    <input
-                                      value={renameValue}
-                                      onChange={(e) => setRenameValue(e.target.value)}
-                                      onBlur={() => submitRename(c.chatId)}
-                                      onKeyDown={(e) => {
-                                        if (e.key === "Enter") submitRename(c.chatId);
-                                        if (e.key === "Escape") { setRenamingId(null); setRenameValue(""); }
-                                      }}
-                                      autoFocus
-                                      className="flex-1 min-w-0 px-2 py-1 text-xs bg-paper border border-rust rounded outline-none"
-                                    />
+                                    <div className="flex items-center gap-1 flex-1 min-w-0 py-0.5">
+                                      <input
+                                        value={renameValue}
+                                        onChange={(e) => setRenameValue(e.target.value)}
+                                        onBlur={() => submitRename(c.chatId)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter") submitRename(c.chatId);
+                                          if (e.key === "Escape") { setRenamingId(null); setRenameValue(""); }
+                                        }}
+                                        autoFocus
+                                        className="flex-1 min-w-0 px-2 py-1 text-xs bg-paper border border-rust rounded outline-none"
+                                      />
+                                      <button
+                                        type="button"
+                                        onMouseDown={(e) => e.preventDefault()}
+                                        onClick={() => submitRename(c.chatId)}
+                                        title="Save"
+                                        className="p-1 text-[#2f6f6a] hover:bg-[#2f6f6a]/10 rounded cursor-pointer shrink-0"
+                                      >
+                                        <Check size={12} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onMouseDown={(e) => e.preventDefault()}
+                                        onClick={() => { setRenamingId(null); setRenameValue(""); }}
+                                        title="Cancel"
+                                        className="p-1 text-stone hover:text-char rounded cursor-pointer shrink-0"
+                                      >
+                                        <X size={12} />
+                                      </button>
+                                    </div>
                                   ) : (
                                     <>
                                       <Link
@@ -480,7 +507,7 @@ export default function StudentShell({ children }: { children: React.ReactNode }
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() => deleteChat(c.chatId)}
+                                        onClick={() => setDeleteTarget({ chatId: c.chatId, title: c.title || "New Chat" })}
                                         title="Delete"
                                         className="opacity-0 group-hover/chat:opacity-100 p-1 text-stone hover:text-rust cursor-pointer"
                                       >
@@ -523,7 +550,7 @@ export default function StudentShell({ children }: { children: React.ReactNode }
                           </Link>
                           <button
                             type="button"
-                            onClick={() => deleteChat(c.chatId)}
+                            onClick={() => setDeleteTarget({ chatId: c.chatId, title: c.title || "New Chat" })}
                             title="Delete"
                             className="opacity-0 group-hover/chat:opacity-100 p-1 text-stone hover:text-rust cursor-pointer"
                           >
@@ -605,7 +632,7 @@ export default function StudentShell({ children }: { children: React.ReactNode }
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-14 px-4 md:px-6 flex items-center justify-between border-b border-line bg-paper-2/80 backdrop-blur shrink-0">
+        <header className="relative z-40 h-14 px-4 md:px-6 flex items-center justify-between border-b border-line bg-paper-2/80 backdrop-blur shrink-0">
           <div className="flex items-center gap-3">
             <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open menu" className="md:hidden cursor-pointer"><Menu size={20} /></button>
             <span className="font-label text-xs uppercase tracking-[0.18em] text-stone">Student · {active.label}</span>
@@ -680,6 +707,59 @@ export default function StudentShell({ children }: { children: React.ReactNode }
         <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">{children}</main>
       </div>
 
+      {bookPickerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => setBookPickerOpen(false)}
+        >
+          <div className="card w-full max-w-md p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-label text-[10px] uppercase tracking-wider text-rust">New Chat</p>
+                <h3 className="font-semibold text-sm">Select a Book</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBookPickerOpen(false)}
+                className="rounded-lg p-1 text-stone hover:text-char hover:bg-paper cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            {(docs || []).length === 0 ? (
+              <p className="text-xs text-stone">No parsed books assigned yet.</p>
+            ) : (
+              <ul className="space-y-2 max-h-72 overflow-y-auto">
+                {(docs || []).map((d) => (
+                  <li key={d._id}>
+                    <button
+                      type="button"
+                      onClick={() => { setBookPickerOpen(false); openBookChatPicker(d._id, d.name); }}
+                      className="w-full text-left flex items-center justify-between gap-3 rounded-lg border border-line bg-paper px-3 py-2.5 text-xs hover:border-rust cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <BookOpen size={14} className="text-[#2f6f6a] shrink-0" />
+                        <span className="font-medium truncate">{d.name}</span>
+                      </span>
+                      <span className="font-label text-[11px] text-stone shrink-0">{d.meta}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="pt-2 border-t border-line flex justify-end">
+              <button
+                type="button"
+                onClick={() => { setBookPickerOpen(false); setMobileOpen(false); router.push(`${S}/chat/chat-${Date.now()}`); }}
+                className="font-label text-xs text-stone hover:text-rust cursor-pointer"
+              >
+                Or start a general chat without a book →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {sectionModal && (
         <div
           className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
@@ -705,8 +785,21 @@ export default function StudentShell({ children }: { children: React.ReactNode }
               <p className="text-xs text-stone">No accessible sections found for this book.</p>
             ) : (
               <ul className="space-y-2 max-h-72 overflow-y-auto">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => startBookChat(sectionModal.fileId, sectionModal.fileName)}
+                    className="w-full text-left flex items-center justify-between gap-3 rounded-lg border border-rust/40 bg-rust/[0.06] px-3 py-2.5 text-xs hover:border-rust cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-char">Continue as normal</p>
+                      <p className="text-[11px] text-stone">Chat across all accessible sections of this book</p>
+                    </div>
+                    <span className="font-label text-[11px] text-rust shrink-0">+ Chat</span>
+                  </button>
+                </li>
                 {modalSections.map((s) => {
-                  const ready = s.mode ? s.mode === "assign" || s.mode === "full" : s.parseStatus === "parsed";
+                  const ready = s.mode ? s.mode === "assign" || s.mode === "full" : true;
                   return (
                     <li key={s._id}>
                       <button
@@ -728,6 +821,54 @@ export default function StudentShell({ children }: { children: React.ReactNode }
                 })}
               </ul>
             )}
+          </div>
+        </div>
+      )}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => !deleting && setDeleteTarget(null)}
+        >
+          <div className="card w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0">
+                  <Trash2 size={16} />
+                </span>
+                <div>
+                  <h3 className="font-semibold text-sm">Delete chat?</h3>
+                  <p className="text-xs text-stone mt-0.5">
+                    &ldquo;{deleteTarget.title}&rdquo; and all its messages will be permanently deleted.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg p-1 text-stone hover:text-char hover:bg-paper cursor-pointer disabled:opacity-40"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="font-label text-xs rounded-lg border border-line bg-paper px-3.5 py-2 hover:border-char cursor-pointer disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={confirmDeleteChat}
+                className="font-label text-xs rounded-lg bg-rust text-white px-3.5 py-2 hover:opacity-90 cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+              >
+                {deleting ? "Deleting…" : "Delete"}
+              </button>
+            </div>
           </div>
         </div>
       )}

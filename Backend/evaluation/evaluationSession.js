@@ -43,6 +43,7 @@ const evaluationSessionSchema = new mongoose.Schema(
     },
     difficulty: { type: String, enum: ["easy", "medium", "hard"], default: "medium" },
     status: { type: String, enum: ["in_progress", "completed"], default: "in_progress" },
+    lastDisconnectedAt: { type: Date, default: null },
 
     questions: [questionSchema],
     currentIndex: { type: Number, default: 0 },

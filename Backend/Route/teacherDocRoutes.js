@@ -304,14 +304,26 @@ router.put("/teacher/docs/:id/classes/:groupId", isTeacher, async (req, res) => 
     const teacherId = String(req.dbUser._id);
     const group = mongoose.isValidObjectId(req.params.groupId) && await StudentGroup.findOne({ _id: req.params.groupId, ownerId: teacherId }).lean();
     if (!group) return res.status(404).json({ success: false, message: "Classroom not found" });
-    const owned = new Set((await PermissionSection.find({ fileId: String(file._id) }).select("_id").lean()).map((s) => String(s._id)));
-    // { allSections: true } → give the class every section (Chat), so the client needn't load the list
-    const sections = (req.body?.allSections ? [...owned].map((sectionId) => ({ sectionId, mode: "assign" })) : (req.body?.sections || []))
+    const ownedSecs = await PermissionSection.find({ fileId: String(file._id) }).select("_id parseStatus").lean();
+    const owned = new Set(ownedSecs.map((s) => String(s._id)));
+    const parsedSet = new Set(ownedSecs.filter((s) => s.parseStatus === "parsed").map((s) => String(s._id)));
+    const existingDoc = await ClassDocAssignment.findOne({ fileId: String(file._id), groupId: String(group._id) }).select("sections").lean();
+    const prevModeBySid = Object.fromEntries((existingDoc?.sections || []).map((x) => [String(x.sectionId), x.mode]));
+
+    // { allSections: true } → give the class every parsed section (Chat)
+    const sections = (req.body?.allSections ? [...parsedSet].map((sectionId) => ({ sectionId, mode: "assign" })) : (req.body?.sections || []))
       .filter((s) => owned.has(String(s?.sectionId)))
       .map((s) => ({ sectionId: s.sectionId, mode: MODES.has(s.mode) ? s.mode : "assign" }));
+
+    const blocked = sections.find(
+      (s) => !parsedSet.has(String(s.sectionId)) && (s.mode === "assign" || s.mode === "full") && prevModeBySid[String(s.sectionId)] !== s.mode
+    );
+    if (blocked) {
+      return res.status(400).json({ success: false, message: "Chat access cannot be granted until the section is parsed." });
+    }
     // Empty list is allowed: the doc stays assigned to the class with every section set to "No access".
 
-    const existed = await ClassDocAssignment.exists({ fileId: String(file._id), groupId: String(group._id) });
+    const existed = !!existingDoc;
     const titles = (await PermissionSection.find({ _id: { $in: sections.map((x) => x.sectionId) } }).select("title").lean()).map((x) => x.title);
     if (sections.length) await notify(group.members.map((m) => m.email), {
       type: "doc_assigned", actorName: req.dbUser.name,

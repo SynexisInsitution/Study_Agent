@@ -92,7 +92,7 @@ export function PermissionsTab({
       const r = await createSection(fileId, { title: nsTitle, pageStart: Number(nsStart), pageEnd: Number(nsEnd), order: sections.length });
       const sid = r?.section?._id;
       const targets = tab !== "all" ? [tab] : [...newFor];
-      if (sid) for (const t of targets) { const c = (classes || []).find((x) => x._id === t); if (c) await setFor(c, [...c.sections, { sectionId: sid, mode: "assign" }]); }
+      if (sid) for (const t of targets) { const c = (classes || []).find((x) => x._id === t); if (c) await setFor(c, [...c.sections, { sectionId: sid, mode: r?.section?.parseStatus === "parsed" ? "assign" : "see" }]); }
       setNsTitle(""); setNsStart(""); setNsEnd(""); setNewFor(new Set());
       await loadClasses();
       await reload();
@@ -229,7 +229,7 @@ export function PermissionsTab({
               <span className="text-stone">Give {c.name} an existing section:</span>
               <select value="" onChange={(e) => e.target.value && toggle(c, e.target.value)} className="rounded-md border border-line bg-paper px-2 py-1 text-xs cursor-pointer">
                 <option value="">Choose…</option>
-                {missing.map((x) => <option key={x._id} value={x._id}>{x.title} · pp. {x.pageStart}–{x.pageEnd}</option>)}
+                {missing.map((x) => <option key={x._id} value={x._id} disabled={x.parseStatus !== "parsed"}>{x.title} · pp. {x.pageStart}–{x.pageEnd}{x.parseStatus !== "parsed" ? " (parse first)" : ""}</option>)}
               </select>
             </div>
           ) : null;
@@ -280,16 +280,19 @@ export function PermissionsTab({
                             {(tab === "all" ? classes : classes.filter((c) => c._id === tab)).map((c) => {
                               const mode = c.sections.find((x) => x.sectionId === s._id)?.mode ?? "";
                               const busy = toggling === `${c._id}:${s._id}`;
+                              const isParsed = s.parseStatus === "parsed";
                               return (
                                 <label key={c._id} className="flex items-center gap-2 text-xs">
                                   {tab === "all" && <span className="w-36 truncate text-stone" title={c.name}>{c.name}</span>}
-                                  <select value={mode} disabled={busy} onChange={(e) => setMode(c, s._id, e.target.value)}
-                                    className={`rounded-md border px-2 py-1 text-xs cursor-pointer disabled:opacity-50 ${mode ? "border-[#2f6f6a] text-[#2f6f6a] bg-[#2f6f6a]/10" : "border-line bg-paper text-stone"}`}>
+                                  <select value={mode} disabled={busy || (!isParsed && !mode)} onChange={(e) => setMode(c, s._id, e.target.value)}
+                                    title={!isParsed ? "Parse this section first before granting chat access" : undefined}
+                                    className={`rounded-md border px-2 py-1 text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${mode ? "border-[#2f6f6a] text-[#2f6f6a] bg-[#2f6f6a]/10" : "border-line bg-paper text-stone"}`}>
                                     <option value="">No access</option>
                                     <option value="see">Outline only</option>
-                                    <option value="assign">Chat</option>
-                                    <option value="full">Chat + read PDF</option>
+                                    <option value="assign" disabled={!isParsed}>Chat{!isParsed ? " (parse first)" : ""}</option>
+                                    <option value="full" disabled={!isParsed}>Chat + read PDF{!isParsed ? " (parse first)" : ""}</option>
                                   </select>
+                                  {!isParsed && !mode && <span className="text-[11px] text-stone">Parse first</span>}
                                   {busy && <Loader2 size={11} className="animate-spin text-stone" />}
                                 </label>
                               );
