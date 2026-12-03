@@ -316,7 +316,27 @@ export default function StudentClassroomDetailPage() {
                             <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-char/10 text-char">Submitted</span>
                           )}
                         </div>
-                        {item.title && <p className="font-semibold mt-0.5">{item.title}</p>}
+                        {item.title && (
+                          item.kind === "viva" && item.status === "completed" && item.sessionId ? (
+                            <Link href={`/student/vivas/${item.sessionId}/report`} className="font-semibold mt-0.5 inline-block text-char hover:text-rust hover:underline">
+                              {item.title}
+                            </Link>
+                          ) : item.kind === "assignment" || item.kind === "viva" || item.kind === "doc" ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (item.kind === "assignment") { setTab("assignments"); setOpenHw(item._id); }
+                                else if (item.kind === "viva") { setTab("vivas"); }
+                                else if (item.kind === "doc") { setTab("docs"); }
+                              }}
+                              className="font-semibold mt-0.5 text-left text-char hover:text-rust hover:underline cursor-pointer"
+                            >
+                              {item.title}
+                            </button>
+                          ) : (
+                            <p className="font-semibold mt-0.5">{item.title}</p>
+                          )
+                        )}
                         {item.text && <p className="text-sm whitespace-pre-wrap mt-1">{item.text}</p>}
                         {item.meta && <p className="text-xs text-stone mt-1">{item.meta}</p>}
                         {item.dueAt && item.status !== "completed" && item.status !== "graded" && (
@@ -380,8 +400,8 @@ export default function StudentClassroomDetailPage() {
                       <p className="font-medium truncate flex items-center gap-1">{h.title} <ChevronDown size={13} className={`text-stone transition-transform ${ex ? "rotate-180" : ""}`} /></p>
                       <p className={`text-xs ${overdue ? "text-rust" : "text-stone"}`}>
                         {h.questions.length} question{h.questions.length === 1 ? "" : "s"} · {h.maxScore} marks
-                        {h.dueAt ? ` · due ${new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
-                        {s?.submittedAt ? ` · submitted on ${new Date(s.submittedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                        {h.dueAt ? ` · Due: ${new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                        {s?.submittedAt ? ` · Submitted on: ${new Date(s.submittedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
                       </p>
                     </button>
                     {s?.marks != null ? (

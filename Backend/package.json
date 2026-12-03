@@ -48,6 +48,7 @@
     "ws": "^8.23.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "eslint": "^10.10.0"
   }
 }

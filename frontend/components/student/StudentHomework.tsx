@@ -113,9 +113,9 @@ export default function StudentHomework() {
                 </div>
                 <p className={`text-xs mt-0.5 ${overdue ? "text-rust" : "text-stone"}`}>
                   By {h.teacher || "Teacher"}
-                  {h.createdAt ? ` · assigned ${new Date(h.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
-                  {h.dueAt ? ` · due ${new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : " · no due date"}
-                  {s?.submittedAt ? ` · submitted on ${new Date(s.submittedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                  {h.createdAt ? ` · Assigned: ${new Date(h.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                  {h.dueAt ? ` · Due: ${new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : " · No due date"}
+                  {s?.submittedAt ? ` · Submitted on: ${new Date(s.submittedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
                   {` · ${h.questions.length} question${h.questions.length === 1 ? "" : "s"} · ${h.maxMarks} marks`}
                 </p>
               </button>

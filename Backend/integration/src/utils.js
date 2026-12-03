@@ -9,7 +9,7 @@ export const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("h
 export function normalizeText(value) {
   return String(value ?? "")
     .replace(/\r\n?/g, "\n")
-    .replace(/ /g, " ")            // nbsp
+    .replace(/\u00A0/g, " ")       // nbsp
     .replace(/[ \t]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
