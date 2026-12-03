@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { CheckCircle2, XCircle, Clock, Timer, Target, ShieldAlert, Mic, FileText, School, ChevronRight, BookOpen, Quote, Lightbulb, TrendingUp, Trophy, AlertTriangle } from "lucide-react";
+import { CheckCircle2, XCircle, Clock, Timer, Target, ShieldAlert, Mic, FileText, School, ChevronRight, BookOpen, Quote, Lightbulb, TrendingUp, Trophy, AlertTriangle, X } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, errMsg } from "@/components/teacher/classrooms";
@@ -29,12 +29,18 @@ const mmss = (s?: number | null) => (s == null ? "—" : `${Math.floor(s / 60)}:
 const tone = (v: number | null) => (v == null ? "text-stone" : v >= 80 ? "text-[#2f6f6a]" : v >= 50 ? "text-[#8a6417]" : "text-rust");
 const pill = (v: number | null) => (v == null ? "bg-line text-stone" : v >= 80 ? "bg-[#2f6f6a]/12 text-[#2f6f6a]" : v >= 50 ? "bg-[#d9a441]/20 text-[#8a6417]" : "bg-rust/12 text-rust");
 
-function Tile({ label, value, sub, icon, hover }: { label: string; value: React.ReactNode; sub?: string; icon: React.ReactNode; hover?: React.ReactNode }) {
+function Tile({ label, value, sub, icon, hover, hoverAlign = "left", onClick }: { label: string; value: React.ReactNode; sub?: string; icon: React.ReactNode; hover?: React.ReactNode; hoverAlign?: "left" | "right"; onClick?: () => void }) {
   return (
-    <div tabIndex={hover ? 0 : undefined} className={`card p-4 min-w-0 relative group outline-none ${hover ? "cursor-help hover:border-rust/40 focus:border-rust/40" : ""}`}>
+    <div
+      tabIndex={hover || onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}
+      role={onClick ? "button" : undefined}
+      className={`card p-4 min-w-0 relative group outline-none ${onClick ? "cursor-pointer hover:border-rust/40 focus:border-rust/40" : hover ? "cursor-help hover:border-rust/40 focus:border-rust/40" : ""}`}
+    >
       {hover && (
-        <div role="tooltip" className="invisible opacity-0 translate-y-1 group-hover:visible group-hover:opacity-100 group-hover:translate-y-0 group-focus:visible group-focus:opacity-100 group-focus:translate-y-0 transition
-          absolute left-0 top-full mt-2 z-30 w-[min(420px,90vw)] max-h-80 overflow-y-auto card p-4 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
+        <div role="tooltip" className={`invisible opacity-0 translate-y-1 group-hover:visible group-hover:opacity-100 group-hover:translate-y-0 group-focus:visible group-focus:opacity-100 group-focus:translate-y-0 transition
+          absolute ${hoverAlign === "right" ? "right-0" : "left-0"} top-full mt-2 z-30 w-[min(420px,90vw)] max-h-80 overflow-y-auto card p-4 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm`}>
           {hover}
         </div>
       )}
@@ -50,6 +56,7 @@ export default function VivaReportPage() {
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<number | null>(1);
+  const [showFlags, setShowFlags] = useState(false);
 
   useEffect(() => {
     api.get(`/api/teacher/vivas/${sessionId}`).then((r) => setD(r.data)).catch((e) => setError(errMsg(e, "Couldn't load this viva")));
@@ -61,6 +68,37 @@ export default function VivaReportPage() {
   const v = d.viva, st = d.stats;
   const limit = d.assignment?.answerTimeSec || v.answerTimeSec;
   const flagged = v.integrity.tabSwitches + v.integrity.fullscreenExits;
+  const flagEvents = (v.activityLog || []).filter((ev) => ev.text.startsWith("⚠"));
+  const flagsList = (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2 text-xs">
+        <span className="rounded-full bg-rust/10 text-rust px-2.5 py-0.5 font-label">
+          {v.integrity.tabSwitches} tab switch{v.integrity.tabSwitches === 1 ? "" : "es"}
+        </span>
+        <span className="rounded-full bg-rust/10 text-rust px-2.5 py-0.5 font-label">
+          {v.integrity.fullscreenExits} fullscreen exit{v.integrity.fullscreenExits === 1 ? "" : "s"}
+        </span>
+      </div>
+      {flagEvents.length > 0 ? (
+        <ul className="space-y-1.5 text-xs">
+          {flagEvents.map((ev, i) => (
+            <li key={i} className="flex items-center justify-between gap-3 py-1 border-b border-line/60 last:border-b-0">
+              <span className="text-rust font-medium">{ev.text}</span>
+              <span className="font-mono text-stone shrink-0">
+                {new Date(ev.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-stone">
+          {flagged === 0
+            ? "No integrity flags recorded for this viva."
+            : `${flagged} flag${flagged === 1 ? "" : "s"} recorded, but detailed timestamps were not logged for this session.`}
+        </p>
+      )}
+    </div>
+  );
   const title = d.assignment?.title || "Self practice viva";
 
   const keyPointsList = (
@@ -151,7 +189,7 @@ export default function VivaReportPage() {
         <Tile label="Total time" value={mmss(v.durationSec)} icon={<Clock size={15} />} sub={`started ${new Date(v.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`} />
         <Tile label="Avg time / answer" value={mmss(st.avgAnswerSec)} icon={<Timer size={15} />} sub={`limit ${mmss(limit)}`} />
         <Tile label="Avg answer length" value={st.avgWords ?? "—"} icon={<FileText size={15} />} sub="words spoken" />
-        <Tile label="Integrity flags" value={flagged} icon={<ShieldAlert size={15} />} sub={`${v.integrity.tabSwitches} tab switches · ${v.integrity.fullscreenExits} fullscreen exits`} />
+        <Tile label="Integrity flags" value={flagged} icon={<ShieldAlert size={15} />} sub={`${v.integrity.tabSwitches} tab · ${v.integrity.fullscreenExits} fullscreen · hover to see`} hover={flagsList} hoverAlign="right" onClick={() => setShowFlags(true)} />
       </div>
 
       <div className="grid xl:grid-cols-3 gap-4">
@@ -306,6 +344,58 @@ export default function VivaReportPage() {
             ))}
           </ul>
         </section>
+      )}
+
+      {showFlags && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => setShowFlags(false)}
+        >
+          <div
+            className="card w-full max-w-md p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-semibold flex items-center gap-2">
+                <ShieldAlert size={16} className="text-rust" /> Integrity Flags ({flagged})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowFlags(false)}
+                aria-label="Close"
+                className="rounded-lg p-1 text-stone hover:text-char hover:bg-paper cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="rounded-full bg-rust/10 text-rust px-2.5 py-1 font-label">
+                {v.integrity.tabSwitches} tab switch{v.integrity.tabSwitches === 1 ? "" : "es"}
+              </span>
+              <span className="rounded-full bg-rust/10 text-rust px-2.5 py-1 font-label">
+                {v.integrity.fullscreenExits} fullscreen exit{v.integrity.fullscreenExits === 1 ? "" : "s"}
+              </span>
+            </div>
+            {flagEvents.length > 0 ? (
+              <ul className="space-y-1.5 max-h-72 overflow-y-auto text-xs border-t border-line pt-3">
+                {flagEvents.map((ev, i) => (
+                  <li key={i} className="flex items-center justify-between gap-3 py-1.5 border-b border-line/60 last:border-b-0">
+                    <span className="text-rust font-medium">{ev.text}</span>
+                    <span className="font-mono text-stone shrink-0">
+                      {new Date(ev.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-stone border-t border-line pt-3">
+                {flagged === 0
+                  ? "No integrity flags recorded for this viva."
+                  : `${flagged} flag${flagged === 1 ? "" : "s"} recorded (${v.integrity.tabSwitches} tab switches, ${v.integrity.fullscreenExits} fullscreen exits), but detailed timestamps were not logged for this session.`}
+              </p>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

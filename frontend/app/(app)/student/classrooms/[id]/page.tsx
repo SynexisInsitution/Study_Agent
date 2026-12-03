@@ -31,14 +31,14 @@ type DocItem = {
 type HomeworkItem = {
   _id: string; title: string; instructions: string; questions: string[];
   answerMode?: "file" | "per_question"; announcements?: { text: string; at: string }[];
-  dueAt: string | null; status: string; score: number | null; maxScore: number;
+  dueAt: string | null; createdAt?: string; status: string; score: number | null; maxScore: number;
   pct: number | null; feedback: string;
   submission: { _id: string; fileName: string; submittedAt: string; marks: number | null; feedback: string; answers?: { qIndex: number; text: string; fileName: string; hasFile: boolean }[] } | null;
 };
 
 type VivaItem = {
   _id: string; title: string; fileName: string; sectionTitle: string;
-  count: number; difficulty: string; answerTimeSec: number; dueAt: string | null;
+  count: number; difficulty: string; answerTimeSec: number; dueAt: string | null; createdAt?: string;
   status: string; score: number | null; maxScore: number; pct: number | null;
   attempts: number; sessionId: string | null;
 };
@@ -400,6 +400,7 @@ export default function StudentClassroomDetailPage() {
                       <p className="font-medium truncate flex items-center gap-1">{h.title} <ChevronDown size={13} className={`text-stone transition-transform ${ex ? "rotate-180" : ""}`} /></p>
                       <p className={`text-xs ${overdue ? "text-rust" : "text-stone"}`}>
                         {h.questions.length} question{h.questions.length === 1 ? "" : "s"} · {h.maxScore} marks
+                        {h.createdAt ? ` · Assigned: ${new Date(h.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
                         {h.dueAt ? ` · Due: ${new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
                         {s?.submittedAt ? ` · Submitted on: ${new Date(s.submittedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
                       </p>
@@ -454,13 +455,26 @@ export default function StudentClassroomDetailPage() {
             <p className="p-6 text-sm text-stone">No voice vivas assigned to this classroom yet.</p>
           ) : (
             vivas.map((v) => (
-              <div key={v._id} className="p-4 flex items-center gap-4 text-sm">
+              <div key={v._id} className="p-4 flex flex-wrap items-center gap-4 text-sm">
                 <span className="w-9 h-9 rounded-xl bg-[#6b5ca5]/10 text-[#6b5ca5] flex items-center justify-center shrink-0"><Mic size={16} /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium truncate">{v.title}</p>
-                  <p className="text-xs text-stone mt-0.5">
-                    {v.fileName}{v.sectionTitle ? ` · ${v.sectionTitle}` : ""} · {v.count} questions · {v.difficulty} · {v.answerTimeSec}s/answer
-                    {v.dueAt ? ` · due ${new Date(v.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold truncate">{v.title}</p>
+                    <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-[#6b5ca5]/10 text-[#6b5ca5] capitalize">
+                      {v.difficulty}
+                    </span>
+                    <span className={`font-label text-[10px] px-2 py-0.5 rounded-full ${v.dueAt && v.pct == null && new Date(v.dueAt) < new Date() ? "bg-rust/12 text-rust" : "bg-paper border border-line text-stone"}`}>
+                      {v.dueAt ? `Due: ${new Date(v.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : "No due date"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    {v.createdAt && <span>Assigned: {new Date(v.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} ·</span>}
+                    <span>{v.fileName}</span>
+                  </p>
+                  <p className="text-xs text-stone flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    {v.sectionTitle && <span>Topic: <span className="text-char">{v.sectionTitle}</span> ·</span>}
+                    <span>{v.count} question{v.count === 1 ? "" : "s"}</span>
+                    <span>· {v.answerTimeSec}s/answer</span>
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

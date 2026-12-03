@@ -128,6 +128,7 @@ router.get("/homework", paginate("homework", {
 }), isTeacher, async (req, res) => {
   try {
     const ownerId = String(req.dbUser._id);
+    const assignedBy = req.dbUser.name || req.dbUser.email || "";
     const list = await Homework.find({ ownerId }).sort({ createdAt: -1 }).lean();
     const ids = list.map((h) => String(h._id));
     const [subs, groups, files] = await Promise.all([
@@ -142,7 +143,7 @@ router.get("/homework", paginate("homework", {
       homework: list.map((h) => {
         const s = subs.filter((x) => x.homeworkId === String(h._id));
         return {
-          _id: String(h._id), title: h.title, questions: h.questions.length, maxMarks: h.maxMarks, dueAt: h.dueAt, createdAt: h.createdAt,
+          _id: String(h._id), title: h.title, questions: h.questions.length, maxMarks: h.maxMarks, dueAt: h.dueAt, createdAt: h.createdAt, assignedBy,
           doc: h.fileId ? fName[h.fileId] || "" : "", targets: (h.groupIds || []).filter((g) => gName[g]).map((g) => ({ _id: g, ...gName[g] })),
           students: h.studentEmails.length, submitted: s.length, graded: s.filter((x) => x.marks != null).length,
         };

@@ -90,7 +90,7 @@ export default function VivaResultsPage() {
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Vivas", href: "/teacher/vivas" }, { label: a.title }]}
-        title={a.title} sub={`${a.sectionTitle || "Whole doc"} · ${a.count} questions · ${a.difficulty} · ${a.answerTimeSec < 60 ? `${a.answerTimeSec}s` : `${a.answerTimeSec / 60} min`} per answer`}
+        title={a.title}
         actions={<button onClick={csv} className={btn.ghost}><Download size={14} /> CSV</button>} />
 
       {error && <p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>}

@@ -9,7 +9,7 @@ import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms"
 import { usePaged, useServerPage } from "@/components/ui/Pager";
 import { openCreateHomework, HOMEWORK_CHANGED } from "@/components/teacher/CreateHomeworkModal";
 
-export type HomeworkRow = { _id: string; title: string; questions: number; maxMarks: number; dueAt: string | null; createdAt: string; doc: string; targets: { _id: string; name: string; kind: string }[]; students: number; submitted: number; graded: number };
+export type HomeworkRow = { _id: string; title: string; questions: number; maxMarks: number; dueAt: string | null; createdAt: string; assignedBy?: string; doc: string; targets: { _id: string; name: string; kind: string }[]; students: number; submitted: number; graded: number };
 
 export function HomeworkList({ rows, classId }: { rows: HomeworkRow[]; classId?: string }) {
   const shown = classId ? rows.filter((r) => r.targets.some((t) => t._id === classId)) : rows;
@@ -24,10 +24,15 @@ export function HomeworkList({ rows, classId }: { rows: HomeworkRow[]; classId?:
         const pct = r.students ? Math.round((r.submitted / r.students) * 100) : 0;
         const overdue = r.dueAt && new Date(r.dueAt) < new Date();
         return (
-          <Link key={r._id} href={`/teacher/assignments/${r._id}`} className="p-5 grid md:grid-cols-[minmax(0,1fr)_200px_120px] gap-4 items-center hover:bg-paper/50">
+          <Link key={r._id} href={`/teacher/assignments/${r._id}`} className="p-5 grid md:grid-cols-[minmax(0,1fr)_200px_190px] gap-4 items-center hover:bg-paper/50">
             <div className="min-w-0">
               <p className="font-semibold truncate flex items-center gap-2"><FilePen size={15} className="text-rust shrink-0" />{r.title}</p>
               <p className="text-xs text-stone truncate mt-0.5">{r.questions} question{r.questions === 1 ? "" : "s"} · {r.maxMarks} marks{r.doc ? ` · ${r.doc}` : ""}</p>
+              <p className="text-xs text-stone truncate mt-0.5">
+                {r.assignedBy ? `Assigned by ${r.assignedBy}` : ""}
+                {r.assignedBy && r.createdAt ? " · " : ""}
+                {r.createdAt ? `Assigned: ${new Date(r.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+              </p>
               <div className="flex flex-wrap gap-1 mt-1.5">
                 {r.targets.map((t) => (
                   <span key={t._id} className={`text-[11px] rounded-full px-2 py-0.5 inline-flex items-center gap-1 ${t.kind === "group" ? "bg-[#6b5ca5]/10 text-[#6b5ca5]" : "bg-[#2f6f6a]/10 text-[#2f6f6a]"}`}>
@@ -41,7 +46,8 @@ export function HomeworkList({ rows, classId }: { rows: HomeworkRow[]; classId?:
               <div className="h-2 rounded-full bg-line mt-1"><div className="h-full rounded-full bg-rust" style={{ width: `${pct}%` }} /></div>
             </div>
             <p className={`text-xs text-right inline-flex items-center gap-1 justify-end ${overdue ? "text-rust" : "text-stone"}`}>
-              <CalendarClock size={12} />{r.dueAt ? new Date(r.dueAt).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "No due date"}
+              <CalendarClock size={12} className="shrink-0" />
+              {r.dueAt ? `Due: ${new Date(r.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : "No due date"}
             </p>
           </Link>
         );

@@ -192,11 +192,11 @@ export default function StudentCalendarView({
             </div>
           </div>
 
-          {/* Day sidebar */}
+          {/* Day / Upcoming sidebar */}
           <aside className="card p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <p className="font-label text-xs uppercase tracking-wider text-stone">
-                {day ? day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }) : "Select a day"}
+                {day ? day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }) : "Upcoming"}
               </p>
               {day && (
                 <button
@@ -208,33 +208,49 @@ export default function StudentCalendarView({
                 </button>
               )}
             </div>
-            {!day ? (
-              <p className="text-xs text-stone">Click any date on the calendar to inspect events and deadlines.</p>
-            ) : selectedDayItems.length === 0 ? (
-              <p className="text-xs text-stone">Nothing scheduled on this day.</p>
-            ) : (
-              <div className="space-y-2">
-                {selectedDayItems.map((it) => {
-                  const K = KIND[it.kind];
-                  return (
-                    <Link key={`d:${it.kind}:${it._id}`} href={it.href} className="block rounded-lg border border-line bg-paper p-3 hover:border-rust transition space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`text-[10px] font-label px-2 py-0.5 rounded border inline-flex items-center gap-1 ${K.soft}`}>
-                          <K.I size={10} /> {K.label}
-                        </span>
-                        <span className="font-label text-[11px] text-stone">{fmtTime(it.at)}</span>
-                      </div>
-                      <p className="font-medium text-sm">{it.title}</p>
-                      {it.meta && <p className="text-xs text-stone">{it.meta}</p>}
-                      {it.location && <p className="text-xs text-stone inline-flex items-center gap-1"><MapPin size={11} /> {it.location}</p>}
-                      {!lockClass && it.classIds[0] && (
-                        <p className="text-[11px] text-rust inline-flex items-center gap-1"><School size={11} /> {cName(it.classIds[0])}</p>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
+            {(() => {
+              const startOfToday = new Date();
+              startOfToday.setHours(0, 0, 0, 0);
+              const list = day
+                ? selectedDayItems
+                : shown
+                    .filter((it) => new Date(it.at) >= startOfToday)
+                    .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+              if (list.length === 0) {
+                return (
+                  <p className="text-xs text-stone">
+                    {day ? "Nothing scheduled on this day." : "No upcoming events or deadlines."}
+                  </p>
+                );
+              }
+              return (
+                <div className="space-y-2 max-h-[540px] overflow-y-auto pr-0.5">
+                  {list.map((it) => {
+                    const K = KIND[it.kind];
+                    return (
+                      <Link key={`d:${it.kind}:${it._id}`} href={it.href} className="block rounded-lg border border-line bg-paper p-3 hover:border-rust transition space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-[10px] font-label px-2 py-0.5 rounded border inline-flex items-center gap-1 ${K.soft}`}>
+                            <K.I size={10} /> {K.label}
+                          </span>
+                          <span className="font-label text-[11px] text-stone">
+                            {day
+                              ? fmtTime(it.at)
+                              : new Date(it.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                          </span>
+                        </div>
+                        <p className="font-medium text-sm">{it.title}</p>
+                        {it.meta && <p className="text-xs text-stone">{it.meta}</p>}
+                        {it.location && <p className="text-xs text-stone inline-flex items-center gap-1"><MapPin size={11} /> {it.location}</p>}
+                        {!lockClass && it.classIds[0] && (
+                          <p className="text-[11px] text-rust inline-flex items-center gap-1"><School size={11} /> {cName(it.classIds[0])}</p>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </aside>
         </div>
       ) : (
