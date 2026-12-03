@@ -532,17 +532,37 @@ export default function StudentClassroomDetailPage() {
                   </div>
                 </div>
                 <ul className="space-y-1.5">
-                  {d.sections.map((s) => (
-                    <li key={s._id} className="flex items-center justify-between gap-2 text-xs rounded-lg border border-line bg-paper px-3 py-2">
-                      <div className="min-w-0">
-                        <p className="font-medium truncate">{s.title}</p>
-                        <p className="text-[11px] text-stone">pp. {s.pageStart}–{s.pageEnd}</p>
-                      </div>
-                      <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-rust/10 text-rust shrink-0">
-                        {MODE_LABEL[s.mode] || s.mode}
-                      </span>
-                    </li>
-                  ))}
+                  {d.sections.map((s) => {
+                    const canChat = s.mode === "full" || s.mode === "assign";
+                    return (
+                      <li key={s._id} className="flex items-center justify-between gap-2 text-xs rounded-lg border border-line bg-paper px-3 py-2">
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">{s.title}</p>
+                          <p className="text-[11px] text-stone">pp. {s.pageStart}–{s.pageEnd}</p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-rust/10 text-rust">
+                            {MODE_LABEL[s.mode] || s.mode}
+                          </span>
+                          {canChat && (
+                            <Link
+                              href={`/student/chat/chat-${Date.now()}?${new URLSearchParams({
+                                fileId: d._id,
+                                fileName: d.fileName,
+                                sectionId: s._id,
+                                sectionTitle: s.title,
+                                pageStart: String(s.pageStart),
+                                pageEnd: String(s.pageEnd),
+                              }).toString()}`}
+                              className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90"
+                            >
+                              + Chat
+                            </Link>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ))

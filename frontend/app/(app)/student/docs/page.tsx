@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BookOpen, FileText, Search, School, ChevronDown } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { BookOpen, FileText, Search, School, ChevronDown, Plus } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 
@@ -35,11 +36,30 @@ const MODE_LABEL: Record<string, { label: string; cls: string }> = {
 };
 
 export default function StudentDocsPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [docs, setDocs] = useState<DocRow[] | null>(null);
   const [classrooms, setClassrooms] = useState<ClassOpt[]>([]);
   const [q, setQ] = useState("");
   const [clsFilter, setClsFilter] = useState("all");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(() => searchParams?.get("doc") || null);
+
+  useEffect(() => {
+    const docParam = searchParams?.get("doc");
+    if (docParam) setOpenId(docParam);
+  }, [searchParams]);
+
+  const startSectionChat = (d: DocRow, s: DocSection) => {
+    const p = new URLSearchParams({
+      fileId: d._id,
+      fileName: d.fileName,
+      sectionId: s._id,
+      sectionTitle: s.title,
+      pageStart: String(s.pageStart),
+      pageEnd: String(s.pageEnd),
+    });
+    router.push(`/student/chat/chat-${Date.now()}?${p.toString()}`);
+  };
 
   useEffect(() => {
     api.get("/api/student/docs")
@@ -144,7 +164,18 @@ export default function StudentDocsPage() {
                               <span className="font-medium truncate">{s.title}</span>
                               <span className="text-[11px] text-stone shrink-0">pp. {s.pageStart}–{s.pageEnd}</span>
                             </div>
-                            <span className={`font-label text-[10px] px-2 py-0.5 rounded-full shrink-0 ${m.cls}`}>{m.label}</span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className={`font-label text-[10px] px-2 py-0.5 rounded-full ${m.cls}`}>{m.label}</span>
+                              {(s.mode === "full" || s.mode === "assign") && (
+                                <button
+                                  type="button"
+                                  onClick={() => startSectionChat(d, s)}
+                                  className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90 cursor-pointer"
+                                >
+                                  <Plus size={12} /> Chat
+                                </button>
+                              )}
+                            </div>
                           </div>
                           {s.topics && s.topics.length > 0 && (
                             <p className="text-[11px] text-stone pl-5">Topics: {s.topics.join(" · ")}</p>
