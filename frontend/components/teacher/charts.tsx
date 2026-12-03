@@ -6,13 +6,13 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 /** Tracks the rendered width of a container so charts draw at 1:1 scale. */
-function useWidth(initial = 640) {
+function useWidth(initial = 320) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(initial);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width))));
+    const ro = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width))));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -62,8 +62,8 @@ export function LineChart({ labels, series, yMax = 100, height = 220, suffix = "
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(W / 70))));
   if (!hasData) return <div ref={box}><EmptyChart height={height} /></div>;
   return (
-    <div ref={box} className="space-y-2 w-full">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label="Line chart">
+    <div ref={box} className="space-y-2 w-full min-w-0">
+      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full" role="img" aria-label="Line chart">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--color-line)" />
@@ -110,8 +110,8 @@ export function BarChart({ labels, series, height = 200 }: { labels: string[]; s
   const colored = series.map((s, i) => ({ ...s, color: s.color || PALETTE[i % PALETTE.length] }));
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(W / 70))));
   return (
-    <div ref={box} className="space-y-2 w-full">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label="Bar chart">
+    <div ref={box} className="space-y-2 w-full min-w-0">
+      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full" role="img" aria-label="Bar chart">
         {[0, 0.5, 1].map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={H - B - t * (H - T - B)} y2={H - B - t * (H - T - B)} stroke="var(--color-line)" />

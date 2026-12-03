@@ -354,7 +354,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
           <LogoMark size={24} />
           <span className="font-label font-bold">{active.label}</span>
         </div>
-        <main className="flex-1 min-h-0 overflow-y-auto">{children}</main>
+        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">{children}</main>
         <UploadDocModal />
         <CreateAssignmentModal />
         <CreateHomeworkModal />

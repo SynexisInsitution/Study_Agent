@@ -31,7 +31,7 @@ function CreateMenu({ classId }: { classId: string }) {
     <div className="relative">
       <button onClick={() => setOpen((o) => !o)} className={btn.primary}><Plus size={16} /> Create</button>
       {open && (
-        <div className="absolute right-0 z-30 mt-1.5 w-64 card p-1.5 shadow-lg animate-[popIn_.12s_ease]">
+        <div className="absolute left-0 sm:left-auto sm:right-0 z-30 mt-1.5 w-64 max-w-[calc(100vw-2.5rem)] card p-1.5 shadow-lg animate-[popIn_.12s_ease]">
           {items.map(({ label, sub, I, run }) => (
             <button key={label} onClick={run} className="w-full text-left rounded-md px-3 py-2.5 flex items-center gap-3 hover:bg-paper cursor-pointer">
               <span className="w-8 h-8 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0"><I size={15} /></span>
@@ -43,13 +43,13 @@ function CreateMenu({ classId }: { classId: string }) {
     </div>
   );
 }
-import { ClassOverviewTab, ClassAssignmentsTab, ClassUsageTab, STATUS, Avatar, ago as agoShort, type ClassOverview } from "@/components/teacher/ClassAnalytics";
+import { ClassOverviewTab, ClassAssignmentsTab, ClassUsageTab, ClassResultsTab, STATUS, Avatar, ago as agoShort, type ClassOverview } from "@/components/teacher/ClassAnalytics";
 import {
   classroomApi, parseMembers, notifyClassroomsChanged,
   type Classroom, type Doc, PageHeader, Stat, Empty, btn, input, errMsg,
 } from "@/components/teacher/classrooms";
 
-const TABS = ["Overview", "Stream", "Students", "Docs", "Usage", "Settings"] as const;
+const TABS = ["Overview", "Stream", "Students", "Docs", "Usage", "Results", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function ClassroomPage() {
@@ -119,7 +119,7 @@ export default function ClassroomPage() {
         </div>
       )}
 
-      <div role="tablist" className="mt-5 flex gap-1 border-b border-line overflow-x-auto">
+      <div role="tablist" className="mt-5 flex gap-1 border-b border-line overflow-x-auto overflow-y-hidden pb-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
             className={`font-label text-sm px-4 py-3 -mb-px border-b-2 whitespace-nowrap cursor-pointer transition-colors ${
@@ -136,6 +136,7 @@ export default function ClassroomPage() {
         {tab === "Docs" && <Docs classId={c._id} all={tdocs} direct={docs === null ? null : classDocs} size={c.members.length} reload={load} />}
         {tab === "Stream" && <ClassStream classId={c._id} className={c.name} vivas={stats?.assignments || []} />}
         {tab === "Usage" && (stats ? <ClassUsageTab d={stats} /> : <div className="py-16 flex justify-center"><Loader size={40} /></div>)}
+        {tab === "Results" && (stats ? <ClassResultsTab d={stats} className={c.name} /> : <div className="py-16 flex justify-center"><Loader size={40} /></div>)}
         {tab === "Settings" && <SettingsTab c={c} save={save} onDeleted={() => { notifyClassroomsChanged(); router.push("/teacher/classrooms"); }} />}
       </div>
     </div>

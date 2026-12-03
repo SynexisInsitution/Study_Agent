@@ -118,7 +118,15 @@ export default function VivaResultsPage() {
           <div><dt className="text-[11px] text-stone">Due</dt><dd>{a.dueAt ? new Date(a.dueAt).toLocaleString() : "No due date"}</dd></div>
           <div><dt className="text-[11px] text-stone">Created</dt><dd>{a.createdAt ? new Date(a.createdAt).toLocaleString() : "—"}</dd></div>
           <div className="sm:col-span-2 lg:col-span-3"><dt className="text-[11px] text-stone">Assigned to</dt>
-            <dd className="flex flex-wrap gap-1 mt-0.5">{(a.groups || []).length ? a.groups!.map((g) => <span key={g._id} className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5">{g.kind === "group" ? "Group · " : ""}{g.name}</span>) : <span className="text-stone">{rows.length} students</span>}</dd></div>
+            <dd className="flex flex-wrap gap-1 mt-0.5">{(a.groups || []).length ? a.groups!.map((g) => (
+              <Link
+                key={g._id}
+                href={g.kind === "group" ? `/teacher/students/groups/${g._id}` : `/teacher/classrooms/${g._id}`}
+                className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5 hover:underline inline-flex items-center gap-1"
+              >
+                {g.kind === "group" ? "Group · " : ""}{g.name}
+              </Link>
+            )) : <span className="text-stone">{rows.length} students</span>}</dd></div>
         </dl>
         <div>
           <p className="text-[11px] text-stone mb-1">Sections covered</p>

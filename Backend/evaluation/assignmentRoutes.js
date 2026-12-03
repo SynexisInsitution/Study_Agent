@@ -266,10 +266,10 @@ router.get("/evaluation/assignments/:id/results", async (req, res) => {
     const sessions = await EvaluationSession.find({ assignmentId: String(a._id) }).sort({ createdAt: -1 }).lean();
     const attempts = sessions.map((s) => ({
       sessionId: String(s._id),
-      userEmail: s.userEmail,
+      userEmail: String(s.userEmail || "").toLowerCase(),
       status: s.status,
-      totalScore: s.totalScore,
-      maxScore: s.maxScore,
+      totalScore: s.totalScore ?? 0,
+      maxScore: s.maxScore || (s.questions?.length || a.count || 5) * 10,
       fullscreenExits: s.fullscreenExits || 0,
       tabSwitches: s.tabSwitches || 0,
       startedAt: s.createdAt,
@@ -287,25 +287,30 @@ router.get("/evaluation/assignments/:id/results", async (req, res) => {
       })),
     }));
 
-    const attempted = new Set(sessions.map((s) => s.userEmail));
+    const attempted = new Set(attempts.map((s) => s.userEmail).filter(Boolean));
     // configuration shown on the viva's detail page
     const ids = a.sectionIds?.length ? a.sectionIds : (a.sectionId ? [a.sectionId] : []);
     const [file, secs, groups] = await Promise.all([
       UserFile.findById(a.fileId).select("fileName").lean(),
       ids.length ? PermissionSection.find({ _id: { $in: ids } }).select("title pageStart pageEnd").lean() : [],
-      (a.groupIds || []).length ? StudentGroup.find({ _id: { $in: a.groupIds } }).select("name kind").lean() : [],
+      (a.groupIds || []).length ? StudentGroup.find({ _id: { $in: a.groupIds } }).select("name kind members").lean() : [],
     ]);
+    const allEmails = [...new Set([
+      ...(a.studentEmails || []).map((e) => String(e).toLowerCase()),
+      ...groups.flatMap((g) => (g.members || []).map((m) => String(m.email || "").toLowerCase())),
+      ...attempts.map((s) => s.userEmail),
+    ].filter(Boolean))];
     res.json({
       success: true,
       assignment: {
         _id: String(a._id), title: a.title, sectionTitle: a.sectionTitle, count: a.count,
-        difficulty: a.difficulty, answerTimeSec: a.answerTimeSec || 90, fileId: a.fileId, studentEmails: a.studentEmails,
+        difficulty: a.difficulty, answerTimeSec: a.answerTimeSec || 90, fileId: a.fileId, studentEmails: allEmails,
         fileName: file?.fileName || "", dueAt: a.dueAt, createdAt: a.createdAt, questionMode: a.questionMode || "random",
         sections: secs.map((x) => ({ _id: String(x._id), title: x.title, pageStart: x.pageStart, pageEnd: x.pageEnd })),
         groups: groups.map((g) => ({ _id: String(g._id), name: g.name, kind: g.kind || "classroom" })),
         questions: (a.questions || []).map((q) => ({ question: q.question, topicTitle: q.topicTitle, parentTopic: q.parentTopic, referenceAnswer: q.referenceAnswer, sourceExcerpt: q.sourceExcerpt, keyPoints: q.keyPoints || [] })),
       },
-      notStarted: a.studentEmails.filter((e) => !attempted.has(e)),
+      notStarted: allEmails.filter((e) => !attempted.has(e)),
       attempts,
     });
   } catch (err) {

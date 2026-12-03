@@ -761,14 +761,18 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
       if (!nameOf[em] && u.name) nameOf[em] = u.name;
     });
 
-    const [sessions, chats, assignments, allTopics, grants] = await Promise.all([
+    const [sessions, chats, assignments, allTopics, grants, hwList] = await Promise.all([
       EvaluationSession.find({ fileId: { $in: fileIds }, status: "completed", $or: [{ userEmail: { $in: emails } }, { userId: { $in: Object.values(idOf) } }] })
         .select("userId userEmail fileId assignmentId totalScore maxScore questions.topicTitle questions.score questions.coveredPoints questions.missingPoints completedAt createdAt tabSwitches fullscreenExits").lean(),
       ChatSession.find({ fileId: { $in: fileIds }, userId: { $in: Object.values(idOf) } }).select("chatId userId fileId updatedAt").lean(),
-      VivaAssignment.find({ ownerId: teacherId, $or: [{ groupIds: String(group._id) }, { studentEmails: { $in: emails } }] }).select("title fileId sectionTitle difficulty studentEmails groupIds createdAt dueAt").sort({ createdAt: -1 }).lean(),
+      VivaAssignment.find({ ownerId: teacherId, $or: [{ groupIds: String(group._id) }, { studentEmails: { $in: emails } }] }).select("title fileId sectionTitle difficulty studentEmails groupIds createdAt dueAt count").sort({ createdAt: -1 }).lean(),
       Topic.find({ fileId: { $in: fileIds }, level: 0 }).select("fileId sectionId title").lean(),
       SectionGrant.find({ fileId: { $in: fileIds }, grantedToEmail: { $in: emails }, status: "active" }).select("fileId grantedToEmail sections").lean(),
+      Homework.find({ ownerId: teacherId, groupIds: { $in: [String(group._id), ...(group.linkedGroups || [])] } }).select("title maxMarks createdAt").sort({ createdAt: -1 }).lean(),
     ]);
+    const hwSubs = hwList.length
+      ? await HomeworkSubmission.find({ homeworkId: { $in: hwList.map((h) => String(h._id)) }, email: { $in: emails } }).select("homeworkId email marks").lean()
+      : [];
     const msgCount = chats.length
       ? await ChatMessage.countDocuments({ chatId: { $in: chats.map((c) => c.chatId) }, role: "user" })
       : 0;
@@ -878,6 +882,68 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
     const distribution = bands.map(([lo, hi]) => ({ band: hi > 100 ? "90+" : `${lo}-${hi - 1}`, count: ranked.filter((r) => r.avgScore >= lo && r.avgScore < hi).length }));
     const statusCount = students.reduce((m, s) => ((m[s.status] = (m[s.status] || 0) + 1), m), {});
 
+    const buildHeatmap = (sessList) => {
+      const pMap = Object.fromEntries(emails.map((e) => [e, {}]));
+      const tAgg = {};
+      for (const s of sessList) {
+        const em = who(s);
+        if (!pMap[em]) continue;
+        for (const q of s.questions || []) {
+          if (q.score == null || !q.topicTitle) continue;
+          const v = q.score * 10;
+          (pMap[em][q.topicTitle] ||= []).push(v);
+          (tAgg[q.topicTitle] ||= []).push(v);
+        }
+      }
+      const cols = Object.entries(tAgg).map(([t, v]) => ({ t, n: v.length })).sort((a, b) => b.n - a.n).slice(0, 12).map((x) => x.t);
+      return { topics: cols, rows: emails.map((e) => ({ email: e, name: nameOf[e] || e, cells: cols.map((t) => avg(pMap[e][t] || [])) })) };
+    };
+    const heatmapByViva = Object.fromEntries(
+      assignmentRows.map((a) => [a._id, buildHeatmap(sessions.filter((s) => s.assignmentId === a._id))])
+    );
+
+    // Classroom Results tab: single-viva topic breakdown + overall across all vivas & homework
+    const resultsVivas = assignmentRows.map((a) => {
+      const aSess = sessions.filter((s) => s.assignmentId === a._id);
+      const hm = heatmapByViva[a._id] || { topics: [], rows: [] };
+      const rows = emails.map((e) => {
+        const best = aSess
+          .filter((s) => who(s) === e)
+          .sort((x, y) => (y.totalScore || 0) - (x.totalScore || 0))[0];
+        const hmRow = hm.rows.find((r) => r.email === e);
+        const topicScores = Object.fromEntries(hm.topics.map((t, i) => [t, hmRow ? hmRow.cells[i] : null]));
+        return {
+          email: e,
+          name: nameOf[e] || e,
+          sessionId: best ? String(best._id) : null,
+          score: best?.totalScore ?? null,
+          maxScore: best?.maxScore ?? ((assignments.find((x) => String(x._id) === a._id)?.count || 5) * 10),
+          pct: best ? pct(best.totalScore, best.maxScore) : null,
+          topicScores,
+        };
+      });
+      return { _id: a._id, title: a.title, topics: hm.topics, rows };
+    });
+
+    const resultsHomework = hwList.map((h) => ({ _id: String(h._id), title: h.title, maxMarks: h.maxMarks }));
+    const resultsOverall = emails.map((e) => {
+      const vivaScores = {};
+      const allPcts = [];
+      for (const rv of resultsVivas) {
+        const r = rv.rows.find((x) => x.email === e);
+        vivaScores[rv._id] = r ? { pct: r.pct, score: r.score, maxScore: r.maxScore, sessionId: r.sessionId } : null;
+        if (r?.pct != null) allPcts.push(r.pct);
+      }
+      const hwScores = {};
+      for (const hw of resultsHomework) {
+        const sub = hwSubs.find((s) => s.homeworkId === hw._id && s.email === e);
+        const p = sub?.marks != null ? pct(sub.marks, hw.maxMarks) : null;
+        hwScores[hw._id] = sub?.marks != null ? { pct: p, marks: sub.marks, maxMarks: hw.maxMarks } : null;
+        if (p != null) allPcts.push(p);
+      }
+      return { email: e, name: nameOf[e] || e, vivaScores, hwScores, overallPct: avg(allPcts) };
+    });
+
     res.json({
       success: true,
       classroom: { _id: String(group._id), name: group.name, description: group.description || "", createdAt: group.createdAt },
@@ -891,7 +957,8 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
         docs: files.length, assignments: assignmentRows.length,
         keyPoints: avg(students.map((s) => s.keyPoints).filter((x) => x != null)),
       },
-      students, topics: topicList, heatmap, docs, assignments: assignmentRows, trend, weeks, daily, distribution, statusCount,
+      students, topics: topicList, heatmap, heatmapByViva, docs, assignments: assignmentRows, trend, weeks, daily, distribution, statusCount,
+      results: { vivas: resultsVivas, homework: resultsHomework, overall: resultsOverall },
     });
   } catch (err) {
     console.error("GET /teacher/classrooms/:id/overview error:", err);

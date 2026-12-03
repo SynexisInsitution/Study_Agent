@@ -55,6 +55,20 @@ export default function HomeworkDetail() {
       <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Assignments", href: "/teacher/assignments" }, { label: h.title }]}
         title={h.title}
         sub={<span className="flex flex-wrap items-center gap-2 mt-1">
+          {h.targets.map((t) => (
+            <Link
+              key={t._id}
+              href={t.kind === "group" ? `/teacher/students/groups/${t._id}` : `/teacher/classrooms/${t._id}`}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium hover:opacity-85 ${
+                t.kind === "group"
+                  ? "border-[#6b5ca5]/30 bg-[#6b5ca5]/10 text-[#6b5ca5]"
+                  : "border-[#2f6f6a]/30 bg-[#2f6f6a]/10 text-[#2f6f6a]"
+              }`}
+            >
+              {t.kind === "group" ? <UsersRound size={12} /> : <School size={12} />}
+              {t.name}
+            </Link>
+          ))}
           {!h.questions?.length
             ? <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-stone/30 bg-stone/10 text-stone"><FileText size={12} /> File upload only</span>
             : h.answerMode === "per_question"

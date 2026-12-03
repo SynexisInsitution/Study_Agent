@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import TeacherShell from "./TeacherShell";
 import StudentShell from "@/components/student/StudentShell";
 import { PageLoader } from "@/components/brand/Logo";
+import NavigationFeedback from "@/components/ui/NavigationFeedback";
 
 // Picks the workspace by role.
 //   teacher / institution_admin → /teacher/** inside TeacherShell
@@ -33,6 +34,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [role, isTeacher, teacherOk, studentOk, router]);
 
   if (role === undefined) return <PageLoader />;
-  if (isTeacher) return teacherOk ? <TeacherShell>{children}</TeacherShell> : <PageLoader />;
-  return studentOk ? <StudentShell>{children}</StudentShell> : <PageLoader />;
+  if (isTeacher) {
+    return teacherOk ? (
+      <>
+        <NavigationFeedback />
+        <TeacherShell>{children}</TeacherShell>
+      </>
+    ) : <PageLoader />;
+  }
+  return studentOk ? (
+    <>
+      <NavigationFeedback />
+      <StudentShell>{children}</StudentShell>
+    </>
+  ) : <PageLoader />;
 }

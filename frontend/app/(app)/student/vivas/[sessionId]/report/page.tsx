@@ -131,32 +131,34 @@ export default function StudentVivaReportPage() {
       </div>
 
       {/* Identity + score */}
-      <section className="card p-5 flex flex-wrap items-center gap-5">
-        {d.student.picture
-          // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={d.student.picture} alt="" referrerPolicy="no-referrer" className="w-14 h-14 rounded-full object-cover" />
-          : <span className="w-14 h-14 rounded-full bg-rust/10 text-rust flex items-center justify-center font-label text-xl">{d.student.name[0]?.toUpperCase()}</span>}
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-lg">{d.student.name}</p>
-          <p className="text-sm text-stone truncate">{d.student.email}</p>
-          <div className="flex flex-wrap gap-1.5 mt-2 text-[11px]">
-            <span className="rounded-full bg-paper px-2 py-0.5 inline-flex items-center gap-1"><FileText size={11} />{d.doc.fileName}</span>
-            {(d.doc.section || d.assignment?.section) && (
-              <span className="rounded-full bg-paper px-2 py-0.5 inline-flex items-center gap-1">
-                <BookOpen size={11} />{d.doc.section?.title || d.assignment?.section}{d.doc.section ? ` · pp. ${d.doc.section.pages}` : ""}
-              </span>
-            )}
-            <span className="rounded-full bg-paper px-2 py-0.5 capitalize">{v.difficulty}</span>
-            {d.student.classes.map((c) => (
-              <Link key={c._id} href={`/student/classrooms/${c._id}`} className="rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5 inline-flex items-center gap-1 hover:underline">
-                <School size={11} />{c.name}
-              </Link>
-            ))}
+      <section className="card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5">
+        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+          {d.student.picture
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={d.student.picture} alt="" referrerPolicy="no-referrer" className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover shrink-0" />
+            : <span className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-rust/10 text-rust flex items-center justify-center font-label text-lg sm:text-xl shrink-0">{d.student.name[0]?.toUpperCase()}</span>}
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-base sm:text-lg truncate">{d.student.name}</p>
+            {d.student.name !== d.student.email && <p className="text-sm text-stone truncate">{d.student.email}</p>}
+            <div className="flex flex-wrap gap-1.5 mt-2 text-[11px]">
+              <span className="rounded-full bg-paper px-2.5 py-0.5 inline-flex items-center gap-1 max-w-full"><FileText size={11} className="shrink-0" /><span className="truncate">{d.doc.fileName}</span></span>
+              {(d.doc.section || d.assignment?.section) && (
+                <span className="rounded-full bg-paper px-2.5 py-0.5 inline-flex items-center gap-1">
+                  <BookOpen size={11} className="shrink-0" />{d.doc.section?.title || d.assignment?.section}{d.doc.section ? ` · pp. ${d.doc.section.pages}` : ""}
+                </span>
+              )}
+              <span className="rounded-full bg-paper px-2.5 py-0.5 capitalize">{v.difficulty}</span>
+              {d.student.classes.map((c) => (
+                <Link key={c._id} href={`/student/classrooms/${c._id}`} className="rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2.5 py-0.5 inline-flex items-center gap-1 hover:underline">
+                  <School size={11} className="shrink-0" />{c.name}
+                </Link>
+              ))}
+            </div>
           </div>
         </div>
-        <div className="text-right">
-          <p className={`font-label font-bold text-5xl leading-none ${tone(v.score)}`}>{v.score ?? "—"}<span className="text-2xl">%</span></p>
-          <p className="text-xs text-stone mt-1">{v.totalScore}/{v.maxScore} points · {v.completedAt ? `completed ${new Date(v.completedAt).toLocaleString()}` : "completed"}</p>
+        <div className="flex sm:flex-col items-baseline sm:items-end justify-between gap-2 pt-3 sm:pt-0 border-t sm:border-t-0 border-line shrink-0">
+          <p className={`font-label font-bold text-4xl sm:text-5xl leading-none ${tone(v.score)}`}>{v.score ?? "—"}<span className="text-xl sm:text-2xl">%</span></p>
+          <p className="text-xs text-stone sm:mt-1 text-right">{v.totalScore}/{v.maxScore} pts{v.completedAt ? ` · ${new Date(v.completedAt).toLocaleDateString()}` : ""}</p>
         </div>
       </section>
 
@@ -172,15 +174,15 @@ export default function StudentVivaReportPage() {
 
       {/* Charts */}
       <div className="grid xl:grid-cols-3 gap-4">
-        <section className="card p-5 xl:col-span-2">
+        <section className="card p-5 xl:col-span-2 min-w-0">
           <h3 className="font-semibold">Score per question</h3>
           <p className="text-xs text-stone mb-3">Out of 10 · click a question below for the full answer</p>
           <BarChart height={190} labels={d.questions.map((q) => `Q${q.index}`)}
             series={[{ name: "Score", values: d.questions.map((q) => q.score ?? 0), color: "#c4622d" }, { name: "Lost", values: d.questions.map((q) => (q.score == null ? 0 : 10 - q.score)), color: "#ece7df" }]} />
         </section>
-        <section tabIndex={0} className="card p-5 relative group outline-none cursor-help hover:border-rust/40 focus:border-rust/40">
+        <section tabIndex={0} className="card p-5 min-w-0 relative group outline-none cursor-help hover:border-rust/40 focus:border-rust/40">
           <div role="tooltip" className="invisible opacity-0 translate-y-1 group-hover:visible group-hover:opacity-100 group-hover:translate-y-0 group-focus:visible group-focus:opacity-100 group-focus:translate-y-0 transition
-            absolute right-0 top-full mt-2 z-30 w-[min(420px,90vw)] max-h-80 overflow-y-auto card p-4 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
+            absolute left-0 sm:left-auto sm:right-0 top-full mt-2 z-30 w-[min(420px,90vw)] max-h-80 overflow-y-auto card p-4 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
             {keyPointsList}
           </div>
           <h3 className="font-semibold">Key points</h3>
@@ -300,7 +302,7 @@ export default function StudentVivaReportPage() {
                     {q.sourceExcerpt && (
                       <div>
                         <p className="text-xs font-medium text-stone mb-1.5 flex items-center gap-1.5"><Quote size={12} /> Source excerpt from the doc</p>
-                        <p className="rounded-xl border border-dashed border-line p-4 text-stone italic leading-relaxed line-clamp-[12]">{q.sourceExcerpt}</p>
+                        <p className="rounded-xl border border-dashed border-line p-4 text-stone italic leading-relaxed max-h-64 overflow-auto">{q.sourceExcerpt}</p>
                       </div>
                     )}
                     <p className="text-[11px] text-stone">Answered {q.answeredAt ? new Date(q.answeredAt).toLocaleString() : "—"} · limit {mmss(limit)}{q.secondsTaken != null && q.secondsTaken > limit ? " · over time" : ""}</p>

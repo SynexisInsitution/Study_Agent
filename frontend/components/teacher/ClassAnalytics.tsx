@@ -3,8 +3,9 @@
 // Classroom analytics views (Overview, Assignments, Usage) fed by
 // GET /api/teacher/classrooms/:id/overview.
 
+import { useState } from "react";
 import Link from "next/link";
-import { Users, TrendingUp, Mic, MessageSquare, Target, CheckCircle2, AlertTriangle, Trophy, FileText, Activity } from "lucide-react";
+import { Users, TrendingUp, Mic, MessageSquare, Target, CheckCircle2, AlertTriangle, Trophy, FileText, Activity, Printer, Download, Search } from "lucide-react";
 import { LineChart, BarChart, Donut } from "./charts";
 import { Empty } from "./classrooms";
 
@@ -18,12 +19,18 @@ export type ClassOverview = {
   students: ClassStudent[];
   topics: { topic: string; score: number; answers: number; students: number }[];
   heatmap: { topics: string[]; rows: { email: string; name: string; cells: (number | null)[] }[] };
+  heatmapByViva?: Record<string, { topics: string[]; rows: { email: string; name: string; cells: (number | null)[] }[] }>;
   docs: { _id: string; fileName: string; students: number; topics: number; testedTopics: number; coverage: number; avgScore: number | null; vivas: number; chats: number }[];
   assignments: { _id: string; title: string; doc: string; section: string; difficulty: string; assignedAt: string; target: number; completed: number; avgScore: number | null; pending: { email: string; name: string }[]; wholeClass?: boolean; groups?: { _id: string; name: string }[] }[];
   trend: (number | null)[]; weeks: number;
   daily: { date: string; vivas: number; chats: number }[];
   distribution: { band: string; count: number }[];
   statusCount: Record<string, number>;
+  results?: {
+    vivas: { _id: string; title: string; topics: string[]; rows: { email: string; name: string; sessionId: string | null; score: number | null; maxScore: number; pct: number | null; topicScores: Record<string, number | null> }[] }[];
+    homework: { _id: string; title: string; maxMarks: number }[];
+    overall: { email: string; name: string; vivaScores: Record<string, { pct: number | null; score: number | null; maxScore: number; sessionId: string | null } | null>; hwScores: Record<string, { pct: number | null; marks: number | null; maxMarks: number } | null>; overallPct: number | null }[];
+  };
 };
 
 export const STATUS: Record<ClassStudent["status"], { label: string; cls: string }> = {
@@ -81,7 +88,10 @@ export function Avatar({ s, size = 32 }: { s: { name: string; email: string; pic
 }
 
 export function ClassOverviewTab({ d }: { d: ClassOverview }) {
+  const [vivaId, setVivaId] = useState(() => d.assignments[0]?._id || "");
   const k = d.kpis;
+  const currentVivaId = d.assignments.some((a) => a._id === vivaId) ? vivaId : (d.assignments[0]?._id || "");
+  const activeHeatmap = (currentVivaId && d.heatmapByViva?.[currentVivaId]) ? d.heatmapByViva[currentVivaId] : d.heatmap;
   const needs = d.students.filter((s) => s.status === "struggling" || s.status === "inactive" || s.status === "never_active");
   const top = d.students.filter((s) => s.rank).sort((a, b) => (a.rank! - b.rank!)).slice(0, 5);
   return (
@@ -128,27 +138,46 @@ export function ClassOverviewTab({ d }: { d: ClassOverview }) {
       </div>
 
       <div className="grid xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">
-        <Panel title="Students × topics" icon={<Target size={15} />} action={<span className="text-xs text-stone">avg viva score</span>}>
-          {d.heatmap.topics.length ? (
-            <div className="overflow-x-auto">
-              <table className="border-separate border-spacing-1 text-xs w-full">
+        <Panel
+          title="Students × topics"
+          icon={<Target size={15} />}
+          action={
+            <div className="flex items-center gap-2">
+              {d.assignments.length > 0 && (
+                <select
+                  value={currentVivaId}
+                  onChange={(e) => setVivaId(e.target.value)}
+                  className="border border-line bg-paper-2 rounded-lg px-2.5 py-1 text-xs outline-none focus:border-rust max-w-[180px] cursor-pointer"
+                >
+                  {d.assignments.map((a) => (
+                    <option key={a._id} value={a._id}>{a.title.replace(/^viva:\s*/i, "")}</option>
+                  ))}
+                </select>
+              )}
+              <span className="text-xs text-stone hidden sm:inline">avg score (%)</span>
+            </div>
+          }
+        >
+          {activeHeatmap.topics.length ? (
+            <div className="overflow-x-auto pb-2">
+              <table className="border-separate border-spacing-1 text-xs min-w-max w-full">
                 <thead>
                   <tr>
                     <th />
-                    {d.heatmap.topics.map((t) => <th key={t} className="font-normal text-stone text-left align-bottom px-1 max-w-[90px]"><span className="line-clamp-2" title={t}>{t}</span></th>)}
+                    {activeHeatmap.topics.map((t) => <th key={t} className="font-normal text-stone text-left align-bottom px-1.5 min-w-[96px] max-w-[120px]"><span className="line-clamp-2" title={t}>{t}</span></th>)}
                   </tr>
                 </thead>
                 <tbody>
-                  {d.heatmap.rows.map((r) => (
+                  {activeHeatmap.rows.map((r) => (
                     <tr key={r.email}>
                       <td className="pr-2 whitespace-nowrap"><Link href={sHref(r.email)} className="hover:text-rust">{r.name}</Link></td>
-                      {r.cells.map((v, i) => <td key={i} className="h-8 min-w-[42px] rounded-md text-center font-label font-semibold" style={heat(v)} title={`${r.name} · ${d.heatmap.topics[i]}: ${v ?? "not tested"}`}>{v ?? "·"}</td>)}
+                      {r.cells.map((v, i) => <td key={i} className="h-8 min-w-[54px] px-1.5 rounded-md text-center font-label font-semibold" style={heat(v)} title={`${r.name} · ${activeHeatmap.topics[i]}: ${v != null ? `${v}%` : "not tested"}`}>{v != null ? `${v}%` : "·"}</td>)}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          ) : <p className="text-sm text-stone">Fills in once students in this class complete vivas.</p>}
+          ) : <p className="text-sm text-stone">Fills in once students complete {vivaId ? "this viva" : "vivas"}.</p>}
         </Panel>
         <Panel title="Weakest topics" icon={<AlertTriangle size={15} />}>
           {d.topics.length ? (
@@ -204,6 +233,212 @@ export function ClassOverviewTab({ d }: { d: ClassOverview }) {
           ) : <p className="text-sm text-stone">No docs shared yet.</p>}
         </Panel>
       </div>
+    </div>
+  );
+}
+
+/** Classroom Results tab: single-viva topic breakdown + overall across all vivas & written assignments + print/CSV. */
+export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; className?: string }) {
+  const res = d.results;
+  const [mode, setMode] = useState<"overall" | "viva">(res?.vivas.length ? "overall" : "viva");
+  const [vivaId, setVivaId] = useState(() => res?.vivas[0]?._id || "");
+  const [q, setQ] = useState("");
+
+  if (!res) return <Empty title="No results yet">Results will appear here once assignments or vivas exist in this class.</Empty>;
+
+  const activeViva = res.vivas.find((v) => v._id === vivaId) || res.vivas[0] || null;
+  const term = q.trim().toLowerCase();
+
+  const downloadCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    let header: string[] = [];
+    let body: unknown[][] = [];
+    if (mode === "viva" && activeViva) {
+      header = ["Student", "Email", ...activeViva.topics.map((t) => `${t} (%)`), "Total Score", "Max Score", "Overall (%)"];
+      body = activeViva.rows
+        .filter((r) => !term || `${r.name} ${r.email}`.toLowerCase().includes(term))
+        .map((r) => [r.name, r.email, ...activeViva.topics.map((t) => r.topicScores[t] ?? ""), r.score ?? "", r.maxScore, r.pct ?? ""]);
+    } else {
+      header = ["Student", "Email", ...res.vivas.map((v) => `${v.title} (%)`), ...res.homework.map((h) => `${h.title} (%)`), "Overall (%)"];
+      body = res.overall
+        .filter((r) => !term || `${r.name} ${r.email}`.toLowerCase().includes(term))
+        .map((r) => [
+          r.name,
+          r.email,
+          ...res.vivas.map((v) => r.vivaScores[v._id]?.pct ?? ""),
+          ...res.homework.map((h) => r.hwScores[h._id]?.pct ?? ""),
+          r.overallPct ?? "",
+        ]);
+    }
+    const csv = [header.map(esc).join(","), ...body.map((row) => row.map(esc).join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(className || "classroom").replace(/\s+/g, "_")}_${mode === "viva" && activeViva ? activeViva.title : "overall_results"}.csv`;
+    a.click();
+  };
+
+  const overallRows = res.overall.filter((r) => !term || `${r.name} ${r.email}`.toLowerCase().includes(term));
+  const vivaRows = (activeViva?.rows || []).filter((r) => !term || `${r.name} ${r.email}`.toLowerCase().includes(term));
+
+  return (
+    <div className="space-y-4">
+      <div className="card p-3 flex flex-wrap items-center gap-2 print:hidden">
+        <div className="flex rounded-lg border border-line overflow-hidden">
+          <button type="button" onClick={() => setMode("overall")}
+            className={`font-label text-xs px-3 py-1.5 cursor-pointer ${mode === "overall" ? "bg-char text-paper-2" : "hover:bg-paper"}`}>
+            Overall ({res.vivas.length + res.homework.length})
+          </button>
+          <button type="button" onClick={() => setMode("viva")} disabled={!res.vivas.length}
+            className={`font-label text-xs px-3 py-1.5 cursor-pointer disabled:opacity-40 ${mode === "viva" ? "bg-char text-paper-2" : "hover:bg-paper"}`}>
+            Single Viva (Topic-wise)
+          </button>
+        </div>
+
+        {mode === "viva" && res.vivas.length > 0 && (
+          <select value={activeViva?._id || ""} onChange={(e) => setVivaId(e.target.value)}
+            className="border border-line bg-paper-2 rounded-lg px-3 py-1.5 text-xs outline-none focus:border-rust max-w-[220px] cursor-pointer">
+            {res.vivas.map((v) => (
+              <option key={v._id} value={v._id}>{v.title.replace(/^viva:\s*/i, "")}</option>
+            ))}
+          </select>
+        )}
+
+        <label className="flex items-center gap-2 border border-line bg-paper rounded-lg px-2.5 py-1.5 flex-1 min-w-[180px] max-w-xs focus-within:border-rust">
+          <Search size={13} className="text-stone" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search student…" className="bg-transparent outline-none text-xs w-full" />
+        </label>
+
+        <div className="ml-auto flex items-center gap-2">
+          <button type="button" onClick={downloadCsv}
+            className="font-label text-xs rounded-lg border border-line bg-paper-2 px-3 py-1.5 inline-flex items-center gap-1.5 hover:border-rust hover:text-rust cursor-pointer">
+            <Download size={13} /> Export CSV
+          </button>
+          <button type="button" onClick={() => window.print()}
+            className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 hover:bg-rust-dark cursor-pointer">
+            <Printer size={13} /> Print
+          </button>
+        </div>
+      </div>
+
+      {mode === "overall" ? (
+        <div className="card overflow-hidden">
+          <div className="px-5 py-3 border-b border-line flex items-center justify-between">
+            <div>
+              <h3 className="font-semibold text-sm">{className ? `${className} — ` : ""}Overall Results</h3>
+              <p className="text-xs text-stone">All voice vivas and written assignments combined</p>
+            </div>
+            <span className="font-label text-xs text-stone">{overallRows.length} students</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-max">
+              <thead className="bg-paper/60">
+                <tr className="font-label text-[11px] uppercase tracking-[0.06em] text-stone text-left">
+                  <th className="font-normal px-4 py-3">Student</th>
+                  {res.vivas.map((v) => (
+                    <th key={v._id} className="font-normal px-4 py-3 text-center max-w-[160px] truncate" title={v.title}>
+                      {v.title.replace(/^viva:\s*/i, "")}
+                    </th>
+                  ))}
+                  {res.homework.map((h) => (
+                    <th key={h._id} className="font-normal px-4 py-3 text-center max-w-[160px] truncate" title={h.title}>
+                      {h.title}
+                    </th>
+                  ))}
+                  <th className="font-normal px-4 py-3 text-right">Overall</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overallRows.map((r) => (
+                  <tr key={r.email} className="border-t border-line">
+                    <td className="px-4 py-3">
+                      <Link href={sHref(r.email)} className="font-medium hover:text-rust">{r.name}</Link>
+                      {r.name !== r.email && <p className="text-[11px] text-stone">{r.email}</p>}
+                    </td>
+                    {res.vivas.map((v) => {
+                      const sc = r.vivaScores[v._id];
+                      return (
+                        <td key={v._id} className="px-4 py-3 text-center font-label text-xs">
+                          {sc?.pct != null ? (
+                            sc.sessionId ? (
+                              <Link href={`/teacher/vivas/${sc.sessionId}`} className="text-rust hover:underline font-semibold">
+                                {sc.pct}% <span className="text-stone font-normal">({sc.score}/{sc.maxScore})</span>
+                              </Link>
+                            ) : `${sc.pct}%`
+                          ) : <span className="text-stone">—</span>}
+                        </td>
+                      );
+                    })}
+                    {res.homework.map((h) => {
+                      const sc = r.hwScores[h._id];
+                      return (
+                        <td key={h._id} className="px-4 py-3 text-center font-label text-xs">
+                          {sc?.pct != null ? `${sc.pct}% (${sc.marks}/${sc.maxMarks})` : <span className="text-stone">—</span>}
+                        </td>
+                      );
+                    })}
+                    <td className="px-4 py-3 text-right font-label font-bold">
+                      {r.overallPct != null ? <span className={r.overallPct >= 80 ? "text-[#2f6f6a]" : r.overallPct < 50 ? "text-rust" : ""}>{r.overallPct}%</span> : <span className="text-stone">—</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : activeViva ? (
+        <div className="card overflow-hidden">
+          <div className="px-5 py-3 border-b border-line flex items-center justify-between">
+            <div>
+              <h3 className="font-semibold text-sm">{activeViva.title.replace(/^viva:\s*/i, "")} — Topic-wise Results</h3>
+              <p className="text-xs text-stone">{activeViva.topics.length} topic{activeViva.topics.length === 1 ? "" : "s"} · click a student&apos;s total score for the full viva report</p>
+            </div>
+            <span className="font-label text-xs text-stone">{vivaRows.length} students</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-max">
+              <thead className="bg-paper/60">
+                <tr className="font-label text-[11px] uppercase tracking-[0.06em] text-stone text-left">
+                  <th className="font-normal px-4 py-3">Student</th>
+                  {activeViva.topics.map((t) => (
+                    <th key={t} className="font-normal px-4 py-3 text-center max-w-[150px] truncate" title={t}>{t}</th>
+                  ))}
+                  <th className="font-normal px-4 py-3 text-right">Viva Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                {vivaRows.map((r) => (
+                  <tr key={r.email} className="border-t border-line">
+                    <td className="px-4 py-3">
+                      <Link href={sHref(r.email)} className="font-medium hover:text-rust">{r.name}</Link>
+                      {r.name !== r.email && <p className="text-[11px] text-stone">{r.email}</p>}
+                    </td>
+                    {activeViva.topics.map((t) => {
+                      const v = r.topicScores[t];
+                      return (
+                        <td key={t} className="px-4 py-3 text-center font-label text-xs">
+                          {v != null ? <span className={`px-2 py-0.5 rounded ${v >= 70 ? "bg-[#2f6f6a]/12 text-[#2f6f6a]" : v < 50 ? "bg-rust/12 text-rust" : "bg-[#d9a441]/15 text-[#8a6417]"}`}>{v}%</span> : <span className="text-stone">—</span>}
+                        </td>
+                      );
+                    })}
+                    <td className="px-4 py-3 text-right font-label font-bold text-xs">
+                      {r.pct != null ? (
+                        r.sessionId ? (
+                          <Link href={`/teacher/vivas/${r.sessionId}`} className="text-rust hover:underline">
+                            {r.score}/{r.maxScore} ({r.pct}%)
+                          </Link>
+                        ) : `${r.score}/${r.maxScore} (${r.pct}%)`
+                      ) : <span className="text-stone">—</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <Empty title="No vivas yet">Assign a viva in this classroom to view topic-wise results.</Empty>
+      )}
     </div>
   );
 }
