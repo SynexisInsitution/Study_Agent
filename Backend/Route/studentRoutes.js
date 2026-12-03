@@ -296,6 +296,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
           submittedAt: s.submittedAt,
           marks: s.marks ?? null,
           feedback: s.feedback || "",
+          answers: (s.answers || []).map((x) => ({ qIndex: x.qIndex, text: x.text, fileName: x.fileName, hasFile: !!x.s3Key })),
         } : null,
         at: s?.gradedAt || s?.submittedAt || h.createdAt,
       };

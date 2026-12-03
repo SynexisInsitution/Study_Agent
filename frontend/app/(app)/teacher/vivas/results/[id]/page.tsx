@@ -7,12 +7,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import DateTimePicker from "@/components/teacher/DateTimePicker";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { CheckCircle2, Clock, CircleDashed, ChevronRight, ShieldAlert, Download, Mic, Pencil, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, Clock, CircleDashed, ChevronRight, ShieldAlert, Radio, Download, Mic, Pencil, Plus, Trash2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
+import LiveVivaMonitor from "@/components/teacher/LiveVivaMonitor";
 import { PageHeader, Stat, btn, errMsg } from "@/components/teacher/classrooms";
 
-type Attempt = { sessionId: string; userEmail: string; status: string; totalScore: number | null; maxScore: number | null; fullscreenExits: number; tabSwitches: number; startedAt: string; completedAt: string | null };
+type Attempt = { sessionId: string; userEmail: string; status: string; connected?: boolean; totalScore: number | null; maxScore: number | null; fullscreenExits: number; tabSwitches: number; startedAt: string; completedAt: string | null };
 type Data = {
   assignment: {
     _id: string; title: string; sectionTitle: string; count: number; difficulty: string; answerTimeSec: number; studentEmails: string[];
@@ -30,6 +31,7 @@ const tone = (p: number | null) => (p == null ? "text-stone" : p >= 75 ? "text-[
 
 export default function VivaResultsPage() {
   const { id } = useParams<{ id: string }>();
+  const [watch, setWatch] = useState<{ sessionId: string; email: string } | null>(null);
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useUrlState<"all" | Row["status"] | "flagged">("filter", "all");
@@ -209,9 +211,16 @@ export default function VivaResultsPage() {
                 </>
               );
               return (
-                <li key={r.email}>
-                  {r.best ? <Link href={`/teacher/vivas/${r.best.sessionId}`} className="px-4 py-3 flex items-center gap-3 hover:bg-paper/60">{inner}</Link>
-                    : <Link href={`/teacher/students/${encodeURIComponent(r.email)}`} className="px-4 py-3 flex items-center gap-3 hover:bg-paper/60">{inner}</Link>}
+                <li key={r.email} className="flex items-center">
+                  {r.best ? <Link href={`/teacher/vivas/${r.best.sessionId}`} className="flex-1 min-w-0 px-4 py-3 flex items-center gap-3 hover:bg-paper/60">{inner}</Link>
+                    : <Link href={`/teacher/students/${encodeURIComponent(r.email)}`} className="flex-1 min-w-0 px-4 py-3 flex items-center gap-3 hover:bg-paper/60">{inner}</Link>}
+                  {r.status === "in_progress" && r.best?.connected && (
+                    <button type="button" onClick={() => setWatch({ sessionId: r.best!.sessionId, email: r.email })}
+                      title="Watch this student's viva live"
+                      className="mr-4 shrink-0 font-label text-xs rounded-lg border px-2.5 py-1.5 inline-flex items-center gap-1.5 cursor-pointer border-red-400/60 text-red-500 bg-red-500/5 hover:bg-red-500/10">
+                      <Radio size={12} className="animate-pulse" /> Watch live
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -219,6 +228,7 @@ export default function VivaResultsPage() {
         )}
       </div>
       {done.length > 0 && <p className="text-xs text-stone inline-flex items-center gap-1"><CheckCircle2 size={12} /> Click a student to see every question, their spoken answer, the score and what they missed.</p>}
+      {watch && <LiveVivaMonitor assignmentId={String(id)} sessionId={watch.sessionId} email={watch.email} onClose={() => setWatch(null)} />}
     </div>
   );
 }

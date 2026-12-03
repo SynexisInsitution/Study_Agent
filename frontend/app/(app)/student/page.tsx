@@ -222,7 +222,7 @@ export default function StudentOverviewPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium truncate">{a.title}</p>
-                    <p className="text-xs text-stone truncate">{a.classroom}{a.dueAt ? ` · due ${new Date(a.dueAt).toLocaleDateString()}` : ""}</p>
+                    <p className="text-xs text-stone truncate">{a.classroom}{a.dueAt ? ` · due ${new Date(a.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}</p>
                   </div>
                   <span className={`font-label text-[11px] px-2 py-0.5 rounded-full ${
                     a.status === "graded" || a.status === "completed"

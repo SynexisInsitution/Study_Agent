@@ -87,8 +87,8 @@ export default function StudentAssignmentsPage() {
                   </div>
                   <p className="text-xs text-stone mt-0.5">
                     By {v.teacher || "Teacher"}
-                    {v.createdAt ? ` · assigned ${new Date(v.createdAt).toLocaleDateString()}` : ""}
-                    {v.dueAt ? ` · due ${new Date(v.dueAt).toLocaleDateString()}` : ""}
+                    {v.createdAt ? ` · assigned ${new Date(v.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                    {v.dueAt ? ` · due ${new Date(v.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
                     {v.fileName ? ` · ${v.fileName}` : ""}
                     {v.sectionTitle ? ` · ${v.sectionTitle}` : ""}
                     {v.count ? ` · ${v.count} questions · ${v.difficulty}` : ""}

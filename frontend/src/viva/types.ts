@@ -80,6 +80,11 @@ export type VivaSession = {
   fileName?: string;
   sectionTitle?: string;
   dueAt?: string | null;
+  classNames?: string[];
+  teacherName?: string;
+  studentName?: string;
+  studentEmail?: string;
+  issuedAt?: string | null;
   currentQuestion: { index: number; topic: string; question: string } | null;
   answered: AnsweredQuestion[];
   report: Report | null;

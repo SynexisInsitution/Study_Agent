@@ -14,7 +14,7 @@ type HW = {
 };
 
 /** "Answer each question" mode: a text box + optional PDF/Word per question, saved together. */
-function PerQuestionAnswers({ h, onSaved }: { h: HW; onSaved: () => void }) {
+export function PerQuestionAnswers({ h, onSaved }: { h: HW; onSaved: () => void }) {
   const saved = new Map((h.submission?.answers || []).map((a) => [a.qIndex, a]));
   const [texts, setTexts] = useState<Record<number, string>>(() => Object.fromEntries(h.questions.map((_, i) => [i, saved.get(i)?.text || ""])));
   const [files, setFiles] = useState<Record<number, File | null>>({});
@@ -113,8 +113,8 @@ export default function StudentHomework() {
                 </div>
                 <p className={`text-xs mt-0.5 ${overdue ? "text-rust" : "text-stone"}`}>
                   By {h.teacher || "Teacher"}
-                  {h.createdAt ? ` · assigned ${new Date(h.createdAt).toLocaleDateString()}` : ""}
-                  {h.dueAt ? ` · due ${new Date(h.dueAt).toLocaleString()}` : " · no due date"}
+                  {h.createdAt ? ` · assigned ${new Date(h.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                  {h.dueAt ? ` · due ${new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : " · no due date"}
                   {` · ${h.questions.length} question${h.questions.length === 1 ? "" : "s"} · ${h.maxMarks} marks`}
                 </p>
               </button>

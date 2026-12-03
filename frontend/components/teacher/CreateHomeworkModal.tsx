@@ -156,26 +156,26 @@ export default function CreateHomeworkModal() {
                         <option value="">Choose a doc…</option>
                         {docs.map((d) => <option key={d._id} value={d._id}>{d.fileName}</option>)}
                       </select></label>
-                    {genDoc && (
+                    {genDoc && (() => {
+                      const parsedSections = (genSections || []).filter((x) => x.parseStatus === "parsed");
+                      return (
                       <div>
                         <span className="block text-xs text-stone mb-1">Sections {genPicked.size ? `· ${genPicked.size} picked` : "· all parsed sections if none picked"}</span>
-                        {genSections === null ? <Loader2 size={14} className="animate-spin text-stone" /> : !genSections.length ? <p className="text-xs text-stone">{fixedClass ? "This classroom has no sections of this doc." : "This doc has no sections yet."}</p> : (
+                        {genSections === null ? <Loader2 size={14} className="animate-spin text-stone" /> : !parsedSections.length ? <p className="text-xs text-stone">{fixedClass ? "This classroom has no parsed sections of this doc yet." : "This doc has no parsed sections yet."}</p> : (
                           <div className="max-h-40 overflow-y-auto rounded-md border border-line bg-paper-2 divide-y divide-line">
-                            {genSections.map((x) => {
-                              const ready = x.parseStatus === "parsed";
-                              return (
-                                <label key={x._id} className={`flex items-center gap-2 px-3 py-1.5 text-sm ${ready ? "cursor-pointer hover:bg-paper" : "opacity-50"}`} title={ready ? "" : "Parse this section first"}>
-                                  <input type="checkbox" disabled={!ready} checked={genPicked.has(x._id)}
-                                    onChange={() => setGenPicked((p) => { const n = new Set(p); if (n.has(x._id)) n.delete(x._id); else n.add(x._id); return n; })} />
-                                  <span className="truncate flex-1">{x.title}</span>
-                                  <span className="font-label text-[10px] text-stone">pp. {x.pageStart}–{x.pageEnd}{ready ? "" : " · not parsed"}</span>
-                                </label>
-                              );
-                            })}
+                            {parsedSections.map((x) => (
+                              <label key={x._id} className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-paper">
+                                <input type="checkbox" checked={genPicked.has(x._id)}
+                                  onChange={() => setGenPicked((p) => { const n = new Set(p); if (n.has(x._id)) n.delete(x._id); else n.add(x._id); return n; })} />
+                                <span className="truncate flex-1">{x.title}</span>
+                                <span className="font-label text-[10px] text-stone">pp. {x.pageStart}–{x.pageEnd}</span>
+                              </label>
+                            ))}
                           </div>
                         )}
                       </div>
-                    )}
+                      );
+                    })()}
                     <div className="grid sm:grid-cols-3 gap-3">
                       <label className="block"><span className="block text-xs text-stone mb-1">How many</span>
                         <input type="number" min={1} max={20} value={genCount} onChange={(e) => setGenCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))} className={input} /></label>

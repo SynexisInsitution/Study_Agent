@@ -15,6 +15,7 @@ import { requireRole } from "../middleware/requireRole.js";
 import Notification from "../models/notification.js";
 import { notify, actorName } from "../services/notify.js";
 import { askJSON } from "../evaluation/evaluation.js";
+import { getLiveState } from "../evaluation/liveViva.js";
 import { matchQ, paginate, pageParams, pageMeta } from "../middleware/paginate.js";
 import { conceptLabelsPrompt } from "../evaluation/prompts.js";
 
@@ -1202,6 +1203,85 @@ router.get("/teacher/topics/detail", requireRole("teacher", "institution_admin")
   } catch (err) {
     console.error("GET /teacher/topics/detail error:", err);
     res.status(500).json({ success: false, message: "Failed to load topic" });
+  }
+});
+
+/**
+ * GET /api/teacher/live-vivas
+ * Returns all currently in-progress viva sessions for this teacher's assignments/docs.
+ */
+router.get("/teacher/live-vivas", requireRole("teacher", "institution_admin"), async (req, res) => {
+  try {
+    const teacherId = String(req.dbUser._id);
+    const [assignments, files, classes] = await Promise.all([
+      VivaAssignment.find({ ownerId: teacherId }).select("title fileId sectionTitle difficulty count groupIds").lean(),
+      UserFile.find({ userId: teacherId }).select("fileName").lean(),
+      StudentGroup.find({ ownerId: teacherId, kind: { $ne: "group" }, archived: { $ne: true } }).select("name linkedGroups").lean(),
+    ]);
+    const aIds = assignments.map((a) => String(a._id));
+    const fIds = files.map((f) => String(f._id));
+    const sessions = (aIds.length || fIds.length)
+      ? await EvaluationSession.find({
+          status: "in_progress",
+          $or: [
+            ...(aIds.length ? [{ assignmentId: { $in: aIds } }] : []),
+            ...(fIds.length ? [{ fileId: { $in: fIds } }] : []),
+          ],
+        })
+          .select("assignmentId fileId userId userEmail difficulty currentIndex questions.answeredAt totalScore maxScore createdAt updatedAt")
+          .sort({ updatedAt: -1 })
+          .lean()
+      : [];
+
+    const aBy = Object.fromEntries(assignments.map((a) => [String(a._id), a]));
+    const fBy = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
+    const cName = Object.fromEntries(classes.map((c) => [String(c._id), c.name]));
+    const classesOf = (gids = []) => [...new Set(gids.flatMap((id) => (cName[id] ? [id] : classes.filter((c) => (c.linkedGroups || []).includes(id)).map((c) => String(c._id)))))];
+    const emails = [...new Set(sessions.map((s) => String(s.userEmail || "").toLowerCase()).filter(Boolean))];
+    const users = emails.length ? await User.find({ email: { $in: emails } }).select("email name profilePicture").lean() : [];
+    const uBy = Object.fromEntries(users.map((u) => [String(u.email || "").toLowerCase(), u]));
+
+    const live = sessions.map((s) => {
+      const a = s.assignmentId ? aBy[s.assignmentId] : null;
+      const email = String(s.userEmail || "").toLowerCase();
+      const u = uBy[email];
+      const answered = (s.questions || []).filter((q) => q.answeredAt).length;
+      const l = getLiveState(s._id);
+      const connected = !!(l && l.connected && Date.now() - l.updatedAt <= 5 * 60 * 1000);
+      if (!connected && answered === 0 && (s.currentIndex || 0) === 0) return null;
+      const classIds = a ? classesOf(a.groupIds || []) : [];
+      return {
+        sessionId: String(s._id),
+        assignmentId: s.assignmentId || "",
+        title: a ? String(a.title || "").replace(/^viva:\s*/i, "") : (fBy[s.fileId] || "Practice Viva"),
+        fileName: fBy[s.fileId] || "Document",
+        sectionTitle: a?.sectionTitle || "",
+        difficulty: s.difficulty,
+        studentEmail: email,
+        studentName: u?.name || email,
+        studentPicture: u?.profilePicture || null,
+        connected,
+        phase: connected ? (l?.phase || "ready") : "offline",
+        classIds,
+        classroomNames: classIds.map((id) => cName[id]).filter(Boolean),
+        currentIndex: s.currentIndex || 0,
+        answered,
+        totalQuestions: (s.questions || []).length || a?.count || 5,
+        totalScore: s.totalScore || 0,
+        maxScore: s.maxScore || ((s.questions || []).length || a?.count || 5) * 10,
+        startedAt: s.createdAt,
+        updatedAt: s.updatedAt,
+      };
+    }).filter(Boolean);
+
+    res.json({
+      success: true,
+      live,
+      classrooms: classes.map((c) => ({ _id: String(c._id), name: c.name })),
+    });
+  } catch (err) {
+    console.error("GET /teacher/live-vivas:", err);
+    res.status(500).json({ success: false, message: "Failed to load live vivas" });
   }
 });
 

@@ -61,6 +61,18 @@ async function speakPayload(text, next) {
   return { type: "speak", text, audio, next };
 }
 
+// ── Live state for the teacher's "Live monitor" (in-memory, per server process) ──
+const live = new Map(); // sessionId -> { connected, phase, caption, examiner, lastEvaluated, events[], updatedAt }
+const touch = (id, patch) => {
+  const cur = live.get(id) || { connected: false, phase: "ready", caption: "", examiner: "", lastEvaluated: null, events: [] };
+  live.set(id, { ...cur, ...patch, updatedAt: Date.now() });
+};
+const logEvent = (id, text) => {
+  const cur = live.get(id); if (!cur) return;
+  cur.events = [...cur.events, { text, at: Date.now() }].slice(-30);
+};
+export const getLiveState = (sessionId) => live.get(String(sessionId)) || null;
+
 export function attachLiveViva(server) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
 
@@ -82,7 +94,24 @@ export function attachLiveViva(server) {
 }
 
 async function handle(ws, userId, sessionId) {
-  const send = (obj) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(obj));
+  const sendRaw = (obj) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(obj));
+  // Mirror everything the student sees into the live-monitor state.
+  const send = (obj) => {
+    switch (obj.type) {
+      case "speak": touch(sessionId, { phase: obj.next === "done" ? "completed" : "speaking", examiner: obj.text, caption: "" }); break;
+      case "transcript": touch(sessionId, { phase: "listening", caption: obj.text }); break;
+      case "thinking": touch(sessionId, { phase: "thinking" }); break;
+      case "evaluated":
+        touch(sessionId, { lastEvaluated: { transcript: obj.transcript, ...obj.evaluated } });
+        logEvent(sessionId, `Answered · ${obj.evaluated?.verdict || ""} ${obj.evaluated?.score ?? ""}`.trim());
+        break;
+      case "completed": touch(sessionId, { phase: "completed" }); logEvent(sessionId, "Viva completed"); break;
+      case "error": touch(sessionId, { phase: "error" }); logEvent(sessionId, `Error: ${obj.message}`); break;
+    }
+    return sendRaw(obj);
+  };
+  touch(sessionId, { connected: true });
+  logEvent(sessionId, "Student connected");
 
   let session = await EvaluationSession.findOne({ _id: sessionId, userId });
   if (!session) {
@@ -231,6 +260,7 @@ async function handle(ws, userId, sessionId) {
         if (field) {
           await EvaluationSession.updateOne({ _id: sessionId }, { $inc: { [field]: 1 } });
           session[field] = (session[field] || 0) + 1;
+          logEvent(sessionId, field === "tabSwitches" ? "⚠ Switched tab" : "⚠ Left full screen");
         }
         break;
       }
@@ -238,6 +268,8 @@ async function handle(ws, userId, sessionId) {
   });
 
   ws.on("close", async () => {
+    touch(sessionId, { connected: false });
+    logEvent(sessionId, "Student disconnected");
     clearTimers();
     answering = false;
     await closeDeepgram().catch(() => {});

@@ -102,7 +102,20 @@ type Note = {
   status: "pending" | "accepted" | "declined" | null;
   read: boolean;
   createdAt: string;
-  data: { groupId?: string; groupName?: string };
+  link?: string;
+  data: { groupId?: string; groupName?: string; fileId?: string; homeworkId?: string; assignmentId?: string };
+};
+
+// Where clicking a notification takes the student (works for old notifications too).
+const noteHref = (n: Note): string | null => {
+  switch (n.type) {
+    case "homework_assigned":
+    case "viva_assigned": return "/student/assignments";
+    case "doc_assigned": return n.data?.groupId ? `/student/classrooms/${n.data.groupId}` : "/student/docs";
+    case "class_invite":
+    case "class_removed": return "/student/classrooms";
+    default: return n.link || null;
+  }
 };
 
 const ICON: Record<string, { I: typeof Bell; cls: string }> = {
@@ -374,10 +387,13 @@ export default function StudentShell({ children }: { children: React.ReactNode }
                     notes.slice(0, 30).map((n) => {
                       const ic = ICON[n.type] || { I: Bell, cls: "bg-line text-stone" };
                       return (
-                        <div key={n._id} onMouseEnter={() => markRead(n)} className={`flex gap-3 px-4 py-3 ${!n.read ? "bg-rust/[0.04]" : ""}`}>
+                        <div key={n._id} onMouseEnter={() => markRead(n)}
+                          onClick={(e) => { const href = noteHref(n); if (!href || (e.target as HTMLElement).closest("button")) return; markRead(n); setBellOpen(false); router.push(href); }}
+                          role={noteHref(n) ? "link" : undefined}
+                          className={`group flex gap-3 px-4 py-3 transition-colors ${noteHref(n) ? "cursor-pointer hover:bg-rust/[0.06]" : ""} ${!n.read ? "bg-rust/[0.04]" : ""}`}>
                           <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${ic.cls}`}><ic.I size={15} /></span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium">{n.title}</p>
+                            <p className={`text-sm font-medium ${noteHref(n) ? "group-hover:text-rust group-hover:underline underline-offset-2" : ""}`}>{n.title}</p>
                             {n.body && <p className="text-xs text-stone mt-0.5 line-clamp-2">{n.body}</p>}
                             {n.type === "class_invite" && n.status === "pending" && (
                               <div className="flex gap-2 mt-2">

@@ -18,6 +18,7 @@ import VivaAssignment from "./vivaAssignment.js";
 import EvaluationSession from "./evaluationSession.js";
 import { paginate } from "../middleware/paginate.js";
 import { generateVivaQuestions, startViva, publicView } from "./evaluation.js";
+import { getLiveState } from "./liveViva.js";
 
 const router = express.Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -257,6 +258,26 @@ router.delete("/evaluation/assignments/:id", async (req, res) => {
 });
 
 // ── Owner review ─────────────────────────────────────────────────────────────
+// Teacher live monitor: what the student is seeing/saying right now (poll every ~2s).
+router.get("/evaluation/assignments/:id/live/:sessionId", async (req, res) => {
+  try {
+    if (!isId(req.params.id) || !isId(req.params.sessionId)) return res.status(400).json({ success: false, message: "Invalid id" });
+    const a = await VivaAssignment.findOne({ _id: req.params.id, ownerId: me(req).userId }).select("_id").lean();
+    if (!a) return res.status(404).json({ success: false, message: "Assignment not found" });
+    const s = await EvaluationSession.findOne({ _id: req.params.sessionId, assignmentId: String(a._id) });
+    if (!s) return res.status(404).json({ success: false, message: "Attempt not found" });
+    const l = getLiveState(s._id);
+    const stale = !l || Date.now() - l.updatedAt > 5 * 60 * 1000;
+    res.json({
+      success: true,
+      session: { ...publicView(s), userEmail: s.userEmail || "", tabSwitches: s.tabSwitches || 0, fullscreenExits: s.fullscreenExits || 0, startedAt: s.createdAt },
+      live: l ? { ...l, connected: l.connected && !stale } : { connected: false, phase: s.status === "completed" ? "completed" : "ready", caption: "", examiner: "", lastEvaluated: null, events: [] },
+    });
+  } catch (err) {
+    fail(res, err, "Could not load live view");
+  }
+});
+
 router.get("/evaluation/assignments/:id/results", async (req, res) => {
   try {
     if (!isId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid id" });
@@ -264,11 +285,15 @@ router.get("/evaluation/assignments/:id/results", async (req, res) => {
     if (!a) return res.status(404).json({ success: false, message: "Assignment not found" });
 
     const sessions = await EvaluationSession.find({ assignmentId: String(a._id) }).sort({ createdAt: -1 }).lean();
-    const attempts = sessions.map((s) => ({
-      sessionId: String(s._id),
-      userEmail: String(s.userEmail || "").toLowerCase(),
-      status: s.status,
-      totalScore: s.totalScore ?? 0,
+    const attempts = sessions.map((s) => {
+      const l = s.status === "in_progress" ? getLiveState(s._id) : null;
+      const connected = !!(l && l.connected && Date.now() - l.updatedAt <= 5 * 60 * 1000);
+      return {
+        sessionId: String(s._id),
+        userEmail: String(s.userEmail || "").toLowerCase(),
+        status: s.status,
+        connected,
+        totalScore: s.totalScore ?? 0,
       maxScore: s.maxScore || (s.questions?.length || a.count || 5) * 10,
       fullscreenExits: s.fullscreenExits || 0,
       tabSwitches: s.tabSwitches || 0,
@@ -285,7 +310,8 @@ router.get("/evaluation/assignments/:id/results", async (req, res) => {
         feedback: q.feedback,
         missingPoints: q.missingPoints,
       })),
-    }));
+    };
+    });
 
     const attempted = new Set(attempts.map((s) => s.userEmail).filter(Boolean));
     // configuration shown on the viva's detail page

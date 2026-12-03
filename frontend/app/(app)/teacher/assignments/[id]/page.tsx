@@ -75,6 +75,11 @@ export default function HomeworkDetail() {
               ? <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-[#6b5ca5]/30 bg-[#6b5ca5]/10 text-[#6b5ca5]"><ListChecks size={12} /> Answer each question</span>
               : <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-[#2f6f6a]/30 bg-[#2f6f6a]/10 text-[#2f6f6a]"><FileText size={12} /> One PDF / Word file</span>}
           <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-rust/30 bg-rust/10 text-rust"><Award size={12} /> {h.maxMarks} marks</span>
+          {h.createdAt && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-line bg-paper text-stone">
+              <Clock size={12} /> Assigned {new Date(h.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+            </span>
+          )}
           {h.dueAt
             ? <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${pastDue ? "border-rust/40 bg-rust/10 text-rust" : "border-[#b7791f]/30 bg-[#b7791f]/10 text-[#b7791f]"}`}><CalendarClock size={12} /> {pastDue ? "Closed" : "Due"} {new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
             : <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium border-line bg-paper text-stone"><CalendarClock size={12} /> No due date</span>}

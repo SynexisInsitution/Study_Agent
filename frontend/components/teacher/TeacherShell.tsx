@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
-  LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays,
+  LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays, Radio,
 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { LogoMark } from "@/components/brand/Logo";
@@ -83,6 +83,10 @@ export const SECTIONS: Section[] = [
       ] },
       { title: "Recent", links: [], dynamic: "recent" },
     ],
+  },
+  {
+    id: "live", label: "Live", Icon: Radio, base: `${T}/live`,
+    groups: [],
   },
   {
     id: "calendar", label: "Calendar", Icon: CalendarDays, base: `${T}/calendar`,

@@ -11,6 +11,7 @@ import {
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import StudentCalendarView from "@/components/student/StudentCalendarView";
+import { PerQuestionAnswers } from "@/components/student/StudentHomework";
 
 type Tab = "overview" | "stream" | "assignments" | "vivas" | "docs" | "students" | "performance" | "calendar";
 
@@ -277,7 +278,7 @@ export default function StudentClassroomDetailPage() {
                         <p className="text-sm font-medium truncate mt-0.5">{item.title || item.text}</p>
                         {item.meta && <p className="text-xs text-stone truncate">{item.meta}</p>}
                       </div>
-                      <span className="font-label text-[11px] text-stone shrink-0">{new Date(item.at).toLocaleDateString()}</span>
+                      <span className="font-label text-[11px] text-stone shrink-0">{new Date(item.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
                     </button>
                   ))
                 )}
@@ -328,7 +329,7 @@ export default function StudentClassroomDetailPage() {
                         )}
                       </div>
                     </div>
-                    <span className="font-label text-[11px] text-stone shrink-0">{new Date(item.at).toLocaleDateString()}</span>
+                    <span className="font-label text-[11px] text-stone shrink-0">{new Date(item.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
                   </div>
 
                   <div className="pl-12 pt-2 border-t border-line space-y-2">
@@ -430,7 +431,7 @@ export default function StudentClassroomDetailPage() {
                   <p className="font-medium truncate">{v.title}</p>
                   <p className="text-xs text-stone mt-0.5">
                     {v.fileName}{v.sectionTitle ? ` · ${v.sectionTitle}` : ""} · {v.count} questions · {v.difficulty} · {v.answerTimeSec}s/answer
-                    {v.dueAt ? ` · due ${new Date(v.dueAt).toLocaleDateString()}` : ""}
+                    {v.dueAt ? ` · due ${new Date(v.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

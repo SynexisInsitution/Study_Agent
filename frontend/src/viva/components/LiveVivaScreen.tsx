@@ -2,8 +2,9 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Mic, Volume2, Loader2, RotateCcw, Check, Maximize, AlertTriangle, X, Trophy } from "lucide-react";
+import { Mic, Volume2, Loader2, RotateCcw, Check, Maximize, AlertTriangle, X, Trophy, BookOpen, Clock, CalendarDays, CalendarClock, User, School, GraduationCap, ListChecks, Gauge } from "lucide-react";
 import { useLiveViva } from "../hooks/useLiveViva";
+import { fetchSession } from "../services";
 import type { VivaSession } from "../types";
 
 const PHASE_LABEL: Record<string, string> = {
@@ -22,7 +23,11 @@ export function LiveVivaScreen({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const boxRef = useRef<HTMLDivElement>(null);
   const v = useLiveViva(sessionId);
-  const s = v.session;
+  const [info, setInfo] = useState<VivaSession | null>(null);
+  useEffect(() => { fetchSession(sessionId).then(setInfo).catch(() => {}); }, [sessionId]);
+  const s = v.session || info;
+  const [me, setMe] = useState<{ name?: string; email?: string }>({});
+  useEffect(() => { try { setMe(JSON.parse(localStorage.getItem("user") || "{}") || {}); } catch {} }, []);
   const started = v.phase !== "ready";
   const finished = s?.status === "completed";
   const exit = () => {
@@ -64,45 +69,73 @@ export function LiveVivaScreen({ sessionId }: { sessionId: string }) {
 
       <div className="flex-1 overflow-y-auto">
         {!started ? (
-          /* pre-start */
-          <div className="max-w-xl mx-auto px-6 py-16 text-center">
-            <div className="w-20 h-20 mx-auto rounded-full bg-teal-600/20 flex items-center justify-center mb-6">
-              <Mic size={36} className="text-teal-400" />
-            </div>
-            <h1 className="text-2xl font-bold mb-2">{s?.title || "Ready for your viva?"}</h1>
-            {s && (
-              <p className="text-sm text-neutral-400 mb-5">
-                {s.fileName ? `${s.fileName}` : ""}
-                {s.sectionTitle ? ` · ${s.sectionTitle}` : ""}
-                {` · ${s.totalQuestions} questions · ${s.difficulty} · ${s.answerTimeSec || 90}s per answer`}
-              </p>
-            )}
+          /* pre-start: details on the left, start on the right */
+          <div className="max-w-6xl mx-auto px-6 py-10 grid lg:grid-cols-2 gap-8 items-start">
+            <div className="min-w-0 rounded-2xl border border-neutral-800 bg-neutral-900 overflow-hidden">
+              <p className="text-xs uppercase tracking-wider text-neutral-500 px-5 pt-4 pb-2 text-left">Viva details</p>
+              {s && (() => {
+                const per = s.answerTimeSec || 90;
+                const mins = Math.ceil((s.totalQuestions * (per + 30)) / 60); // answer time + ~30s for each question to be read
+                const rows: [typeof Mic, string, React.ReactNode, string][] = [
+                  [User, "Student", <>{s.studentName || me.name || me.email || "—"}{(s.studentEmail || me.email) && (s.studentName || me.name) && <span className="block text-[11px] text-neutral-500 truncate">{s.studentEmail || me.email}</span>}</>, "text-sky-400"],
+                  [BookOpen, "Course material", s.fileName || "—", "text-teal-400"],
+                  [GraduationCap, "Sections", s.sectionTitle || "—", "text-violet-400"],
+                  [School, "Class", s.classNames?.length ? s.classNames.join(", ") : "—", "text-emerald-400"],
+                  [Mic, "Type", "Voice viva · spoken answers", "text-teal-400"],
+                  [ListChecks, "Questions", `${s.totalQuestions} · ${s.maxScore} marks`, "text-orange-400"],
+                  [Gauge, "Difficulty", <span className="capitalize">{s.difficulty}</span>, s.difficulty === "hard" ? "text-red-400" : s.difficulty === "easy" ? "text-emerald-400" : "text-amber-400"],
+                  [Clock, "Duration", `~${mins} min · ${per}s per answer`, "text-amber-400"],
+                  [CalendarDays, "Issued", s.issuedAt ? new Date(s.issuedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—", "text-sky-400"],
+                  [CalendarClock, "Due", s.dueAt ? new Date(s.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "No due date", s.dueAt ? "text-rose-400" : "text-neutral-400"],
+                  ...(s.teacherName ? [[User, "Assigned by", s.teacherName, "text-pink-400"] as [typeof Mic, string, React.ReactNode, string]] : []),
+                ];
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 text-left px-5 pb-2">
+                    {rows.map(([I, k, val, c]) => (
+                      <div key={k} className="flex items-start gap-2.5 py-3 border-b border-neutral-800/70 min-w-0">
+                        <I size={15} className={`${c} mt-0.5 shrink-0`} />
+                        <div className="min-w-0">
+                          <p className="text-[10px] uppercase tracking-wider text-neutral-500">{k}</p>
+                          <div className={`text-sm font-medium ${c} break-words`}>{val}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
-            {s?.topics && s.topics.length > 0 && (
-              <div className="text-left bg-neutral-900 border border-neutral-800 rounded-xl p-4 mb-4">
-                <p className="text-xs uppercase tracking-wider text-teal-400 font-semibold mb-2.5">
-                  Topics covered in this viva ({s.topics.length})
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {s.topics.map((t, i) => (
-                    <span key={`${t}-${i}`} className="text-xs px-2.5 py-1 rounded-lg bg-neutral-800 border border-neutral-700 text-neutral-200">
-                      {t}
-                    </span>
-                  ))}
+              {s?.topics && s.topics.length > 0 && (
+                <div className="text-left border-t border-neutral-800 px-5 py-4">
+                  <p className="text-xs uppercase tracking-wider text-teal-400 font-semibold mb-2.5">
+                    Topics covered in this viva ({s.topics.length})
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {s.topics.map((t, i) => (
+                      <span key={`${t}-${i}`} className="text-xs px-2.5 py-1 rounded-lg bg-neutral-800 border border-neutral-700 text-neutral-200">
+                        {t}
+                      </span>
+                    ))}
+                  </div>
                 </div>
+              )}
+            </div>
+            <div className="text-center lg:sticky lg:top-6 rounded-2xl border border-neutral-800 bg-neutral-900/40 p-6">
+              <div className="w-20 h-20 mx-auto rounded-full bg-teal-600/20 flex items-center justify-center mb-5">
+                <Mic size={36} className="text-teal-400" />
               </div>
-            )}
-
-            <ul className="text-neutral-300 text-sm space-y-2 text-left bg-neutral-900 border border-neutral-800 rounded-xl p-5 mb-6">
-              <li>• The examiner will ask questions out loud. Answer by speaking.</li>
-              <li>• Press <b>Done</b> when you finish, or pause for a few seconds.</li>
-              <li>• The test runs in <b>full screen</b>. Leaving full screen or switching tabs is recorded.</li>
-              <li>• Use headphones if you can, and sit somewhere quiet.</li>
-            </ul>
-            {v.error && <p className="text-red-400 text-sm mb-4">{v.error}</p>}
-            <button onClick={() => v.begin(boxRef.current)} className="px-8 py-3 rounded-xl bg-teal-600 hover:bg-teal-500 font-semibold inline-flex items-center gap-2">
-              <Maximize size={18} /> Enter full screen &amp; start
-            </button>
+              <h1 className="text-2xl font-bold mb-1">{s?.title || "Ready for your viva?"}</h1>
+              <p className="text-sm text-neutral-400 mb-5">Ready when you are.</p>
+              <ul className="text-neutral-300 text-sm space-y-2 text-left bg-neutral-900 border border-neutral-800 rounded-xl p-5 mb-6">
+                <li>• The examiner will ask questions out loud. Answer by speaking.</li>
+                <li>• Press <b>Done</b> when you finish, or pause for a few seconds.</li>
+                <li>• The test runs in <b>full screen</b>. Leaving full screen or switching tabs is recorded.</li>
+                <li>• Use headphones if you can, and sit somewhere quiet.</li>
+              </ul>
+              {v.error && <p className="text-red-400 text-sm mb-4">{v.error}</p>}
+              <button onClick={() => v.begin(boxRef.current)} className="px-8 py-3 rounded-xl bg-teal-600 hover:bg-teal-500 font-semibold inline-flex items-center gap-2">
+                <Maximize size={18} /> Enter full screen &amp; start
+              </button>
+            </div>
           </div>
         ) : finished ? (
           <Report session={s!} onExit={exit} />

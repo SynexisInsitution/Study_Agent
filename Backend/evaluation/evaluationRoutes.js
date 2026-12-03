@@ -17,6 +17,8 @@ import mongoose from "mongoose";
 import EvaluationSession from "./evaluationSession.js";
 import VivaAssignment from "./vivaAssignment.js";
 import UserFile from "../models/userFile.js";
+import StudentGroup from "../models/studentGroup.js";
+import User from "../models/user.js";
 import { speechToText } from "./speechToText.js";
 import { textToSpeech } from "./textToSpeech.js";
 import { paginate } from "../middleware/paginate.js";
@@ -105,13 +107,24 @@ router.get("/evaluation/:sessionId", validId, async (req, res) => {
     const [file, assignment] = await Promise.all([
       mongoose.isValidObjectId(session.fileId) ? UserFile.findById(session.fileId).select("fileName").lean() : null,
       session.assignmentId && mongoose.isValidObjectId(session.assignmentId)
-        ? VivaAssignment.findById(session.assignmentId).select("title sectionTitle dueAt").lean()
+        ? VivaAssignment.findById(session.assignmentId).select("title sectionTitle dueAt createdAt ownerId groupIds").lean()
         : null,
+    ]);
+    const okIds = (ids) => (ids || []).filter((x) => mongoose.isValidObjectId(x));
+    const [groups, teacher, me] = await Promise.all([
+      assignment ? StudentGroup.find({ _id: { $in: okIds(assignment.groupIds) } }).select("name").lean() : [],
+      assignment && mongoose.isValidObjectId(assignment.ownerId) ? User.findById(assignment.ownerId).select("name email").lean() : null,
+      mongoose.isValidObjectId(req.user.userId) ? User.findById(req.user.userId).select("name email").lean() : null,
     ]);
     res.json({
       success: true,
       session: {
         ...publicView(session),
+        classNames: groups.map((g) => g.name),
+        teacherName: teacher?.name || teacher?.email || "",
+        studentName: me?.name || "",
+        studentEmail: me?.email || "",
+        issuedAt: assignment?.createdAt || session.createdAt || null,
         title: assignment ? String(assignment.title || "").replace(/^viva:\s*/i, "") : (file?.fileName || "Voice Viva"),
         fileName: file?.fileName || "",
         sectionTitle: assignment?.sectionTitle || "",
