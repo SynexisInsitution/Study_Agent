@@ -140,20 +140,20 @@ export default function TeacherChatHomePage() {
               <Link
                 key={c.chatId}
                 href={`/teacher/chat/${c.chatId}`}
-                className="flex items-center justify-between gap-3 p-4 hover:bg-paper-2 transition-colors"
+                className="group flex items-center justify-between gap-3 p-4 hover:bg-paper transition-colors"
               >
                 <div className="min-w-0 flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0">
+                  <span className="w-8 h-8 rounded-lg bg-rust/10 text-rust group-hover:bg-rust group-hover:text-white transition-colors flex items-center justify-center shrink-0">
                     <MessageSquare size={15} />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-char truncate">{c.title || "Untitled chat"}</p>
+                    <p className="text-sm font-medium text-char group-hover:text-rust transition-colors truncate">{c.title || "Untitled chat"}</p>
                     <p className="text-xs text-stone">
                       {c.updatedAt ? new Date(c.updatedAt).toLocaleString() : ""}
                     </p>
                   </div>
                 </div>
-                <ArrowRight size={14} className="text-stone shrink-0" />
+                <ArrowRight size={14} className="text-stone group-hover:text-rust group-hover:translate-x-0.5 transition-all shrink-0" />
               </Link>
             ))}
           </div>

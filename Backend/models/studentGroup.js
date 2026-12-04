@@ -28,6 +28,10 @@ const studentGroupSchema = new mongoose.Schema(
     linkedGroups: { type: [String], default: [] },
     // Archived classes are hidden from lists, panels and dashboards; data is kept.
     archived: { type: Boolean, default: false, index: true },
+    // Recruitment/round pipeline: every round's classroom shares one pipelineId
+    // (= the Round 1 classroom's _id). Unset for classes never promoted from.
+    pipelineId: { type: String, default: null, index: true },
+    round: { type: Number, default: 1 },
     archivedAt: { type: Date, default: null },
   },
   { timestamps: true }

@@ -181,6 +181,8 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   const [teacherChats, setTeacherChats] = useState<TeacherChatRow[] | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [renameChatValue, setRenameChatValue] = useState("");
+  const [deleteChatTarget, setDeleteChatTarget] = useState<{ chatId: string; title: string } | null>(null);
+  const [deletingChat, setDeletingChat] = useState(false);
 
   const loadTeacherChats = useCallback(() => {
     api.get("/api/chats")
@@ -207,13 +209,18 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
     }
   };
 
-  const deleteTeacherChat = async (chatId: string) => {
+  const confirmDeleteTeacherChat = async () => {
+    if (!deleteChatTarget) return;
+    setDeletingChat(true);
     try {
-      await api.delete(`/api/chat/${chatId}`);
-      setTeacherChats((prev) => (prev ? prev.filter((c) => c.chatId !== chatId) : prev));
-      if (pathname === `${T}/chat/${chatId}`) router.push(`${T}/chat`);
+      await api.delete(`/api/chat/${deleteChatTarget.chatId}`);
+      setTeacherChats((prev) => (prev ? prev.filter((c) => c.chatId !== deleteChatTarget.chatId) : prev));
+      if (pathname === `${T}/chat/${deleteChatTarget.chatId}`) router.push(`${T}/chat`);
+      setDeleteChatTarget(null);
     } catch {
       // ignore
+    } finally {
+      setDeletingChat(false);
     }
   };
   // Any link to /teacher/docs/upload(?class=id) opens the upload modal instead of a page
@@ -405,7 +412,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
                           </button>
                           <button
                             type="button"
-                            onClick={() => deleteTeacherChat(c.chatId)}
+                            onClick={() => setDeleteChatTarget({ chatId: c.chatId, title: c.title || "New Chat" })}
                             title="Delete chat"
                             className="opacity-0 group-hover/chat:opacity-100 p-1 text-stone hover:text-rust cursor-pointer"
                           >
@@ -494,6 +501,55 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
         <CreateAssignmentModal />
         <CreateHomeworkModal />
       </div>
+
+      {deleteChatTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => !deletingChat && setDeleteChatTarget(null)}
+        >
+          <div className="card w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0">
+                  <Trash2 size={16} />
+                </span>
+                <div>
+                  <h3 className="font-semibold text-sm">Delete chat?</h3>
+                  <p className="text-xs text-stone mt-0.5">
+                    &ldquo;{deleteChatTarget.title}&rdquo; and all its messages will be permanently deleted.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deletingChat}
+                onClick={() => setDeleteChatTarget(null)}
+                className="rounded-lg p-1 text-stone hover:text-char hover:bg-paper cursor-pointer disabled:opacity-40"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deletingChat}
+                onClick={() => setDeleteChatTarget(null)}
+                className="font-label text-xs rounded-lg border border-line bg-paper px-3.5 py-2 hover:border-char cursor-pointer disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingChat}
+                onClick={confirmDeleteTeacherChat}
+                className="font-label text-xs rounded-lg bg-rust text-white px-3.5 py-2 hover:opacity-90 cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+              >
+                {deletingChat ? "Deleting…" : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

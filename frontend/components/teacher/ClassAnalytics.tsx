@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Users, TrendingUp, Mic, MessageSquare, Target, CheckCircle2, AlertTriangle, Trophy, FileText, Activity, Printer, Download, Search } from "lucide-react";
+import { Users, TrendingUp, Mic, MessageSquare, Target, CheckCircle2, AlertTriangle, Trophy, FileText, Activity, Printer, Download, Search, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { LineChart, BarChart, Donut } from "./charts";
 import { Empty } from "./classrooms";
 
@@ -238,31 +238,111 @@ export function ClassOverviewTab({ d }: { d: ClassOverview }) {
 }
 
 /** Classroom Results tab: single-viva topic breakdown + overall across all vivas & written assignments + print/CSV. */
+// ── Results sorting / shortlisting ─────────────────────────────────────────
+type SortDir = "asc" | "desc";
+type SortState = { key: string; dir: SortDir };
+type Shortlist = "all" | "top5" | "top10" | "80" | "70";
+
+/** Sort rows by a numeric (or name) value. Missing scores always go last. */
+function sortRows<T>(rows: T[], sort: SortState, valueOf: (r: T, key: string) => number | string | null | undefined): T[] {
+  return [...rows].sort((a, b) => {
+    const va = valueOf(a, sort.key), vb = valueOf(b, sort.key);
+    const na = va == null || va === "", nb = vb == null || vb === "";
+    if (na && nb) return 0;
+    if (na) return 1;
+    if (nb) return -1;
+    const cmp = typeof va === "string" ? va.localeCompare(String(vb)) : (va as number) - (vb as number);
+    return sort.dir === "asc" ? cmp : -cmp;
+  });
+}
+
+/** Keep only the interview shortlist; `rank` is the row's 1-based position by score. */
+function applyShortlist<T>(rows: T[], list: Shortlist, scoreOf: (r: T) => number | null | undefined): T[] {
+  if (list === "all") return rows;
+  const scored = [...rows].filter((r) => scoreOf(r) != null).sort((a, b) => (scoreOf(b) as number) - (scoreOf(a) as number));
+  if (list === "top5" || list === "top10") {
+    const keep = new Set(scored.slice(0, list === "top5" ? 5 : 10));
+    return rows.filter((r) => keep.has(r));
+  }
+  const min = Number(list);
+  return rows.filter((r) => (scoreOf(r) ?? -1) >= min);
+}
+
+/** Clickable column header with a sort arrow. */
+function SortTh({ label, k, sort, setSort, align = "center", title }: {
+  label: React.ReactNode; k: string; sort: SortState; setSort: (s: SortState) => void; align?: "left" | "center" | "right"; title?: string;
+}) {
+  const active = sort.key === k;
+  const Icon = !active ? ArrowUpDown : sort.dir === "desc" ? ArrowDown : ArrowUp;
+  return (
+    <th className={`font-normal px-4 py-3 max-w-[160px] ${align === "left" ? "text-left" : align === "right" ? "text-right" : "text-center"}`} title={title} aria-sort={active ? (sort.dir === "desc" ? "descending" : "ascending") : "none"}>
+      <button type="button"
+        onClick={() => setSort({ key: k, dir: active && sort.dir === "desc" ? "asc" : k === "name" && !active ? "asc" : "desc" })}
+        className={`inline-flex items-center gap-1 uppercase tracking-[0.06em] cursor-pointer hover:text-rust max-w-full ${active ? "text-rust" : ""}`}>
+        <span className="truncate">{label}</span>
+        <Icon size={11} className={`shrink-0 ${active ? "" : "opacity-40"}`} />
+      </button>
+    </th>
+  );
+}
+
+const rankBadge = (i: number) =>
+  i === 0 ? "bg-[#d9a441]/20 text-[#8a6417]" : i === 1 ? "bg-stone/15 text-ink" : i === 2 ? "bg-rust/12 text-rust" : "text-stone";
+
 export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; className?: string }) {
   const res = d.results;
   const [mode, setMode] = useState<"overall" | "viva">(res?.vivas.length ? "overall" : "viva");
   const [vivaId, setVivaId] = useState(() => res?.vivas[0]?._id || "");
   const [q, setQ] = useState("");
+  const [sort, setSort] = useState<SortState>({ key: "overall", dir: "desc" }); // best first
+  const [shortlist, setShortlist] = useState<Shortlist>("all");
 
   if (!res) return <Empty title="No results yet">Results will appear here once assignments or vivas exist in this class.</Empty>;
 
   const activeViva = res.vivas.find((v) => v._id === vivaId) || res.vivas[0] || null;
   const term = q.trim().toLowerCase();
 
+  type OverallRow = (typeof res.overall)[number];
+  type VivaRow = NonNullable<typeof activeViva>["rows"][number];
+  const matches = (r: { name: string; email: string }) => !term || `${r.name} ${r.email}`.toLowerCase().includes(term);
+
+  const overallValue = (r: OverallRow, key: string) => {
+    if (key === "name") return (r.name || r.email).toLowerCase();
+    if (key === "overall") return r.overallPct;
+    if (key.startsWith("viva:")) return r.vivaScores[key.slice(5)]?.pct;
+    if (key.startsWith("hw:")) return r.hwScores[key.slice(3)]?.pct;
+    return null;
+  };
+  const vivaValue = (r: VivaRow, key: string) => {
+    if (key === "name") return (r.name || r.email).toLowerCase();
+    if (key === "overall") return r.pct;
+    if (key.startsWith("topic:")) return r.topicScores[key.slice(6)];
+    return null;
+  };
+
+  const overallRows = sortRows(applyShortlist(res.overall.filter(matches), shortlist, (r) => r.overallPct), sort, overallValue);
+  const vivaRows = sortRows(applyShortlist((activeViva?.rows || []).filter(matches), shortlist, (r) => r.pct), sort, vivaValue);
+  // rank = position by overall score (independent of the column currently sorted)
+  const rankOf = <T,>(rows: T[], scoreOf: (r: T) => number | null | undefined) => {
+    const order = [...rows].filter((r) => scoreOf(r) != null).sort((a, b) => (scoreOf(b) as number) - (scoreOf(a) as number));
+    return new Map(order.map((r, i) => [r, i]));
+  };
+  const overallRank = rankOf(res.overall, (r) => r.overallPct);
+  const vivaRank = rankOf(activeViva?.rows || [], (r) => r.pct);
+
   const downloadCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     let header: string[] = [];
     let body: unknown[][] = [];
     if (mode === "viva" && activeViva) {
-      header = ["Student", "Email", ...activeViva.topics.map((t) => `${t} (%)`), "Total Score", "Max Score", "Overall (%)"];
-      body = activeViva.rows
-        .filter((r) => !term || `${r.name} ${r.email}`.toLowerCase().includes(term))
-        .map((r) => [r.name, r.email, ...activeViva.topics.map((t) => r.topicScores[t] ?? ""), r.score ?? "", r.maxScore, r.pct ?? ""]);
+      header = ["Rank", "Student", "Email", ...activeViva.topics.map((t) => `${t} (%)`), "Total Score", "Max Score", "Overall (%)"];
+      body = vivaRows
+        .map((r) => [vivaRank.has(r) ? vivaRank.get(r)! + 1 : "", r.name, r.email, ...activeViva.topics.map((t) => r.topicScores[t] ?? ""), r.score ?? "", r.maxScore, r.pct ?? ""]);
     } else {
-      header = ["Student", "Email", ...res.vivas.map((v) => `${v.title} (%)`), ...res.homework.map((h) => `${h.title} (%)`), "Overall (%)"];
-      body = res.overall
-        .filter((r) => !term || `${r.name} ${r.email}`.toLowerCase().includes(term))
+      header = ["Rank", "Student", "Email", ...res.vivas.map((v) => `${v.title} (%)`), ...res.homework.map((h) => `${h.title} (%)`), "Overall (%)"];
+      body = overallRows
         .map((r) => [
+          overallRank.has(r) ? overallRank.get(r)! + 1 : "",
           r.name,
           r.email,
           ...res.vivas.map((v) => r.vivaScores[v._id]?.pct ?? ""),
@@ -274,22 +354,20 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `${(className || "classroom").replace(/\s+/g, "_")}_${mode === "viva" && activeViva ? activeViva.title : "overall_results"}.csv`;
+    a.download = `${(className || "classroom").replace(/\s+/g, "_")}_${mode === "viva" && activeViva ? activeViva.title : "overall_results"}${shortlist !== "all" ? `_shortlist_${shortlist}` : ""}.csv`;
     a.click();
   };
 
-  const overallRows = res.overall.filter((r) => !term || `${r.name} ${r.email}`.toLowerCase().includes(term));
-  const vivaRows = (activeViva?.rows || []).filter((r) => !term || `${r.name} ${r.email}`.toLowerCase().includes(term));
 
   return (
     <div className="space-y-4">
       <div className="card p-3 flex flex-wrap items-center gap-2 print:hidden">
         <div className="flex rounded-lg border border-line overflow-hidden">
-          <button type="button" onClick={() => setMode("overall")}
+          <button type="button" onClick={() => { setMode("overall"); setSort({ key: "overall", dir: "desc" }); }}
             className={`font-label text-xs px-3 py-1.5 cursor-pointer ${mode === "overall" ? "bg-char text-paper-2" : "hover:bg-paper"}`}>
             Overall ({res.vivas.length + res.homework.length})
           </button>
-          <button type="button" onClick={() => setMode("viva")} disabled={!res.vivas.length}
+          <button type="button" onClick={() => { setMode("viva"); setSort({ key: "overall", dir: "desc" }); }} disabled={!res.vivas.length}
             className={`font-label text-xs px-3 py-1.5 cursor-pointer disabled:opacity-40 ${mode === "viva" ? "bg-char text-paper-2" : "hover:bg-paper"}`}>
             Single Viva (Topic-wise)
           </button>
@@ -307,6 +385,18 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
         <label className="flex items-center gap-2 border border-line bg-paper rounded-lg px-2.5 py-1.5 flex-1 min-w-[180px] max-w-xs focus-within:border-rust">
           <Search size={13} className="text-stone" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search student…" className="bg-transparent outline-none text-xs w-full" />
+        </label>
+
+        <label className="flex items-center gap-1.5 font-label text-xs text-stone">
+          <Trophy size={13} className="text-[#8a6417]" /> Shortlist
+          <select value={shortlist} onChange={(e) => setShortlist(e.target.value as Shortlist)}
+            className="border border-line bg-paper-2 rounded-lg px-2 py-1.5 text-xs text-ink outline-none focus:border-rust cursor-pointer">
+            <option value="all">All students</option>
+            <option value="top5">Top 5</option>
+            <option value="top10">Top 10</option>
+            <option value="80">Score ≥ 80%</option>
+            <option value="70">Score ≥ 70%</option>
+          </select>
         </label>
 
         <div className="ml-auto flex items-center gap-2">
@@ -334,23 +424,28 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
             <table className="w-full text-sm min-w-max">
               <thead className="bg-paper/60">
                 <tr className="font-label text-[11px] uppercase tracking-[0.06em] text-stone text-left">
-                  <th className="font-normal px-4 py-3">Student</th>
+                  <th className="font-normal pl-4 pr-1 py-3 w-10">#</th>
+                  <SortTh label="Student" k="name" sort={sort} setSort={setSort} align="left" />
                   {res.vivas.map((v) => (
-                    <th key={v._id} className="font-normal px-4 py-3 text-center max-w-[160px] truncate" title={v.title}>
-                      {v.title.replace(/^viva:\s*/i, "")}
-                    </th>
+                    <SortTh key={v._id} label={v.title.replace(/^viva:\s*/i, "")} title={v.title} k={`viva:${v._id}`} sort={sort} setSort={setSort} />
                   ))}
                   {res.homework.map((h) => (
-                    <th key={h._id} className="font-normal px-4 py-3 text-center max-w-[160px] truncate" title={h.title}>
-                      {h.title}
-                    </th>
+                    <SortTh key={h._id} label={h.title} title={h.title} k={`hw:${h._id}`} sort={sort} setSort={setSort} />
                   ))}
-                  <th className="font-normal px-4 py-3 text-right">Overall</th>
+                  <SortTh label="Overall" k="overall" sort={sort} setSort={setSort} align="right" />
                 </tr>
               </thead>
               <tbody>
+                {overallRows.length === 0 && (
+                  <tr><td colSpan={res.vivas.length + res.homework.length + 3} className="px-4 py-8 text-center text-xs text-stone">No students match this filter.</td></tr>
+                )}
                 {overallRows.map((r) => (
                   <tr key={r.email} className="border-t border-line">
+                    <td className="pl-4 pr-1 py-3">
+                      {overallRank.has(r) ? (
+                        <span className={`font-label text-[11px] font-bold px-1.5 py-0.5 rounded ${rankBadge(overallRank.get(r)!)}`}>{overallRank.get(r)! + 1}</span>
+                      ) : <span className="text-stone text-xs">—</span>}
+                    </td>
                     <td className="px-4 py-3">
                       <Link href={sHref(r.email)} className="font-medium hover:text-rust">{r.name}</Link>
                       {r.name !== r.email && <p className="text-[11px] text-stone">{r.email}</p>}
@@ -399,16 +494,25 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
             <table className="w-full text-sm min-w-max">
               <thead className="bg-paper/60">
                 <tr className="font-label text-[11px] uppercase tracking-[0.06em] text-stone text-left">
-                  <th className="font-normal px-4 py-3">Student</th>
+                  <th className="font-normal pl-4 pr-1 py-3 w-10">#</th>
+                  <SortTh label="Student" k="name" sort={sort} setSort={setSort} align="left" />
                   {activeViva.topics.map((t) => (
-                    <th key={t} className="font-normal px-4 py-3 text-center max-w-[150px] truncate" title={t}>{t}</th>
+                    <SortTh key={t} label={t} title={t} k={`topic:${t}`} sort={sort} setSort={setSort} />
                   ))}
-                  <th className="font-normal px-4 py-3 text-right">Viva Score</th>
+                  <SortTh label="Viva Score" k="overall" sort={sort} setSort={setSort} align="right" />
                 </tr>
               </thead>
               <tbody>
+                {vivaRows.length === 0 && (
+                  <tr><td colSpan={activeViva.topics.length + 3} className="px-4 py-8 text-center text-xs text-stone">No students match this filter.</td></tr>
+                )}
                 {vivaRows.map((r) => (
                   <tr key={r.email} className="border-t border-line">
+                    <td className="pl-4 pr-1 py-3">
+                      {vivaRank.has(r) ? (
+                        <span className={`font-label text-[11px] font-bold px-1.5 py-0.5 rounded ${rankBadge(vivaRank.get(r)!)}`}>{vivaRank.get(r)! + 1}</span>
+                      ) : <span className="text-stone text-xs">—</span>}
+                    </td>
                     <td className="px-4 py-3">
                       <Link href={sHref(r.email)} className="font-medium hover:text-rust">{r.name}</Link>
                       {r.name !== r.email && <p className="text-[11px] text-stone">{r.email}</p>}
