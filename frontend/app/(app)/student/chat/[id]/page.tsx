@@ -62,6 +62,7 @@ export default function StudentChatSessionPage() {
 
   const busy = isLoading || isStreaming;
   const fileId = searchParams?.get("fileId") || null;
+  const bookName = searchParams?.get("fileName") ? decodeURIComponent(searchParams.get("fileName")!) : null;
   const readable = useReadableSections(ENABLE_PDF_READER ? fileId : null);
   const [isReading, setIsReading] = useState(false);
   const canRead = ENABLE_PDF_READER && readable.length > 0;
@@ -99,11 +100,14 @@ export default function StudentChatSessionPage() {
                     </h1>
                     <div className="flex flex-wrap items-center gap-2 mt-0.5">
                       <span className="text-stone text-[11px] font-mono">#{id?.slice(0, 8) || "new"}</span>
-                      {section && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2 py-0.5 text-[11px] font-medium">
-                          <BookOpen size={11} />
-                          {section.title || "Section"}
-                          {section.pageStart && section.pageEnd ? ` · p.${section.pageStart}–${section.pageEnd}` : ""}
+                      {(bookName || section) && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2.5 py-0.5 text-[11px] font-medium max-w-xs truncate">
+                          <BookOpen size={11} className="shrink-0" />
+                          <span className="truncate">
+                            {bookName || section?.title || "Book"}
+                            {bookName && section?.title ? ` · ${section.title}` : ""}
+                            {section?.pageStart && section?.pageEnd ? ` · p.${section.pageStart}–${section.pageEnd}` : ""}
+                          </span>
                         </span>
                       )}
                     </div>

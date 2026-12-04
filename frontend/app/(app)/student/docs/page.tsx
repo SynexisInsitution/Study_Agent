@@ -200,15 +200,6 @@ export default function StudentDocsPage() {
                                   Read <ArrowRight size={11} />
                                 </button>
                               )}
-                              {(s.mode === "full" || s.mode === "assign") && (
-                                <button
-                                  type="button"
-                                  onClick={() => startSectionChat(d, s)}
-                                  className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90 cursor-pointer"
-                                >
-                                  <Plus size={12} /> Chat
-                                </button>
-                              )}
                             </div>
                           </div>
                           {s.topics && s.topics.length > 0 && (

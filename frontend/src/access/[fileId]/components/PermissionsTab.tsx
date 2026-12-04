@@ -2,7 +2,7 @@
 import { useUrlState } from "@/components/teacher/useUrlState";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2, Loader2, School, Wand2, Merge, X } from "lucide-react";
+import { Plus, Trash2, Loader2, School, Wand2, Merge, X, FolderInput, Search, Check } from "lucide-react";
 import api from "@/lib/axios/api";
 import Link from "next/link";
 import { SectionStatus } from "./SectionStatus";
@@ -82,6 +82,43 @@ export function PermissionsTab({
   const [buildingGraph, setBuildingGraph] = useState(false);
   const [graphMsg, setGraphMsg] = useState<string | null>(null);
   const [globalReadBusy, setGlobalReadBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importPicked, setImportPicked] = useState<Set<string>>(new Set());
+  const [importSource, setImportSource] = useState<string>("all");
+  const [importSearch, setImportSearch] = useState("");
+  const [importMode, setImportMode] = useState<"assign" | "full" | "see">("full");
+  const [importingExisting, setImportingExisting] = useState(false);
+
+  useEffect(() => {
+    setImportOpen(false);
+    setImportPicked(new Set());
+    setImportSource("all");
+    setImportSearch("");
+  }, [tab]);
+
+  const activeClass = tab !== "all" && classes ? classes.find((x) => x._id === tab) || null : null;
+  const unusedForActive = activeClass
+    ? sections.filter((x) => !activeClass.sections.some((y) => y.sectionId === x._id))
+    : [];
+
+  const handleImportExisting = async () => {
+    if (!activeClass || importPicked.size === 0) return;
+    setImportingExisting(true);
+    try {
+      const existingIds = new Set(activeClass.sections.map((s) => s.sectionId));
+      const toAdd = [...importPicked]
+        .filter((sid) => !existingIds.has(sid))
+        .map((sid) => ({ sectionId: sid, mode: importMode }));
+      await setFor(activeClass, [...activeClass.sections, ...toAdd]);
+      await loadClasses();
+      setImportOpen(false);
+      setImportPicked(new Set());
+    } catch {
+      setError("Couldn't import sections into this class");
+    } finally {
+      setImportingExisting(false);
+    }
+  };
 
   const parsedSecs = sections.filter((s) => s.parseStatus === "parsed");
   const targetClasses = tab === "all" ? (classes || []) : (classes || []).filter((c) => c._id === tab);
@@ -265,21 +302,24 @@ export function PermissionsTab({
             ))}
           </div>
         )}
-        {tab !== "all" && classes && (() => {
-          const c = classes.find((x) => x._id === tab);
-          const missing = c ? sections.filter((x) => !c.sections.some((y) => y.sectionId === x._id)) : [];
-          return c && missing.length > 0 ? (
-            <div className="mb-3 flex items-center gap-2 text-xs">
-              <span className="text-stone">Give {c.name} an existing section:</span>
-              <select value="" onChange={(e) => e.target.value && toggle(c, e.target.value)} className="rounded-md border border-line bg-paper px-2 py-1 text-xs cursor-pointer">
-                <option value="">Choose…</option>
-                {missing.map((x) => <option key={x._id} value={x._id} disabled={x.parseStatus !== "parsed"}>{x.title} · pp. {x.pageStart}–{x.pageEnd}{x.parseStatus !== "parsed" ? " (parse first)" : ""}</option>)}
-              </select>
-            </div>
-          ) : null;
-        })()}
-        {tab !== "all" && classes && !classes.find((x) => x._id === tab)?.sections.length && (
-          <p className="mb-3 text-sm text-stone">This classroom has no sections of this doc yet. Add one below or pick an existing one above.</p>
+        {activeClass && unusedForActive.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 py-2 text-xs">
+            <span className="text-stone">
+              <strong className="text-char">{unusedForActive.length}</strong> existing {unusedForActive.length === 1 ? "section" : "sections"} from All sections / other classes not yet in <strong className="text-char">{activeClass.name}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => { setImportPicked(new Set()); setImportSource("all"); setImportSearch(""); setImportOpen(true); }}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#2f6f6a] px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
+            >
+              <FolderInput size={14} /> Import existing sections
+            </button>
+          </div>
+        )}
+        {activeClass && !activeClass.sections.length && (
+          <p className="mb-3 text-sm text-stone">
+            This classroom has no sections of this doc yet. {unusedForActive.length > 0 ? "Import existing sections above or create a new one below." : "Add one below."}
+          </p>
         )}
         {sections.length > 0 && (tab === "all" || classes?.find((x) => x._id === tab)?.sections.length) && (
           <>
@@ -414,6 +454,193 @@ export function PermissionsTab({
           </button>
         </form>
       </section>
+
+      {/* Import Existing Sections Modal */}
+      {importOpen && activeClass && (() => {
+        const otherClasses = (classes || []).filter((c) => c._id !== activeClass._id);
+        const classNamesFor = (sid: string) =>
+          otherClasses.filter((c) => c.sections.some((x) => x.sectionId === sid)).map((c) => c.name);
+        const unassigned = unusedForActive.filter((s) => classNamesFor(s._id).length === 0);
+
+        const q = importSearch.trim().toLowerCase();
+        const filtered = unusedForActive.filter((s) => {
+          if (importSource === "unassigned" && classNamesFor(s._id).length > 0) return false;
+          if (importSource !== "all" && importSource !== "unassigned") {
+            const srcClass = otherClasses.find((c) => c._id === importSource);
+            if (!srcClass || !srcClass.sections.some((x) => x.sectionId === s._id)) return false;
+          }
+          if (q) {
+            const pageText = `${s.pageStart}-${s.pageEnd} p.${s.pageStart} p.${s.pageEnd}`;
+            return s.title.toLowerCase().includes(q) || pageText.includes(q);
+          }
+          return true;
+        });
+
+        const selectable = filtered.filter((s) => importMode === "see" || s.parseStatus === "parsed");
+        const allSelectablePicked = selectable.length > 0 && selectable.every((s) => importPicked.has(s._id));
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-char/40 p-4" onClick={() => setImportOpen(false)}>
+            <div
+              className="w-full max-w-2xl rounded-xl border border-line bg-paper-2 shadow-xl flex flex-col max-h-[85vh]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+                <div>
+                  <p className="font-label text-[10px] uppercase tracking-[0.18em] text-[#2f6f6a]">Reuse without re-parsing</p>
+                  <h3 className="font-semibold text-base text-char mt-0.5">Import existing sections into {activeClass.name}</h3>
+                  <p className="text-xs text-stone mt-0.5">Pick sections from All sections or other classes whose pages are not yet added to this batch.</p>
+                </div>
+                <button type="button" onClick={() => setImportOpen(false)} className="p-1 text-stone hover:text-char cursor-pointer">
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="px-5 py-3 border-b border-line space-y-2.5 bg-paper">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setImportSource("all")}
+                    className={`rounded-full px-2.5 py-1 text-xs cursor-pointer border ${importSource === "all" ? "border-[#2f6f6a] bg-[#2f6f6a]/12 text-[#2f6f6a] font-medium" : "border-line text-stone hover:text-char"}`}
+                  >
+                    All unused ({unusedForActive.length})
+                  </button>
+                  {otherClasses.map((oc) => {
+                    const count = unusedForActive.filter((s) => oc.sections.some((x) => x.sectionId === s._id)).length;
+                    if (count === 0) return null;
+                    return (
+                      <button
+                        key={oc._id}
+                        type="button"
+                        onClick={() => setImportSource(oc._id)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs cursor-pointer border ${importSource === oc._id ? "border-[#2f6f6a] bg-[#2f6f6a]/12 text-[#2f6f6a] font-medium" : "border-line text-stone hover:text-char"}`}
+                      >
+                        <School size={11} /> {oc.name} ({count})
+                      </button>
+                    );
+                  })}
+                  {unassigned.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setImportSource("unassigned")}
+                      className={`rounded-full px-2.5 py-1 text-xs cursor-pointer border ${importSource === "unassigned" ? "border-[#2f6f6a] bg-[#2f6f6a]/12 text-[#2f6f6a] font-medium" : "border-line text-stone hover:text-char"}`}
+                    >
+                      Not in any class ({unassigned.length})
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex-1 min-w-[180px] flex items-center gap-2 rounded-md border border-line bg-paper-2 px-2.5 py-1.5">
+                    <Search size={13} className="text-stone" />
+                    <input
+                      value={importSearch}
+                      onChange={(e) => setImportSearch(e.target.value)}
+                      placeholder="Filter by section name or page number…"
+                      className="w-full bg-transparent text-xs outline-none text-char"
+                    />
+                  </div>
+                  <label className="flex items-center gap-1.5 text-xs text-stone">
+                    <span>Access:</span>
+                    <select
+                      value={importMode}
+                      onChange={(e) => setImportMode(e.target.value as "assign" | "full" | "see")}
+                      className="rounded-md border border-line bg-paper-2 px-2 py-1 text-xs text-char cursor-pointer"
+                    >
+                      <option value="full">Chat + read PDF</option>
+                      <option value="assign">AI Chat only</option>
+                      <option value="see">Outline only</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto divide-y divide-line px-5">
+                {filtered.length === 0 ? (
+                  <p className="py-10 text-center text-sm text-stone">No matching unused sections found.</p>
+                ) : (
+                  filtered.map((s) => {
+                    const isParsed = s.parseStatus === "parsed";
+                    const canPick = importMode === "see" || isParsed;
+                    const checked = importPicked.has(s._id);
+                    const usedIn = classNamesFor(s._id);
+                    return (
+                      <label
+                        key={s._id}
+                        className={`flex items-center justify-between gap-3 py-3 ${canPick ? "cursor-pointer hover:bg-paper/60" : "opacity-55 cursor-not-allowed"}`}
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <input
+                            type="checkbox"
+                            disabled={!canPick}
+                            checked={checked}
+                            onChange={() => {
+                              if (!canPick) return;
+                              setImportPicked((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(s._id)) next.delete(s._id);
+                                else next.add(s._id);
+                                return next;
+                              });
+                            }}
+                            className="mt-1 cursor-pointer"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-char truncate">{s.title}</p>
+                            <p className="text-xs text-stone mt-0.5">
+                              Pages {s.pageStart}–{s.pageEnd}
+                              {usedIn.length > 0 ? ` · Used in: ${usedIn.join(", ")}` : " · Not in any class yet"}
+                            </p>
+                          </div>
+                        </div>
+                        <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${isParsed ? "bg-[#2f6f6a]/12 text-[#2f6f6a]" : "bg-paper border border-line text-stone"}`}>
+                          {isParsed ? `Parsed · ${s.topicsCreated ?? 0} topics` : "Parse first"}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3 bg-paper">
+                <button
+                  type="button"
+                  disabled={selectable.length === 0}
+                  onClick={() => {
+                    setImportPicked((prev) => {
+                      const next = new Set(prev);
+                      if (allSelectablePicked) selectable.forEach((s) => next.delete(s._id));
+                      else selectable.forEach((s) => next.add(s._id));
+                      return next;
+                    });
+                  }}
+                  className="text-xs text-[#2f6f6a] hover:underline disabled:opacity-40 cursor-pointer"
+                >
+                  {allSelectablePicked ? "Deselect all" : `Select all ready (${selectable.length})`}
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setImportOpen(false)}
+                    className="rounded-md border border-line px-3 py-1.5 text-xs text-stone hover:text-char cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={importPicked.size === 0 || importingExisting}
+                    onClick={handleImportExisting}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-rust px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                  >
+                    {importingExisting ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+                    Import {importPicked.size > 0 ? `(${importPicked.size})` : "selected"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );

@@ -157,13 +157,7 @@ export default function StudentChatHomePage() {
                               </p>
                             </div>
                             {canChat ? (
-                              <button
-                                type="button"
-                                onClick={() => startSectionChat(d, s)}
-                                className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90 cursor-pointer shrink-0"
-                              >
-                                <Plus size={12} /> Chat
-                              </button>
+                              <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-rust/10 text-rust shrink-0">AI Chat</span>
                             ) : (
                               <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-line text-stone shrink-0">Outline Only</span>
                             )}
@@ -259,14 +253,14 @@ export default function StudentChatHomePage() {
                     <li key={d._id}>
                       <button
                         type="button"
-                        onClick={() => setPickedBook(d)}
+                        onClick={() => { setNewChatOpen(false); startBookChat(d); }}
                         className="w-full text-left flex items-center justify-between gap-3 rounded-lg border border-line bg-paper px-3 py-2.5 text-xs hover:border-rust cursor-pointer"
                       >
                         <span className="flex items-center gap-2 min-w-0">
                           <BookOpen size={14} className="text-[#2f6f6a] shrink-0" />
                           <span className="font-medium truncate">{d.fileName}</span>
                         </span>
-                        <span className="font-label text-[11px] text-stone shrink-0">{d.sections.length}s</span>
+                        <span className="font-label text-[11px] text-stone shrink-0">{d.sections.length} section{d.sections.length === 1 ? "" : "s"}</span>
                       </button>
                     </li>
                   ))}

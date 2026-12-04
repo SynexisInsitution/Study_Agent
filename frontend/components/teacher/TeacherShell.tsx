@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
-  LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays, Radio,
+  LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays, Radio, MessageSquare,
 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { LogoMark } from "@/components/brand/Logo";
@@ -72,6 +72,10 @@ export const SECTIONS: Section[] = [
       ] },
       { title: "By classroom", links: [], dynamic: "classrooms" },
     ],
+  },
+  {
+    id: "chat", label: "Chat", Icon: MessageSquare, base: `${T}/chat`,
+    groups: [],
   },
   {
     id: "assignments", label: "Assign", Icon: ClipboardList, base: `${T}/assignments`,

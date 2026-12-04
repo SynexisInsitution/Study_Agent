@@ -4,6 +4,15 @@ import ChatSession from "../../models/chatSession.js";
 import ChatContext from "../../models/ChatContextSchema.js";
 import Folder from "../../models/FolderSchema.js";
 import Topic from "../../models/topic.js";
+import User from "../../models/user.js";
+import StudentGroup from "../../models/studentGroup.js";
+import SectionGrant from "../../models/sectionGrant.js";
+import UserFile from "../../models/userFile.js";
+import PermissionSection from "../../models/permissionSection.js";
+import VivaAssignment from "../../evaluation/vivaAssignment.js";
+import EvaluationSession from "../../evaluation/evaluationSession.js";
+import { Homework, HomeworkSubmission } from "../../models/homework.js";
+import ClassEvent from "../../models/classEvent.js";
 
 import {
   HumanMessage,
@@ -78,17 +87,384 @@ function renderChunks(chunks) {
     .join("\n\n");
 }
 
-async function buildSystemPrompt({ message, fileId, access, conversationSummary }) {
+async function buildStudentGlobalContext(userId) {
+  try {
+    if (!userId) return "";
+    const user = await User.findById(userId).select("name email role").lean();
+    if (!user?.email) return "";
+    const email = String(user.email).trim().toLowerCase();
+
+    const [groups, grants] = await Promise.all([
+      StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).select("name").lean(),
+      SectionGrant.find({ grantedToEmail: email, status: "active" }).lean(),
+    ]);
+    const classIds = groups.map((g) => String(g._id));
+    const fileIds = [...new Set(grants.map((g) => String(g.fileId)).filter(Boolean))];
+
+    const [files, sections, topics, vivas, sessions, homeworks, subs, events] = await Promise.all([
+      fileIds.length ? UserFile.find({ _id: { $in: fileIds } }).select("fileName totalPages").lean() : [],
+      fileIds.length ? PermissionSection.find({ fileId: { $in: fileIds }, parseStatus: "parsed" }).select("fileId title pageStart pageEnd").lean() : [],
+      fileIds.length ? Topic.find({ fileId: { $in: fileIds }, level: 0 }).select("sectionId title").lean() : [],
+      VivaAssignment.find({ $or: [{ studentEmails: email }, ...(classIds.length ? [{ groupIds: { $in: classIds } }] : [])] })
+        .select("title difficulty count dueAt")
+        .lean(),
+      EvaluationSession.find({ $or: [{ userId: String(userId) }, { userEmail: email }] })
+        .select("assignmentId status totalScore maxScore questions.topicTitle questions.question questions.score questions.verdict questions.missingPoints questions.feedback report completedAt")
+        .sort({ createdAt: -1 })
+        .lean(),
+      Homework.find({ $or: [{ studentEmails: email }, ...(classIds.length ? [{ groupIds: { $in: classIds } }] : [])] })
+        .select("title maxMarks dueAt")
+        .lean(),
+      HomeworkSubmission.find({ email }).select("homeworkId marks feedback submittedAt").lean(),
+      classIds.length
+        ? ClassEvent.find({ classId: { $in: classIds } }).select("title startAt endAt location description classId").sort({ startAt: 1 }).lean()
+        : [],
+    ]);
+
+    const fileById = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
+    const secById = Object.fromEntries(sections.map((s) => [String(s._id), s]));
+
+    const booksLines = grants
+      .map((g) => {
+        const fname = fileById[String(g.fileId)];
+        if (!fname) return null;
+        const secList = (g.sections || [])
+          .filter((gs) => gs.mode !== "none" && secById[String(gs.sectionId)])
+          .map((gs) => {
+            const s = secById[String(gs.sectionId)];
+            const secTopics = topics.filter((t) => String(t.sectionId) === String(s._id)).map((t) => t.title);
+            const tNote = secTopics.length ? ` | Topics: ${secTopics.join(", ")}` : "";
+            return `${s.title} (pp. ${s.pageStart}-${s.pageEnd}, ${gs.mode === "full" ? "Read & Chat" : gs.mode === "assign" ? "AI Chat" : "Outline only"}${tNote})`;
+          });
+        if (!secList.length) return null;
+        return `- ${fname}:\n  ${secList.join("\n  ")}`;
+      })
+      .filter(Boolean);
+
+    const vivaLines = vivas.map((v) => {
+      const done = sessions.filter((s) => s.assignmentId === String(v._id) && s.status === "completed");
+      const best = done.sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0))[0];
+      const inProg = sessions.some((s) => s.assignmentId === String(v._id) && s.status === "in_progress");
+      const due = v.dueAt ? `, due ${new Date(v.dueAt).toLocaleDateString()}` : "";
+      if (!best) {
+        return `- Viva "${v.title}" (${v.difficulty}, ${v.count} questions): ${inProg ? "In progress" : "Not started"}${due}`;
+      }
+      const pct = best.maxScore ? Math.round((best.totalScore / best.maxScore) * 100) : 0;
+      const qLines = (best.questions || []).map((q, i) => {
+        const missed = (q.missingPoints || []).length ? ` | Missed: ${q.missingPoints.join("; ")}` : "";
+        return `    Q${i + 1} [${q.topicTitle || "General"}]: ${q.score ?? "—"}/10 (${q.verdict || "unanswered"})${missed}`;
+      });
+      const weak = best.report?.weakTopics?.length ? `\n    Weak topics to revise: ${best.report.weakTopics.join(", ")}` : "";
+      const next = best.report?.nextSteps?.length ? `\n    Next steps: ${best.report.nextSteps.join("; ")}` : "";
+      return `- Viva "${v.title}" (${v.difficulty}, ${v.count} questions): Completed — ${best.totalScore}/${best.maxScore} marks (${pct}%)${due}${weak}${next}\n${qLines.join("\n")}`;
+    });
+
+    const subByHw = Object.fromEntries(subs.map((s) => [String(s.homeworkId), s]));
+    const hwLines = homeworks.map((h) => {
+      const sub = subByHw[String(h._id)];
+      const pct = sub?.marks != null && h.maxMarks ? ` (${Math.round((sub.marks / h.maxMarks) * 100)}%)` : "";
+      const status = sub
+        ? sub.marks != null
+          ? `Graded: ${sub.marks}/${h.maxMarks} marks${pct}${sub.feedback ? ` | Feedback: ${sub.feedback}` : ""}`
+          : "Submitted (awaiting grade)"
+        : "Pending";
+      const due = h.dueAt ? `, due ${new Date(h.dueAt).toLocaleDateString()}` : "";
+      return `- Assignment "${h.title}" (max ${h.maxMarks} marks): ${status}${due}`;
+    });
+
+    const groupNameById = Object.fromEntries(groups.map((g) => [String(g._id), g.name]));
+    const nowMs = Date.now();
+    const eventLines = events.map((ev) => {
+      const at = ev.startAt ? new Date(ev.startAt) : null;
+      const tag = at && at.getTime() >= nowMs ? "[UPCOMING]" : "[PAST]";
+      const cls = groupNameById[String(ev.classId)] || "Class";
+      const loc = ev.location ? ` | Location: ${ev.location}` : "";
+      const desc = ev.description ? ` | ${ev.description}` : "";
+      return `- ${tag} Event "${ev.title}" (${cls}): ${at ? at.toLocaleString() : "TBD"}${loc}${desc}`;
+    });
+
+    return [
+      `\n## STUDENT WORKSPACE CONTEXT (Synexis)`,
+      `Current date/time: ${new Date().toLocaleString()}`,
+      `Student: ${user.name || email} (${email})`,
+      `Classrooms: ${groups.length ? groups.map((g) => g.name).join(", ") : "None yet"}`,
+      `\nAssigned Books & Accessible Sections:\n${booksLines.length ? booksLines.join("\n") : "- None assigned yet"}`,
+      `\nCalendar Events:\n${eventLines.length ? eventLines.join("\n") : "- None scheduled"}`,
+      `\nVoice Vivas:\n${vivaLines.length ? vivaLines.join("\n") : "- None assigned yet"}`,
+      `\nWritten Assignments:\n${hwLines.length ? hwLines.join("\n") : "- None assigned yet"}`,
+    ].join("\n");
+  } catch (err) {
+    console.warn("[chat] buildStudentGlobalContext failed:", err.message);
+    return "";
+  }
+}
+
+async function buildTeacherGlobalContext(userId) {
+  try {
+    if (!userId) return "";
+    const teacherId = String(userId);
+    const user = await User.findById(userId).select("name email role").lean();
+    if (!user) return "";
+
+    const [groups, files, vivas, homeworks] = await Promise.all([
+      StudentGroup.find({ ownerId: teacherId, kind: { $ne: "group" }, archived: { $ne: true } })
+        .select("name members")
+        .lean(),
+      UserFile.find({ userId: teacherId }).select("fileName totalPages").lean(),
+      VivaAssignment.find({ ownerId: teacherId })
+        .select("title difficulty count groupIds studentEmails dueAt")
+        .lean(),
+      Homework.find({ ownerId: teacherId })
+        .select("title maxMarks groupIds studentEmails dueAt")
+        .lean(),
+    ]);
+
+    const classIds = groups.map((g) => String(g._id));
+    const vivaIds = vivas.map((v) => String(v._id));
+    const hwIds = homeworks.map((h) => String(h._id));
+    const allStudentEmails = [
+      ...new Set(
+        groups.flatMap((g) => (g.members || []).map((m) => String(m.email || "").trim().toLowerCase()).filter(Boolean))
+      ),
+    ];
+
+    const [sessions, subs, studentUsers, events] = await Promise.all([
+      vivaIds.length
+        ? EvaluationSession.find({ assignmentId: { $in: vivaIds }, status: "completed" })
+            .select("assignmentId userId userEmail totalScore maxScore questions.topicTitle questions.score questions.verdict questions.missingPoints report.weakTopics completedAt")
+            .sort({ createdAt: -1 })
+            .lean()
+        : [],
+      hwIds.length
+        ? HomeworkSubmission.find({ homeworkId: { $in: hwIds } })
+            .select("homeworkId email marks feedback submittedAt")
+            .lean()
+        : [],
+      allStudentEmails.length
+        ? User.find({ email: { $in: allStudentEmails } }).select("email name").lean()
+        : [],
+      classIds.length
+        ? ClassEvent.find({ classId: { $in: classIds } }).select("title startAt endAt location description classId").sort({ startAt: 1 }).lean()
+        : [],
+    ]);
+
+    const nameByEmail = {};
+    for (const g of groups) {
+      for (const m of g.members || []) {
+        const em = String(m.email || "").trim().toLowerCase();
+        if (em && m.name) nameByEmail[em] = m.name;
+      }
+    }
+    for (const u of studentUsers) {
+      const em = String(u.email || "").trim().toLowerCase();
+      if (em && u.name) nameByEmail[em] = u.name;
+    }
+
+    const groupNameById = Object.fromEntries(groups.map((g) => [String(g._id), g.name]));
+    const vivaById = Object.fromEntries(vivas.map((v) => [String(v._id), v]));
+    const hwById = Object.fromEntries(homeworks.map((h) => [String(h._id), h]));
+
+    // Group best completed session per (studentEmail, assignmentId)
+    const bestSessionMap = new Map();
+    for (const s of sessions) {
+      const em = String(s.userEmail || "").trim().toLowerCase();
+      if (!em || !s.assignmentId) continue;
+      const key = `${em}|${s.assignmentId}`;
+      const prev = bestSessionMap.get(key);
+      if (!prev || (s.totalScore || 0) > (prev.totalScore || 0)) {
+        bestSessionMap.set(key, s);
+      }
+    }
+
+    // Group homework submission per (studentEmail, homeworkId)
+    const subMap = new Map();
+    for (const sub of subs) {
+      const em = String(sub.email || "").trim().toLowerCase();
+      if (em && sub.homeworkId) subMap.set(`${em}|${String(sub.homeworkId)}`, sub);
+    }
+
+    const avg = (arr) => (arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : null);
+
+    // 1. Classroom comparison
+    const classLines = groups.map((g) => {
+      const gid = String(g._id);
+      const members = (g.members || []).map((m) => String(m.email || "").trim().toLowerCase()).filter(Boolean);
+      const classVivas = vivas.filter((v) => (v.groupIds || []).map(String).includes(gid));
+      const classHws = homeworks.filter((h) => (h.groupIds || []).map(String).includes(gid));
+
+      const vivaPcts = [];
+      for (const em of members) {
+        for (const v of classVivas) {
+          const s = bestSessionMap.get(`${em}|${String(v._id)}`);
+          if (s && s.maxScore) vivaPcts.push((s.totalScore / s.maxScore) * 100);
+        }
+      }
+      const hwPcts = [];
+      for (const em of members) {
+        for (const h of classHws) {
+          const sub = subMap.get(`${em}|${String(h._id)}`);
+          if (sub?.marks != null && h.maxMarks) hwPcts.push((sub.marks / h.maxMarks) * 100);
+        }
+      }
+      const vAvg = avg(vivaPcts);
+      const hAvg = avg(hwPcts);
+      const combined = avg([...vivaPcts, ...hwPcts]);
+      const studentLabels = members.map((em) => `${nameByEmail[em] || em} (${em})`);
+      return `- Classroom "${g.name}": ${members.length} students | Overall Avg: ${combined != null ? `${combined}%` : "N/A"} | Viva Avg: ${vAvg != null ? `${vAvg}%` : "N/A"} (${vivaPcts.length} completed) | Written Avg: ${hAvg != null ? `${hAvg}%` : "N/A"} (${hwPcts.length} graded)\n  Students: ${studentLabels.length ? studentLabels.join(", ") : "None"}`;
+    });
+
+    // 2. Viva overview
+    const vivaLines = vivas.map((v) => {
+      const vid = String(v._id);
+      const vSessions = [...bestSessionMap.values()].filter((s) => s.assignmentId === vid);
+      const pcts = vSessions.filter((s) => s.maxScore).map((s) => (s.totalScore / s.maxScore) * 100);
+      const vAvg = avg(pcts);
+      const classes = (v.groupIds || []).map((id) => groupNameById[String(id)]).filter(Boolean);
+      const weakCounts = new Map();
+      for (const s of vSessions) {
+        for (const w of s.report?.weakTopics || []) {
+          weakCounts.set(w, (weakCounts.get(w) || 0) + 1);
+        }
+      }
+      const topWeak = [...weakCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t, c]) => `${t} (${c})`);
+      const due = v.dueAt ? `, Due: ${new Date(v.dueAt).toLocaleString()}` : "";
+      return `- Viva "${v.title}" (${v.difficulty}, ${v.count} Qs${classes.length ? `, Classes: ${classes.join(", ")}` : ""}${due}): ${vSessions.length} completed | Avg: ${vAvg != null ? `${vAvg}%` : "N/A"}${topWeak.length ? ` | Common weak topics: ${topWeak.join(", ")}` : ""}`;
+    });
+
+    // 3. Written assignments overview
+    const hwLines = homeworks.map((h) => {
+      const hid = String(h._id);
+      const hSubs = subs.filter((s) => String(s.homeworkId) === hid);
+      const graded = hSubs.filter((s) => s.marks != null && h.maxMarks);
+      const pcts = graded.map((s) => (s.marks / h.maxMarks) * 100);
+      const hAvg = avg(pcts);
+      const classes = (h.groupIds || []).map((id) => groupNameById[String(id)]).filter(Boolean);
+      const due = h.dueAt ? `, Due: ${new Date(h.dueAt).toLocaleString()}` : "";
+      return `- Assignment "${h.title}" (max ${h.maxMarks} marks${classes.length ? `, Classes: ${classes.join(", ")}` : ""}${due}): ${hSubs.length} submitted, ${graded.length} graded | Avg: ${hAvg != null ? `${hAvg}%` : "N/A"}`;
+    });
+
+    // 4. Per-student performance breakdown
+    const studentLines = allStudentEmails.map((em) => {
+      const studentClasses = groups
+        .filter((g) => (g.members || []).some((m) => String(m.email || "").trim().toLowerCase() === em))
+        .map((g) => g.name);
+      const studentClassIds = new Set(
+        groups
+          .filter((g) => (g.members || []).some((m) => String(m.email || "").trim().toLowerCase() === em))
+          .map((g) => String(g._id))
+      );
+
+      const stuVivas = vivas.filter(
+        (v) =>
+          (v.studentEmails || []).map((x) => String(x).toLowerCase()).includes(em) ||
+          (v.groupIds || []).some((id) => studentClassIds.has(String(id)))
+      );
+      const stuHws = homeworks.filter(
+        (h) =>
+          (h.studentEmails || []).map((x) => String(x).toLowerCase()).includes(em) ||
+          (h.groupIds || []).some((id) => studentClassIds.has(String(id)))
+      );
+
+      const vPcts = [];
+      const vDetails = stuVivas.map((v) => {
+        const s = bestSessionMap.get(`${em}|${String(v._id)}`);
+        if (!s) return `Viva "${v.title}": Not completed`;
+        const pct = s.maxScore ? Math.round((s.totalScore / s.maxScore) * 100) : 0;
+        if (s.maxScore) vPcts.push(pct);
+        const weak = s.report?.weakTopics?.length ? ` | Weak: ${s.report.weakTopics.join(", ")}` : "";
+        const missedQs = (s.questions || [])
+          .map((q, idx) => (q.missingPoints?.length ? `Q${idx + 1}[${q.topicTitle || "General"}:${q.score ?? "—"}/10]: ${q.missingPoints.join("; ")}` : null))
+          .filter(Boolean)
+          .slice(0, 3);
+        const missedNote = missedQs.length ? ` | Missed: ${missedQs.join(" / ")}` : "";
+        return `Viva "${v.title}": ${s.totalScore}/${s.maxScore} (${pct}%)${weak}${missedNote}`;
+      });
+
+      const hPcts = [];
+      const hDetails = stuHws.map((h) => {
+        const sub = subMap.get(`${em}|${String(h._id)}`);
+        if (!sub) return `Assignment "${h.title}": Not submitted`;
+        if (sub.marks == null) return `Assignment "${h.title}": Submitted (ungraded)`;
+        const pct = h.maxMarks ? Math.round((sub.marks / h.maxMarks) * 100) : 0;
+        if (h.maxMarks) hPcts.push(pct);
+        return `Assignment "${h.title}": ${sub.marks}/${h.maxMarks} (${pct}%)${sub.feedback ? ` | Feedback: ${sub.feedback}` : ""}`;
+      });
+
+      const overall = avg([...vPcts, ...hPcts]);
+      const vAvg = avg(vPcts);
+      const hAvg = avg(hPcts);
+      return [
+        `- ${nameByEmail[em] || em} (${em}) | Classes: ${studentClasses.join(", ") || "None"} | Overall Avg: ${overall != null ? `${overall}%` : "N/A"} (Viva: ${vAvg != null ? `${vAvg}%` : "N/A"}, Written: ${hAvg != null ? `${hAvg}%` : "N/A"})`,
+        ...[...vDetails, ...hDetails].map((d) => `    • ${d}`),
+      ].join("\n");
+    });
+
+    const nowMs = Date.now();
+    const calendarItems = [
+      ...events.map((ev) => ({
+        at: ev.startAt ? new Date(ev.startAt) : null,
+        line: `Event "${ev.title}" (${groupNameById[String(ev.classId)] || "Class"})${ev.location ? ` | Location: ${ev.location}` : ""}${ev.description ? ` | ${ev.description}` : ""}`,
+      })),
+      ...homeworks.filter((h) => h.dueAt).map((h) => ({
+        at: new Date(h.dueAt),
+        line: `Assignment due: "${h.title}" (${h.maxMarks} marks, ${(h.groupIds || []).map((id) => groupNameById[String(id)]).filter(Boolean).join(", ") || "Assigned students"})`,
+      })),
+      ...vivas.filter((v) => v.dueAt).map((v) => ({
+        at: new Date(v.dueAt),
+        line: `Viva due: "${v.title}" (${v.count} Qs, ${(v.groupIds || []).map((id) => groupNameById[String(id)]).filter(Boolean).join(", ") || "Assigned students"})`,
+      })),
+    ]
+      .sort((a, b) => (a.at?.getTime() || 0) - (b.at?.getTime() || 0))
+      .map((item) => {
+        const tag = item.at && item.at.getTime() >= nowMs ? "[UPCOMING]" : "[PAST]";
+        return `- ${tag} ${item.at ? item.at.toLocaleString() : "TBD"} — ${item.line}`;
+      });
+
+    return [
+      `\n## TEACHER WORKSPACE & CLASS PERFORMANCE CONTEXT (Synexis)`,
+      `Current date/time: ${new Date().toLocaleString()}`,
+      `Teacher: ${user.name || user.email} (${user.email})`,
+      `Total Books/Docs Uploaded: ${files.length} (${files.map((f) => f.fileName).join(", ") || "None"})`,
+      `\n### Calendar Events & Deadlines (${calendarItems.length}):\n${calendarItems.length ? calendarItems.join("\n") : "- No scheduled events or deadlines"}`,
+      `\n### Classrooms Summary (${groups.length}):\n${classLines.length ? classLines.join("\n") : "- No classrooms yet"}`,
+      `\n### Voice Vivas Summary (${vivas.length}):\n${vivaLines.length ? vivaLines.join("\n") : "- No vivas yet"}`,
+      `\n### Written Assignments Summary (${homeworks.length}):\n${hwLines.length ? hwLines.join("\n") : "- No assignments yet"}`,
+      `\n### Per-Student Performance (${allStudentEmails.length} students):\n${studentLines.length ? studentLines.join("\n") : "- No students yet"}`,
+    ].join("\n");
+  } catch (err) {
+    console.warn("[chat] buildTeacherGlobalContext failed:", err.message);
+    return "";
+  }
+}
+
+async function buildSystemPrompt({ userId, message, fileId, access, conversationSummary }) {
   const header = [
-    "You are a personalized AI study assistant.",
+    "You are a personalized AI study assistant on Synexis.",
     conversationSummary ? `\nConversation so far:\n${conversationSummary}` : "",
   ];
 
-  // ── No file context → plain assistant ──────────────────────────────────
+  // ── No file context → workspace-aware general assistant ────────────────
   if (!fileId || !access) {
-    return [...header, `
+    const actor = userId ? await User.findById(userId).select("role").lean() : null;
+    if (actor && (actor.role === "teacher" || actor.role === "institution_admin")) {
+      const teacherCtx = await buildTeacherGlobalContext(userId);
+      return [...header, teacherCtx, `
 ## YOUR RULES
-You are a helpful study assistant. Answer the student's questions clearly and concisely, using your general knowledge.
+1. You are the teacher's **Class & Student Performance Analytics Assistant** on Synexis.
+2. Use the TEACHER WORKSPACE & CLASS PERFORMANCE CONTEXT above to answer questions about individual student performance, compare classrooms/batches, rank top performers, identify struggling students, analyze viva weak topics & missed points, and summarize written assignment grades.
+3. Present comparisons (student-vs-student or class-vs-class) using clean Markdown tables and clear percentages/marks.
+4. Never invent students, scores, or submissions not present in the context. If a student hasn't completed a viva or submitted an assignment, state that clearly.
+5. Stay focused on teaching, student performance, classrooms, vivas, assignments, and uploaded course materials. Politely decline unrelated off-topic requests.
+`].filter(Boolean).join("\n");
+    }
+
+    const studentCtx = await buildStudentGlobalContext(userId);
+    return [...header, studentCtx, `
+## YOUR RULES
+1. You are the student's **Performance & Study Overview Assistant**. Focus on their classrooms, viva marks and per-question missed points, written assignment grades and teacher feedback, weak topics, deadlines, study planning, and which books/sections they have access to.
+2. Use the STUDENT WORKSPACE CONTEXT above accurately. Never say you cannot see their account or tell them to check external platforms like Canvas, Blackboard, or Moodle.
+3. DO NOT TEACH BOOK/PDF CONTENT HERE: If the student asks to explain a concept, walk through a chapter, solve coding/book problems, or answer detailed questions about a book or PDF, do NOT teach it in General Chat. Instead, point them to the matching book and section from their Assigned Books list above and tell them to start a **Book Chat** (+ Chat → select that book) for full book-grounded answers.
+4. STAY STRICTLY ON-TOPIC: If the student asks about anything unrelated to their courses, marks, vivas, assignments, or study plan (e.g., celebrities, investors, entertainment, general trivia, personal advice), politely decline in 1–2 sentences and invite them to ask about their performance, vivas, assignments, or study plan instead.
 `].filter(Boolean).join("\n");
   }
 
@@ -267,6 +643,7 @@ export const chatStreamHandler = async (req, res) => {
     }
 
     const systemPromptText = await buildSystemPrompt({
+      userId,
       message,
       fileId: resolvedFileId,
       access,

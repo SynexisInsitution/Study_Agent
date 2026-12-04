@@ -102,7 +102,7 @@ function sectionFor(pathname: string): Section {
 
 type ModalSection = { _id: string; title: string; pageStart: number; pageEnd: number; mode?: "assign" | "full" | "see"; parseStatus?: string; topics?: string[] };
 type Item = { _id: string; name: string; meta?: string; sections?: ModalSection[] };
-type ChatRow = { chatId: string; title: string; updatedAt: string; fileId?: string; sectionTitle?: string };
+type ChatRow = { chatId: string; title: string; updatedAt: string; fileId?: string; fileName?: string; sectionTitle?: string };
 type Note = {
   _id: string;
   type: string;
@@ -436,7 +436,7 @@ export default function StudentShell({ children }: { children: React.ReactNode }
                         </button>
                         <button
                           type="button"
-                          onClick={() => openBookChatPicker(d._id, d.name)}
+                          onClick={() => startBookChat(d._id, d.name)}
                           title={`New chat in ${d.name}`}
                           className="w-6 h-6 rounded flex items-center justify-center text-stone hover:text-rust hover:bg-rust/10 cursor-pointer shrink-0"
                         >
@@ -488,7 +488,7 @@ export default function StudentShell({ children }: { children: React.ReactNode }
                                   ) : (
                                     <>
                                       <Link
-                                        href={href}
+                                        href={c.fileId ? `${href}?${new URLSearchParams({ fileId: c.fileId, ...(d.name ? { fileName: d.name } : {}) }).toString()}` : href}
                                         title={c.title || "New Chat"}
                                         className={`flex-1 min-w-0 flex items-center gap-1.5 px-2 py-1.5 text-xs rounded-md transition-colors ${
                                           activeChat ? "bg-rust/10 text-rust font-medium" : "text-char"
@@ -597,7 +597,7 @@ export default function StudentShell({ children }: { children: React.ReactNode }
                         {g.dynamic === "docs" && (
                           <button
                             type="button"
-                            onClick={() => openBookChatPicker(it._id, it.name)}
+                            onClick={() => startBookChat(it._id, it.name)}
                             title={`Start chat on ${it.name}`}
                             className="w-7 h-7 rounded-md flex items-center justify-center text-stone hover:text-rust hover:bg-rust/10 cursor-pointer shrink-0"
                           >
@@ -734,14 +734,16 @@ export default function StudentShell({ children }: { children: React.ReactNode }
                   <li key={d._id}>
                     <button
                       type="button"
-                      onClick={() => { setBookPickerOpen(false); openBookChatPicker(d._id, d.name); }}
+                      onClick={() => { setBookPickerOpen(false); startBookChat(d._id, d.name); }}
                       className="w-full text-left flex items-center justify-between gap-3 rounded-lg border border-line bg-paper px-3 py-2.5 text-xs hover:border-rust cursor-pointer"
                     >
                       <span className="flex items-center gap-2 min-w-0">
                         <BookOpen size={14} className="text-[#2f6f6a] shrink-0" />
                         <span className="font-medium truncate">{d.name}</span>
                       </span>
-                      <span className="font-label text-[11px] text-stone shrink-0">{d.meta}</span>
+                      <span className="font-label text-[11px] text-stone shrink-0">
+                        {d.sections?.length || 0} section{(d.sections?.length || 0) === 1 ? "" : "s"}
+                      </span>
                     </button>
                   </li>
                 ))}
