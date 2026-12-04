@@ -13,5 +13,8 @@ const userFileSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Files shared with a student are looked up by email in assignedTo
+userFileSchema.index({ assignedTo: 1 });
+
 const UserFile = mongoose.model("UserFile", userFileSchema);
 export default UserFile;

@@ -24,8 +24,18 @@ import { conceptLabelsPrompt } from "../evaluation/prompts.js";
  * title). Relabel up to `limit` of them with the specific concept tested, once,
  * and keep the heading as parentTopic. Safe to call on every request.
  */
-async function ensureConceptLabels(fileIds, limit = 15) {
-  if (!fileIds.length) return;
+// Runs in the background so dashboard GETs never wait on LLM calls.
+// The in-flight flag stops overlapping runs from relabelling the same sessions twice.
+let relabelRunning = false;
+function ensureConceptLabels(fileIds, limit = 15) {
+  if (!fileIds.length || relabelRunning) return;
+  relabelRunning = true;
+  relabelConcepts(fileIds, limit)
+    .catch((e) => console.error("concept relabel failed:", e.message))
+    .finally(() => { relabelRunning = false; });
+}
+
+async function relabelConcepts(fileIds, limit) {
   const stale = await EvaluationSession.find({ fileId: { $in: fileIds }, "questions.0": { $exists: true }, questions: { $elemMatch: { parentTopic: null } } }).limit(limit);
   for (const sess of stale) {
     const todo = sess.questions.filter((q) => !q.parentTopic);
@@ -446,7 +456,7 @@ async function overviewHandler(req, res) {
     const fileIds = files.map((f) => String(f._id));
     const fileName = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
 
-    await ensureConceptLabels(fileIds);
+    ensureConceptLabels(fileIds);
     const sessions = await EvaluationSession.find({ fileId: { $in: fileIds }, status: "completed" })
       .select("userId userEmail fileId assignmentId totalScore maxScore questions.topicTitle questions.parentTopic questions.score completedAt createdAt")
       .lean();
@@ -1165,7 +1175,7 @@ router.get("/teacher/topics/detail", requireRole("teacher", "institution_admin")
     const files = await UserFile.find({ userId: teacherId }).select("fileName").lean();
     const fileIds = files.map((f) => String(f._id));
     const fname = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
-    await ensureConceptLabels(fileIds);
+    ensureConceptLabels(fileIds);
     const sessions = await EvaluationSession.find({ fileId: { $in: fileIds }, status: "completed", "questions.topicTitle": name })
       .select("userId userEmail fileId sectionId assignmentId questions completedAt createdAt").lean();
     const users = await User.find({ _id: { $in: sessions.map((x) => x.userId).filter((i) => /^[a-f0-9]{24}$/i.test(i || "")) } }).select("name email").lean();

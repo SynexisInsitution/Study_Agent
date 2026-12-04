@@ -35,6 +35,10 @@ const studentGroupSchema = new mongoose.Schema(
 
 // One group name per owner
 studentGroupSchema.index({ ownerId: 1, name: 1 }, { unique: true });
+// "Which classrooms is this student in?" — queried on almost every student request
+studentGroupSchema.index({ "members.email": 1 });
+// Linked-group propagation looks classrooms up by linkedGroups
+studentGroupSchema.index({ ownerId: 1, linkedGroups: 1 });
 
 export default mongoose.models.StudentGroup ||
   mongoose.model("StudentGroup", studentGroupSchema);

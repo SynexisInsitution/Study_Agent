@@ -2,7 +2,6 @@ import { model } from "./chatbotGraph.js";
 import ChatMessage from "../../models/chatMessage.js";
 import ChatSession from "../../models/chatSession.js";
 import ChatContext from "../../models/ChatContextSchema.js";
-import Folder from "../../models/FolderSchema.js";
 import Topic from "../../models/topic.js";
 import User from "../../models/user.js";
 import StudentGroup from "../../models/studentGroup.js";
@@ -22,7 +21,6 @@ import {
 
 import {
   getFolderContext,
-  getWeakTopics,
   getStructuredContext
 } from "../../services/studyContextService.js";
 
@@ -55,24 +53,8 @@ async function buildOwnerOverview(fileId, { includeOutline }) {
         .join("\n");
       if (topicLines) topicsBlock = `\n## Topics in Student's Study Material (${ctx.fileName})\n${topicLines}\n`;
     }
-    const attempted = ctx.topics.filter((t) => t.performanceScore !== null && t.performanceScore !== undefined);
-    if (attempted.length > 0) {
-      const perfLines = attempted.map((t) => `  - ${t.title}: ${Number(t.performanceScore).toFixed(1)}%`).join("\n");
-      topicsBlock += `\n## Student's Performance\n${perfLines}\n`;
-    }
   }
-  const { weakTopics, source } = await getWeakTopics(fileId, 70);
-  if (weakTopics.length > 0) {
-    const weakLines = weakTopics.slice(0, 10).map((t) => {
-      const score = t.performanceScore !== null && t.performanceScore !== undefined
-        ? `${Number(t.performanceScore).toFixed(1)}%`
-        : "not attempted yet";
-      return `  - ${t.topicName} (${score})`;
-    }).join("\n");
-    weakBlock = source === "not_attempted"
-      ? `\n## Topics the Student Has Not Studied Yet\n${weakLines}\n`
-      : `\n## Topics Needing Attention (Under 70%)\n${weakLines}\n`;
-  }
+  // Chat no longer scores topics; viva and assignment marks are the only grading.
   return { topicsBlock, weakBlock };
 }
 
@@ -655,12 +637,13 @@ export const chatStreamHandler = async (req, res) => {
     // ─── Build LangChain messages ─────────────────────────────────────────
     const messages = [new SystemMessage(systemPromptText)];
 
+    // Old assistant answers are long; the model only needs their gist to keep context.
+    const HISTORY_ANSWER_CHARS = 1200;
     for (const msg of history) {
-      messages.push(
-        msg.role === "user"
-          ? new HumanMessage(msg.content)
-          : new AIMessage(msg.content)
-      );
+      const content = msg.role === "assistant" && msg.content?.length > HISTORY_ANSWER_CHARS
+        ? msg.content.slice(0, HISTORY_ANSWER_CHARS) + " …[earlier answer trimmed]"
+        : msg.content;
+      messages.push(msg.role === "user" ? new HumanMessage(content) : new AIMessage(content));
     }
     messages.push(new HumanMessage(message));
 
@@ -714,110 +697,6 @@ export const chatStreamHandler = async (req, res) => {
       { chatId, userId, role: "assistant", content: assistantText },
     ]);
 
-    // ─── Score Detection ──────────────────────────────────────────────────
-    // Only attempt scoring when there's a file context (topic-based chat)
-    if (resolvedFileId) {
-      try {
-        const scoreDetectionPrompt = `You are evaluating a student's understanding based on a Q&A exchange.
-
-User message: "${message}"
-AI response: "${assistantText.slice(0, 800)}"
-
-Did this exchange involve the student demonstrating, answering, or being evaluated on knowledge of a specific topic?
-
-If YES, extract the topic name (use the exact topic name from the study material if possible) and assign a score from 0-10 based on:
-- 0-3: No understanding shown or wrong answers
-- 4-6: Partial understanding
-- 7-8: Good understanding  
-- 9-10: Excellent understanding
-
-Return ONLY valid JSON:
-{"hasScore": true, "topicName": "exact topic name", "score": 7, "reason": "brief reason"}
-
-If NO knowledge exchange happened (e.g. just asking for explanation, general questions), return:
-{"hasScore": false}`;
-
-        const scoreResult = await model.invoke([
-          new SystemMessage("You are a strict educational evaluator. Return ONLY valid JSON, no markdown."),
-          new HumanMessage(scoreDetectionPrompt)
-        ], { ...lf, runName: "score_detection" });
-
-        let scoreData = null;
-        try {
-          const raw = scoreResult.content.trim().replace(/```json|```/g, "").trim();
-          scoreData = JSON.parse(raw);
-        } catch (e) {
-          console.log("[Score] Could not parse score JSON:", scoreResult.content);
-        }
-
-        if (scoreData?.hasScore && scoreData.topicName && typeof scoreData.score === "number") {
-          const score = Math.min(10, Math.max(0, scoreData.score));
-          const performanceScore = (score / 10) * 100;
-          const weakFlag = performanceScore < 70;
-
-          // Find topic in DB to get topicId
-          const topicDoc = await Topic.findOne({
-            fileId: resolvedFileId,
-            title: { $regex: scoreData.topicName.trim(), $options: "i" }
-          }).select("_id title").lean();
-
-          const topicName = topicDoc?.title || scoreData.topicName;
-          const topicId = topicDoc?._id?.toString() || null;
-
-          // Upsert the score into FolderSchema
-          const folder = await Folder.findOneAndUpdate(
-            { fileId: resolvedFileId },
-            { $setOnInsert: { userId, fileId: resolvedFileId } },
-            { upsert: true, returnDocument: "after" }
-          );
-
-          const existingTopicIdx = folder.topics.findIndex(
-            (t) => t.topicName?.toLowerCase() === topicName.toLowerCase()
-          );
-
-          const newMark = { score, total: 10, attemptedAt: new Date() };
-
-          if (existingTopicIdx >= 0) {
-            // Add mark to existing topic
-            folder.topics[existingTopicIdx].marks.push(newMark);
-            const allMarks = folder.topics[existingTopicIdx].marks;
-            const avg = allMarks.reduce((s, m) => s + (m.score / m.total) * 100, 0) / allMarks.length;
-            folder.topics[existingTopicIdx].performanceScore = Math.round(avg * 10) / 10;
-            folder.topics[existingTopicIdx].weakFlag = avg < 70;
-          } else {
-            // Add new topic entry
-            folder.topics.push({
-              topicId,
-              topicName,
-              marks: [newMark],
-              performanceScore,
-              weakFlag
-            });
-          }
-
-          await folder.save();
-
-          // Emit scoreUpdate SSE event to frontend
-          const updatedTopic = existingTopicIdx >= 0 ? folder.topics[existingTopicIdx] : folder.topics[folder.topics.length - 1];
-          res.write(`data: ${JSON.stringify({
-            scoreUpdate: {
-              topicName,
-              score,
-              total: 10,
-              performanceScore: updatedTopic.performanceScore,
-              weakFlag: updatedTopic.weakFlag,
-              reason: scoreData.reason
-            }
-          })}\n\n`);
-
-          console.log(`📊 [Score] Saved: "${topicName}" → ${score}/10 (${performanceScore.toFixed(1)}%) | weak: ${weakFlag}`);
-        }
-      } catch (scoreErr) {
-        console.error("[Score] Detection failed:", scoreErr.message);
-        // Non-fatal — don't break the stream
-      }
-    }
-
     // ─── Update ChatSession ─────
     const updatePayload = {
       $setOnInsert: {
@@ -839,37 +718,40 @@ If NO knowledge exchange happened (e.g. just asking for explanation, general que
     );
 
     // ─── Update conversation memory ───────────────────────────────────────
-    const updatedMessages = [
+    // Keep up to 10 recent messages verbatim. When that overflows, fold the
+    // oldest ones into the rolling summary and keep the last 6. That is one
+    // summary call every ~3 turns instead of one on every message.
+    const MAX_RECENT = 10, KEEP_RECENT = 6;
+    const allMessages = [
       ...history,
       { role: "user", content: message },
       { role: "assistant", content: assistantText },
-    ].slice(-8);
+    ];
+    const overflow = allMessages.length > MAX_RECENT;
+    const recentMessages = overflow ? allMessages.slice(-KEEP_RECENT) : allMessages;
+    const evicted = overflow ? allMessages.slice(0, -KEEP_RECENT) : [];
 
-    // Generate rolling summary
-    const summaryResult = await model.invoke([
-      new SystemMessage("Summarize conversations in 2 concise sentences. Focus on topics discussed and key points made."),
-      new HumanMessage(
-        `Previous summary:\n${memorySummary || "(none)"}\n\nRecent messages:\n${updatedMessages.map((m) => `${m.role}: ${m.content}`).join("\n")}\n\nUpdated summary:`
-      ),
-    ], { ...lf, runName: "chat_summary" });
-
-    // ─── Save updated context ─────────────────────────────────────────────
     await ChatContext.updateOne(
       { chatId },
-      {
-        $set: {
-          summary: summaryResult.content,
-          recentMessages: updatedMessages,
-          accessSig: access?.signature ?? null,
-          updatedAt: new Date(),
-        },
-      },
+      { $set: { recentMessages, accessSig: access?.signature ?? null, updatedAt: new Date(), ...(accessChanged && { summary: "" }) } },
       { upsert: true }
     );
 
-    // ─── Done ──────────────────────────────────────────────────────
+    // ─── Done: the user stops waiting here ─────────────────────────
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     res.end();
+
+    // ─── Background: fold evicted messages into the summary ───────────────
+    if (evicted.length) {
+      model.invoke([
+        new SystemMessage("You maintain a study chat's memory. Merge the previous summary with the new messages into at most 5 short bullet points: topics covered, what the student understood or struggled with, and any open question. Keep names of topics exact."),
+        new HumanMessage(
+          `Previous summary:\n${memorySummary || "(none)"}\n\nMessages to fold in:\n${evicted.map((m) => `${m.role}: ${String(m.content).slice(0, 1500)}`).join("\n")}\n\nUpdated summary:`
+        ),
+      ], { ...lf, runName: "chat_summary" })
+        .then((r) => ChatContext.updateOne({ chatId }, { $set: { summary: r.content } }))
+        .catch((e) => console.error("[Memory] summary failed:", e.message));
+    }
 
   } catch (error) {
     console.error("Streaming error:", error);

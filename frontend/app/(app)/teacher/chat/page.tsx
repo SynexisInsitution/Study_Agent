@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MessageSquare, Plus, ArrowRight, BarChart3, Users, Award, AlertTriangle } from "lucide-react";
+import { MessageSquare, Plus, ArrowRight, BarChart3, Users, Award, AlertTriangle, CalendarDays, ClipboardList, UserCheck, Clock, TrendingUp } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 
@@ -34,6 +34,31 @@ const STARTERS = [
     prompt: "Which topics and concepts are students missing most in their voice vivas?",
     Icon: Users,
   },
+  {
+    title: "Upcoming Events & Deadlines",
+    prompt: "What are all the upcoming calendar events, assignment deadlines, and viva due dates?",
+    Icon: CalendarDays,
+  },
+  {
+    title: "Pending Vivas & Assignments",
+    prompt: "Which students have not yet completed their assigned vivas or submitted their written assignments?",
+    Icon: ClipboardList,
+  },
+  {
+    title: "Student-by-Student Report",
+    prompt: "Give me a summary table of every student's overall average, viva marks, and assignment grades across all classes.",
+    Icon: UserCheck,
+  },
+  {
+    title: "Viva vs. Written Scores",
+    prompt: "Compare student performance between voice vivas and written assignments across my classes.",
+    Icon: TrendingUp,
+  },
+  {
+    title: "Awaiting Grading",
+    prompt: "Which written assignments have been submitted and are still awaiting grading?",
+    Icon: Clock,
+  },
 ];
 
 export default function TeacherChatHomePage() {
@@ -58,7 +83,7 @@ export default function TeacherChatHomePage() {
   }
 
   return (
-    <div className="w-full px-5 lg:px-8 py-6 space-y-6 max-w-5xl">
+    <div className="w-full px-5 lg:px-8 py-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="font-label text-[11px] uppercase tracking-[0.2em] text-rust">Teacher AI Assistant</p>
@@ -79,7 +104,7 @@ export default function TeacherChatHomePage() {
       {/* Quick Analytics Prompts */}
       <section className="space-y-3">
         <h2 className="font-semibold text-base">Quick Insights</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {STARTERS.map((s) => (
             <button
               key={s.title}

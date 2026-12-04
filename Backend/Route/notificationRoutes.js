@@ -65,10 +65,8 @@ router.post("/notifications/:id/respond", async (req, res) => {
       group.members = group.members.filter((m) => m.email !== email);
       await group.save();
       const assigns = await ClassDocAssignment.find({ groupId: String(group._id) }).select("fileId").lean();
-      for (const a of assigns) {
-        const file = await UserFile.findOne({ _id: a.fileId, userId: group.ownerId });
-        if (file) await syncDocAccess(file, group.ownerId, [email]).catch(() => {});
-      }
+      const files = assigns.length ? await UserFile.find({ _id: { $in: assigns.map((a) => a.fileId) }, userId: group.ownerId }) : [];
+      await Promise.all(files.map((file) => syncDocAccess(file, group.ownerId, [email]).catch(() => {})));
     }
     n.status = accept ? "accepted" : "declined";
     n.read = true;

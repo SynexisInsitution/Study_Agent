@@ -21,5 +21,7 @@ const notificationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 notificationSchema.index({ email: 1, createdAt: -1 });
+// Class-invite lookups by classroom (teacher roster / invite status)
+notificationSchema.index({ "data.groupId": 1, type: 1, createdAt: -1 });
 
 export default mongoose.models.Notification || mongoose.model("Notification", notificationSchema);

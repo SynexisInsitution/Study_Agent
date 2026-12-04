@@ -153,3 +153,8 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointe
 .app-surface .rounded-sm, .app-surface .rounded, .app-surface .rounded-md,
 .app-surface .rounded-lg, .app-surface .rounded-xl, .app-surface .rounded-2xl, .app-surface .rounded-3xl,
 .app-surface [class*="rounded-b-"], .app-surface [class*="rounded-t-"] { border-radius: 0 !important; }
+
+/* Chat bubbles & composer keep a subtle chat-bubble curve */
+.app-surface .chat-bubble-user { border-radius: 18px 4px 18px 18px !important; }
+.app-surface .chat-bubble-ai { border-radius: 4px 18px 18px 18px !important; }
+.app-surface .chat-composer { border-radius: 14px !important; }

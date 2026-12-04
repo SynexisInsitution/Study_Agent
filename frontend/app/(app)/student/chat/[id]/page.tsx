@@ -230,10 +230,11 @@ export default function StudentChatSessionPage() {
                         </div>
                       ) : (
                         <div
-                          className={`px-4 py-3 rounded-2xl text-sm leading-relaxed ${
+                          style={{ borderRadius: isUser ? "18px 4px 18px 18px" : "4px 18px 18px 18px" }}
+                          className={`px-4 py-3 text-sm leading-relaxed ${
                             isUser
-                              ? "bg-rust text-white rounded-tr-sm shadow-sm"
-                              : "bg-paper-2 text-char border border-line rounded-tl-sm shadow-sm [&_p]:!text-char [&_li]:!text-char [&_strong]:!text-char [&_em]:!text-stone [&_h1]:!text-char [&_h2]:!text-char [&_h3]:!text-char [&_h4]:!text-char [&_th]:!text-char [&_td]:!text-char [&_thead]:!bg-paper [&_thead]:!border-line [&_tbody]:!divide-line [&_div:has(>table)]:!border-line [&_[data-table-wrap]]:!border-line [&_[data-table-bar]]:!bg-paper [&_[data-table-bar]]:!border-line [&_[data-table-bar]]:!text-stone [&_[data-table-copy]]:!bg-paper-2 [&_[data-table-copy]]:!border-line [&_[data-table-copy]]:!text-char [&_ol>li>span:first-child]:!bg-rust/12 [&_ol>li>span:first-child]:!text-rust [&_ul>li>span:first-child]:!bg-rust [&_blockquote]:!border-rust [&_blockquote]:!bg-rust/5 [&_code:not(pre_code)]:!bg-paper [&_code:not(pre_code)]:!text-rust [&_a]:!text-rust"
+                              ? "bg-rust text-white shadow-sm"
+                              : "bg-paper-2 text-char border border-line shadow-sm [&_p]:!text-char [&_li]:!text-char [&_strong]:!text-char [&_em]:!text-stone [&_h1]:!text-char [&_h2]:!text-char [&_h3]:!text-char [&_h4]:!text-char [&_th]:!text-char [&_td]:!text-char [&_thead]:!bg-paper [&_thead]:!border-line [&_tbody]:!divide-line [&_div:has(>table)]:!border-line [&_[data-table-wrap]]:!border-line [&_[data-table-bar]]:!bg-paper [&_[data-table-bar]]:!border-line [&_[data-table-bar]]:!text-stone [&_[data-table-copy]]:!bg-paper-2 [&_[data-table-copy]]:!border-line [&_[data-table-copy]]:!text-char [&_ol>li>span:first-child]:!bg-rust/12 [&_ol>li>span:first-child]:!text-rust [&_ul>li>span:first-child]:!bg-rust [&_blockquote]:!border-rust [&_blockquote]:!bg-rust/5 [&_code:not(pre_code)]:!bg-paper [&_code:not(pre_code)]:!text-rust [&_a]:!text-rust"
                           }`}
                         >
                           {isUser ? msg.content : <Markdown content={msg.content} />}
@@ -271,7 +272,10 @@ export default function StudentChatSessionPage() {
                   <div className="shrink-0 w-8 h-8 rounded-full bg-rust/10 border border-rust/20 flex items-center justify-center text-rust mt-1">
                     <Bot size={16} />
                   </div>
-                  <div className="max-w-[92%] md:max-w-[88%] px-4 py-3 rounded-2xl rounded-tl-sm bg-paper-2 text-char border border-line text-sm leading-relaxed shadow-sm [&_p]:!text-char [&_li]:!text-char [&_strong]:!text-char [&_em]:!text-stone [&_h1]:!text-char [&_h2]:!text-char [&_h3]:!text-char [&_h4]:!text-char [&_th]:!text-char [&_td]:!text-char [&_thead]:!bg-paper [&_thead]:!border-line [&_tbody]:!divide-line [&_div:has(>table)]:!border-line [&_[data-table-wrap]]:!border-line [&_[data-table-bar]]:!bg-paper [&_[data-table-bar]]:!border-line [&_[data-table-bar]]:!text-stone [&_[data-table-copy]]:!bg-paper-2 [&_[data-table-copy]]:!border-line [&_[data-table-copy]]:!text-char [&_ol>li>span:first-child]:!bg-rust/12 [&_ol>li>span:first-child]:!text-rust [&_ul>li>span:first-child]:!bg-rust [&_blockquote]:!border-rust [&_blockquote]:!bg-rust/5 [&_code:not(pre_code)]:!bg-paper [&_code:not(pre_code)]:!text-rust [&_a]:!text-rust">
+                  <div
+                    style={{ borderRadius: "4px 18px 18px 18px" }}
+                    className="max-w-[92%] md:max-w-[88%] px-4 py-3 bg-paper-2 text-char border border-line text-sm leading-relaxed shadow-sm [&_p]:!text-char [&_li]:!text-char [&_strong]:!text-char [&_em]:!text-stone [&_h1]:!text-char [&_h2]:!text-char [&_h3]:!text-char [&_h4]:!text-char [&_th]:!text-char [&_td]:!text-char [&_thead]:!bg-paper [&_thead]:!border-line [&_tbody]:!divide-line [&_div:has(>table)]:!border-line [&_[data-table-wrap]]:!border-line [&_[data-table-bar]]:!bg-paper [&_[data-table-bar]]:!border-line [&_[data-table-bar]]:!text-stone [&_[data-table-copy]]:!bg-paper-2 [&_[data-table-copy]]:!border-line [&_[data-table-copy]]:!text-char [&_ol>li>span:first-child]:!bg-rust/12 [&_ol>li>span:first-child]:!text-rust [&_ul>li>span:first-child]:!bg-rust [&_blockquote]:!border-rust [&_blockquote]:!bg-rust/5 [&_code:not(pre_code)]:!bg-paper [&_code:not(pre_code)]:!text-rust [&_a]:!text-rust"
+                  >
                     {streamingText ? <Markdown content={streamingText} /> : (
                       <span className="inline-flex items-center gap-2 text-stone text-xs">
                         <Loader size={18} /> Thinking…
@@ -293,7 +297,8 @@ export default function StudentChatSessionPage() {
                 onChange={(e) => setInput(e.target.value)}
                 disabled={busy || isLoadingHistory}
                 placeholder={isLoadingHistory ? "Loading chat..." : busy ? "Please wait..." : "Ask anything about this topic..."}
-                className="flex-1 bg-paper border border-line focus:border-rust rounded-xl px-4 py-2.5 text-char placeholder:text-stone outline-none transition-colors disabled:opacity-50 text-sm"
+                style={{ borderRadius: "14px" }}
+                className="flex-1 bg-paper border border-line focus:border-rust px-4 py-2.5 text-char placeholder:text-stone outline-none transition-colors disabled:opacity-50 text-sm"
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(input); }
                 }}
@@ -302,7 +307,8 @@ export default function StudentChatSessionPage() {
                 type="button"
                 onClick={() => handleSend(input)}
                 disabled={!input.trim() || busy || isLoadingHistory}
-                className="px-4 md:px-5 rounded-xl bg-rust text-white hover:opacity-90 disabled:opacity-40 transition-opacity flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                style={{ borderRadius: "14px" }}
+                className="px-4 md:px-5 bg-rust text-white hover:opacity-90 disabled:opacity-40 transition-opacity flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
               >
                 <Send size={18} />
               </button>

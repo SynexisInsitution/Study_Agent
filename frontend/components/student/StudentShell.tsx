@@ -195,10 +195,15 @@ export default function StudentShell({ children }: { children: React.ReactNode }
     api.get("/api/chats")
       .then((r) => setChats(r.data.chats || []))
       .catch(() => setChats([]));
+    loadNotes();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Only notifications change on their own; classes/docs/chats refresh on events.
+  function loadNotes() {
     api.get("/api/notifications")
       .then((r) => { setNotes(r.data.items || []); setUnread(r.data.unread || 0); })
       .catch(() => setNotes([]));
-  }, []);
+  }
 
   useEffect(() => {
     loadSidebar();
@@ -207,12 +212,17 @@ export default function StudentShell({ children }: { children: React.ReactNode }
     window.addEventListener("chatOpened", h);
     window.addEventListener("chatTitleUpdated", h);
     window.addEventListener("sidebarRefresh", h);
-    const t = setInterval(loadSidebar, 30000);
+    // Poll just notifications, every 60s, and only while the tab is visible
+    // (was 4 requests every 30s, even in background tabs).
+    const t = setInterval(() => { if (!document.hidden) loadNotes(); }, 60000);
+    const onVisible = () => { if (!document.hidden) loadNotes(); };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener(STUDENT_CHANGED, h);
       window.removeEventListener("chatOpened", h);
       window.removeEventListener("chatTitleUpdated", h);
       window.removeEventListener("sidebarRefresh", h);
+      document.removeEventListener("visibilitychange", onVisible);
       clearInterval(t);
     };
   }, [loadSidebar]);
@@ -539,23 +549,56 @@ export default function StudentShell({ children }: { children: React.ReactNode }
                       const activeChat = pathname === href;
                       return (
                         <li key={c.chatId} className="group/chat flex items-center gap-1 rounded-md hover:bg-paper pr-1">
-                          <Link
-                            href={href}
-                            className={`flex-1 min-w-0 flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-md ${
-                              activeChat ? "bg-rust/10 text-rust font-medium" : "text-char"
-                            }`}
-                          >
-                            <MessageSquare size={12} className="shrink-0 opacity-70" />
-                            <span className="truncate">{c.title || "New Chat"}</span>
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget({ chatId: c.chatId, title: c.title || "New Chat" })}
-                            title="Delete"
-                            className="opacity-0 group-hover/chat:opacity-100 p-1 text-stone hover:text-rust cursor-pointer"
-                          >
-                            <Trash2 size={11} />
-                          </button>
+                          {renamingId === c.chatId ? (
+                            <div className="flex items-center gap-1 flex-1 min-w-0 py-0.5 px-1">
+                              <input
+                                value={renameValue}
+                                onChange={(e) => setRenameValue(e.target.value)}
+                                onBlur={() => submitRename(c.chatId)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") submitRename(c.chatId);
+                                  if (e.key === "Escape") { setRenamingId(null); setRenameValue(""); }
+                                }}
+                                autoFocus
+                                className="flex-1 min-w-0 px-2 py-1 text-xs bg-paper border border-rust rounded outline-none"
+                              />
+                              <button
+                                type="button"
+                                onMouseDown={(e) => { e.preventDefault(); submitRename(c.chatId); }}
+                                className="p-1 text-[#2f6f6a] cursor-pointer"
+                              >
+                                <Check size={12} />
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <Link
+                                href={href}
+                                className={`flex-1 min-w-0 flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-md ${
+                                  activeChat ? "bg-rust/10 text-rust font-medium" : "text-char"
+                                }`}
+                              >
+                                <MessageSquare size={12} className="shrink-0 opacity-70" />
+                                <span className="truncate">{c.title || "New Chat"}</span>
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => { setRenamingId(c.chatId); setRenameValue(c.title || "New Chat"); }}
+                                title="Rename"
+                                className="opacity-0 group-hover/chat:opacity-100 p-1 text-stone hover:text-rust cursor-pointer"
+                              >
+                                <Pencil size={11} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget({ chatId: c.chatId, title: c.title || "New Chat" })}
+                                title="Delete"
+                                className="opacity-0 group-hover/chat:opacity-100 p-1 text-stone hover:text-rust cursor-pointer"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            </>
+                          )}
                         </li>
                       );
                     })}

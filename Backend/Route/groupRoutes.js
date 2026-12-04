@@ -223,10 +223,9 @@ async function afterRosterChange(group, beforeMembers, userId) {
   if (removed.length) await notify(removed, { type: "class_removed", actorName: by, title: `You were removed from ${group.name}`, link: "/student", data: { groupId: String(group._id), groupName: group.name } });
   const affected = [...new Set([...added, ...removed])];
   const assigns = await ClassDocAssignment.find({ groupId: String(group._id) }).select("fileId").lean();
-  for (const a of assigns) {
-    const file = await UserFile.findOne({ _id: a.fileId, userId: String(userId) });
-    if (file) await syncDocAccess(file, String(userId), affected).catch((e) => console.error("doc sync:", e.message));
-  }
+  // One query for all files (was one findOne per assignment), then sync in parallel
+  const files = assigns.length ? await UserFile.find({ _id: { $in: assigns.map((a) => a.fileId) }, userId: String(userId) }) : [];
+  await Promise.all(files.map((file) => syncDocAccess(file, String(userId), affected).catch((e) => console.error("doc sync:", e.message))));
 }
 
 /** A linked group changed: add its new members to linked classrooms; remove members that left

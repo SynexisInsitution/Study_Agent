@@ -61,6 +61,10 @@ const evaluationSessionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Dashboards filter sessions by file/assignment + status
+evaluationSessionSchema.index({ fileId: 1, status: 1 });
+evaluationSessionSchema.index({ assignmentId: 1, status: 1 });
+
 const EvaluationSession = mongoose.model("EvaluationSession", evaluationSessionSchema);
 
 export default EvaluationSession;

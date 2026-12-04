@@ -273,15 +273,14 @@ router.post("/files/:id/assign", async (req, res) => {
     const owner = await User.findById(req.user.userId);
     const ownerName = owner ? owner.name : "A user";
 
-    for (const e of emails) {
-      if (!file.assignedTo.includes(e)) {
-        file.assignedTo.push(e);
-        // Send email
-        await sendAssignmentEmail(e, ownerName, file.fileName, file._id).catch(err => {
-          console.error(`Failed to send email to ${e}:`, err.message);
-        });
-      }
-    }
+    const newEmails = emails.filter((e) => !file.assignedTo.includes(e));
+    file.assignedTo.push(...newEmails);
+    // Send emails in parallel (was one-by-one, each waiting on SES/SMTP)
+    await Promise.allSettled(newEmails.map((e) =>
+      sendAssignmentEmail(e, ownerName, file.fileName, file._id).catch((err) => {
+        console.error(`Failed to send email to ${e}:`, err.message);
+      })
+    ));
     
     await file.save();
 

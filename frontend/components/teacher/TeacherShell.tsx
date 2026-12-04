@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
-  LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays, Radio, MessageSquare,
+  LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays, Radio, MessageSquare, Trash2, Pencil, Check,
 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { LogoMark } from "@/components/brand/Logo";
@@ -177,6 +177,45 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   const [filter, setFilter] = useState("");
   const panelKinds = useMemo(() => [...new Set(active.groups.map((g) => g.dynamic).filter(Boolean) as PanelKind[])], [active]);
   const { lists, more } = usePanelData(filter, panelKinds);
+  type TeacherChatRow = { chatId: string; title: string; updatedAt?: string };
+  const [teacherChats, setTeacherChats] = useState<TeacherChatRow[] | null>(null);
+  const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
+  const [renameChatValue, setRenameChatValue] = useState("");
+
+  const loadTeacherChats = useCallback(() => {
+    api.get("/api/chats")
+      .then((r) => setTeacherChats(r.data.chats || []))
+      .catch(() => setTeacherChats([]));
+  }, []);
+
+  useEffect(() => {
+    if (active.id === "chat") loadTeacherChats();
+  }, [active.id, pathname, loadTeacherChats]);
+
+  const submitTeacherRename = async (chatId: string) => {
+    const trimmed = renameChatValue.trim();
+    setRenamingChatId(null);
+    setRenameChatValue("");
+    if (!trimmed) return;
+    try {
+      const { data } = await api.patch(`/api/chat/${chatId}/title`, { title: trimmed });
+      if (data?.success) {
+        setTeacherChats((prev) => (prev ? prev.map((c) => (c.chatId === chatId ? { ...c, title: data.title } : c)) : prev));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const deleteTeacherChat = async (chatId: string) => {
+    try {
+      await api.delete(`/api/chat/${chatId}`);
+      setTeacherChats((prev) => (prev ? prev.filter((c) => c.chatId !== chatId) : prev));
+      if (pathname === `${T}/chat/${chatId}`) router.push(`${T}/chat`);
+    } catch {
+      // ignore
+    }
+  };
   // Any link to /teacher/docs/upload(?class=id) opens the upload modal instead of a page
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -294,7 +333,94 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
       </div>
 
       <div className="flex-1 overflow-y-auto px-2 py-3 space-y-5">
-        {active.groups.map((g, gi) => {
+        {active.id === "chat" ? (
+          <>
+            <div className="px-1 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => { setMobileOpen(false); router.push(`${T}/chat/chat-${Date.now()}`); }}
+                className="w-full font-label text-xs rounded-lg bg-rust text-white px-3 py-2 inline-flex items-center justify-center gap-1.5 hover:opacity-90 cursor-pointer"
+              >
+                <Plus size={14} /> New Chat
+              </button>
+              <Link
+                href={`${T}/chat`}
+                className={`flex items-center justify-between px-2.5 py-2 text-sm transition-colors ${
+                  pathname === `${T}/chat` ? "bg-rust/10 text-rust font-medium rounded-md" : "text-char hover:bg-paper rounded-md"
+                }`}
+              >
+                All insights &amp; chats
+              </Link>
+            </div>
+
+            <div>
+              <p className="px-2 mb-1.5 font-label text-[11px] uppercase tracking-[0.18em] text-stone">Recent Chats</p>
+              <ul className="space-y-0.5">
+                {teacherChats === null && [0, 1, 2].map((i) => <li key={i} className="mx-2.5 my-2 h-4 bg-line/60 animate-pulse rounded" />)}
+                {teacherChats?.length === 0 && <li className="px-2.5 py-2 text-xs text-stone">No chats yet.</li>}
+                {teacherChats?.filter((c) => match(c.title || "New Chat")).map((c) => {
+                  const href = `${T}/chat/${c.chatId}`;
+                  const activeChat = pathname === href;
+                  return (
+                    <li key={c.chatId} className="group/chat flex items-center gap-1 rounded-md hover:bg-paper pr-1">
+                      {renamingChatId === c.chatId ? (
+                        <div className="flex items-center gap-1 flex-1 min-w-0 py-0.5 px-1">
+                          <input
+                            value={renameChatValue}
+                            onChange={(e) => setRenameChatValue(e.target.value)}
+                            onBlur={() => submitTeacherRename(c.chatId)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") submitTeacherRename(c.chatId);
+                              if (e.key === "Escape") { setRenamingChatId(null); setRenameChatValue(""); }
+                            }}
+                            autoFocus
+                            className="flex-1 min-w-0 px-2 py-1 text-xs bg-paper border border-rust rounded outline-none"
+                          />
+                          <button
+                            type="button"
+                            onMouseDown={(e) => { e.preventDefault(); submitTeacherRename(c.chatId); }}
+                            className="p-1 text-[#2f6f6a] cursor-pointer"
+                          >
+                            <Check size={12} />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <Link
+                            href={href}
+                            className={`flex-1 min-w-0 flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-md ${
+                              activeChat ? "bg-rust/10 text-rust font-medium" : "text-char"
+                            }`}
+                          >
+                            <MessageSquare size={12} className="shrink-0 opacity-70" />
+                            <span className="truncate">{c.title || "New Chat"}</span>
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => { setRenamingChatId(c.chatId); setRenameChatValue(c.title || "New Chat"); }}
+                            title="Rename chat"
+                            className="opacity-0 group-hover/chat:opacity-100 p-1 text-stone hover:text-rust cursor-pointer"
+                          >
+                            <Pencil size={11} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteTeacherChat(c.chatId)}
+                            title="Delete chat"
+                            className="opacity-0 group-hover/chat:opacity-100 p-1 text-stone hover:text-rust cursor-pointer"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </>
+        ) : (
+        active.groups.map((g, gi) => {
           const items = g.dynamic ? dynamicItems(g.dynamic) : null;
           return (
             <div key={gi}>
@@ -334,7 +460,8 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
               </ul>
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </aside>
   );
@@ -344,14 +471,14 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
       {/* Desktop */}
       <div className="hidden md:flex h-full">
         {rail}
-        {panelOpen && active.groups.length > 0 && panel}
+        {panelOpen && (active.groups.length > 0 || active.id === "chat") && panel}
       </div>
 
       {/* Mobile drawer */}
       {mobileOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">
           {rail}
-          {active.groups.length > 0 && panel}
+          {(active.groups.length > 0 || active.id === "chat") && panel}
           <button aria-label="Close menu" className="flex-1 bg-char/30" onClick={() => setMobileOpen(false)} />
         </div>
       )}
