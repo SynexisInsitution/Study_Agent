@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { BookOpenText, Loader2, X } from "lucide-react";
+import { BookOpenText, Loader2, X, Maximize2, Minimize2 } from "lucide-react";
 import { fetchSectionPdf } from "../services";
 import type { ReadableSection } from "../types";
 
@@ -11,12 +11,13 @@ import type { ReadableSection } from "../types";
  * the browser.
  */
 export function PdfReaderPanel({
-  fileId, sections, initialSectionId, onClose,
+  fileId, sections, initialSectionId, onClose, fullWidth = false,
 }: {
   fileId: string;
   sections: ReadableSection[];
   initialSectionId?: string | null;
   onClose: () => void;
+  fullWidth?: boolean;
 }) {
   const [sectionId, setSectionId] = useState(
     sections.find((s) => s._id === initialSectionId)?._id ?? sections[0]?._id ?? ""
@@ -24,6 +25,7 @@ export function PdfReaderPanel({
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     if (!sectionId) return;
@@ -49,7 +51,16 @@ export function PdfReaderPanel({
   const current = sections.find((s) => s._id === sectionId);
 
   return (
-    <aside className="fixed inset-0 z-40 md:static md:z-auto md:w-[45%] md:min-w-[380px] md:max-w-[720px] flex flex-col bg-neutral-900 md:border md:border-neutral-800 md:rounded-2xl overflow-hidden">
+    <aside
+      onContextMenu={(e) => e.preventDefault()}
+      className={`${
+        expanded
+          ? "fixed inset-0 z-[60] w-screen h-[100dvh]"
+          : fullWidth
+            ? "w-full h-full rounded-2xl border border-neutral-800"
+            : "fixed inset-0 z-40 md:static md:z-auto md:w-[45%] md:min-w-[380px] md:max-w-[720px] md:border md:border-neutral-800 md:rounded-2xl"
+      } flex flex-col bg-neutral-900 overflow-hidden select-none`}
+    >
       <div className="flex items-center gap-2 px-4 py-3 border-b border-neutral-800 shrink-0">
         <BookOpenText size={16} className="text-emerald-400 shrink-0" />
         {sections.length > 1 ? (
@@ -69,7 +80,15 @@ export function PdfReaderPanel({
             {current?.title} <span className="text-neutral-500">· p.{current?.pageStart}–{current?.pageEnd}</span>
           </span>
         )}
-        <button onClick={onClose} className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800" title="Close reader">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 cursor-pointer"
+          title={expanded ? "Exit full screen" : "Full screen"}
+        >
+          {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+        </button>
+        <button onClick={onClose} className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 cursor-pointer" title="Close reader">
           <X size={16} />
         </button>
       </div>

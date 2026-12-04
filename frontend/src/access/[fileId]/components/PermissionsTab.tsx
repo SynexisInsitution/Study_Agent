@@ -81,6 +81,33 @@ export function PermissionsTab({
 
   const [buildingGraph, setBuildingGraph] = useState(false);
   const [graphMsg, setGraphMsg] = useState<string | null>(null);
+  const [globalReadBusy, setGlobalReadBusy] = useState(false);
+
+  const parsedSecs = sections.filter((s) => s.parseStatus === "parsed");
+  const targetClasses = tab === "all" ? (classes || []) : (classes || []).filter((c) => c._id === tab);
+  const globalReadOn =
+    parsedSecs.length > 0 &&
+    targetClasses.length > 0 &&
+    targetClasses.every((c) => parsedSecs.every((s) => c.sections.find((x) => x.sectionId === s._id)?.mode === "full"));
+
+  const toggleGlobalRead = async () => {
+    if (!parsedSecs.length || !targetClasses.length) return;
+    setGlobalReadBusy(true);
+    const nextMode = globalReadOn ? "assign" : "full";
+    try {
+      const parsedIds = new Set(parsedSecs.map((s) => s._id));
+      for (const c of targetClasses) {
+        const keptUnparsed = c.sections.filter((x) => !parsedIds.has(x.sectionId));
+        const next = [...keptUnparsed, ...parsedSecs.map((s) => ({ sectionId: s._id, mode: nextMode }))];
+        await setFor(c, next);
+      }
+      await loadClasses();
+    } catch {
+      setError("Couldn't update book read permission");
+    } finally {
+      setGlobalReadBusy(false);
+    }
+  };
 
   async function addSection(e: React.FormEvent) {
     e.preventDefault();
@@ -192,9 +219,26 @@ export function PermissionsTab({
       {confirmDialog}
       {/* Sections */}
       <section className="rounded-xl border border-line bg-paper-2 p-4">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-medium">Sections (page ranges)</h2>
-          <span className="font-label text-xs text-stone">{totalPages ? `Total pages: ${totalPages}` : "Total pages: …"}</span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={globalReadOn}
+              onClick={toggleGlobalRead}
+              disabled={globalReadBusy || !targetClasses.length || !parsedSecs.length}
+              title={!targetClasses.length ? "Assign this doc to a classroom first" : globalReadOn ? "Turn off PDF reading for parsed sections (revert to Chat only)" : "Allow students to read all parsed sections inside the app"}
+              className="inline-flex items-center gap-2 text-xs font-label text-char cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <span>Allow Book Read</span>
+              <span className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${globalReadOn ? "bg-[#2f6f6a]" : "bg-line"}`}>
+                <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${globalReadOn ? "translate-x-4.5" : "translate-x-1"}`} />
+              </span>
+              {globalReadBusy && <Loader2 size={12} className="animate-spin text-stone" />}
+            </button>
+            <span className="font-label text-xs text-stone">{totalPages ? `Total pages: ${totalPages}` : "Total pages: …"}</span>
+          </div>
         </div>
 
         {sections.length === 0 && (

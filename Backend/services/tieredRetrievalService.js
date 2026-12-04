@@ -113,6 +113,41 @@ export async function getTieredContext(message, fileId, access, opts = {}) {
           ? []
           : msg.toLowerCase().split(/\W+/).filter((w) => w.length >= 4).slice(0, 12);
 
+        // Soft chapter/section relevance boost (no hard lock, keeps cross-chapter answers working)
+        const chapterNodes = await Topic.find({
+          fileId: String(fileId),
+          level: 0,
+          isChunk: { $ne: true },
+        }).select("_id title summary sectionId embedding").lean();
+
+        const topChapterBoost = new Map(); // topicId -> boost
+        const topSectionBoost = new Map(); // sectionId -> boost
+        if (chapterNodes.length) {
+          const chScored = chapterNodes
+            .map((ch) => {
+              let sc = 0;
+              if (qVec && ch.embedding?.length) sc = cosineSimilarity(qVec, ch.embedding);
+              else if (words.length) {
+                const hay = `${ch.title || ""} ${ch.summary || ""}`.toLowerCase();
+                sc = words.filter((w) => hay.includes(w)).length / words.length;
+              }
+              return { ch, sc };
+            })
+            .filter((x) => x.sc >= minScore)
+            .sort((a, b) => b.sc - a.sc)
+            .slice(0, 2);
+
+          chScored.forEach(({ ch }, idx) => {
+            const tb = idx === 0 ? 0.15 : 0.08;
+            const sb = idx === 0 ? 0.08 : 0.04;
+            topChapterBoost.set(String(ch._id), tb);
+            if (ch.sectionId) {
+              const sid = String(ch.sectionId);
+              topSectionBoost.set(sid, Math.max(topSectionBoost.get(sid) || 0, sb));
+            }
+          });
+        }
+
         const scored = candidates.map((c) => {
           let s = 0;
           if (qVec && c.embedding?.length) s = cosineSimilarity(qVec, c.embedding);
@@ -122,8 +157,12 @@ export async function getTieredContext(message, fileId, access, opts = {}) {
           }
           if (types.length && types.includes(c.contentType)) s += 0.15;
           if (secParents && c.parentTopicId && secParents.has(String(c.parentTopicId))) s += 0.25;
+          if (c.parentTopicId && topChapterBoost.has(String(c.parentTopicId))) {
+            s += topChapterBoost.get(String(c.parentTopicId));
+          }
 
           const sec = sectionOfTopic(c, access);
+          if (sec && topSectionBoost.has(sec._id)) s += topSectionBoost.get(sec._id);
           const isHome = !!(home && sec && sec._id === home._id);
           if (sec && mentionedSecIds.has(sec._id)) s += mentionBoost; // explicit ask wins
           if (isHome) s = s * homeBoost + 0.03;                       // home is king

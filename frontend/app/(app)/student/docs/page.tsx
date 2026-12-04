@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BookOpen, FileText, Search, School, ChevronDown, Plus } from "lucide-react";
+import { BookOpen, FileText, Search, School, ChevronDown, Plus, ArrowRight } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
+import { PdfReaderPanel } from "@/src/chat/[id]/components/PdfReaderPanel";
 
 type DocSection = {
   _id: string;
@@ -41,8 +42,9 @@ export default function StudentDocsPage() {
   const [docs, setDocs] = useState<DocRow[] | null>(null);
   const [classrooms, setClassrooms] = useState<ClassOpt[]>([]);
   const [q, setQ] = useState("");
-  const [clsFilter, setClsFilter] = useState("all");
+  const [clsFilter, setClsFilter] = useState(() => searchParams?.get("classId") || "all");
   const [openId, setOpenId] = useState<string | null>(() => searchParams?.get("doc") || null);
+  const [readModal, setReadModal] = useState<{ fileId: string; sections: DocSection[]; initialSectionId?: string } | null>(null);
 
   useEffect(() => {
     const docParam = searchParams?.get("doc");
@@ -128,6 +130,7 @@ export default function StudentDocsPage() {
         <div className="card divide-y divide-line">
           {filtered.map((d) => {
             const expanded = openId === d._id;
+            const readable = d.sections.filter((s) => s.mode === "full");
             return (
               <div key={d._id} className="p-4">
                 <div className="flex flex-wrap items-center gap-3">
@@ -149,6 +152,15 @@ export default function StudentDocsPage() {
                         <School size={11} /> {c.name}
                       </Link>
                     ))}
+                    {readable.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setReadModal({ fileId: d._id, sections: readable })}
+                        className="font-label text-[11px] rounded-lg border border-[#2f6f6a]/40 bg-[#2f6f6a]/10 text-[#2f6f6a] px-2.5 py-1 inline-flex items-center gap-1 hover:bg-[#2f6f6a] hover:text-white cursor-pointer"
+                      >
+                        Read <ArrowRight size={12} />
+                      </button>
+                    )}
                     {d.sections.some((s) => s.mode === "full" || s.mode === "assign") && (
                       <Link
                         href={`/student/chat/chat-${Date.now()}?${new URLSearchParams({
@@ -172,11 +184,22 @@ export default function StudentDocsPage() {
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0 flex items-center gap-2">
                               <FileText size={13} className="text-rust shrink-0" />
-                              <span className="font-medium truncate">{s.title}</span>
+                              <Link href={`/student/docs/${d._id}/sections/${s._id}`} className="font-medium truncate text-rust underline underline-offset-2 hover:opacity-80">
+                                {s.title}
+                              </Link>
                               <span className="text-[11px] text-stone shrink-0">pp. {s.pageStart}–{s.pageEnd}</span>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               <span className={`font-label text-[10px] px-2 py-0.5 rounded-full ${m.cls}`}>{m.label}</span>
+                              {s.mode === "full" && (
+                                <button
+                                  type="button"
+                                  onClick={() => setReadModal({ fileId: d._id, sections: readable, initialSectionId: s._id })}
+                                  className="font-label text-[11px] rounded-lg border border-[#2f6f6a]/40 text-[#2f6f6a] px-2 py-1 inline-flex items-center gap-1 hover:bg-[#2f6f6a] hover:text-white cursor-pointer"
+                                >
+                                  Read <ArrowRight size={11} />
+                                </button>
+                              )}
                               {(s.mode === "full" || s.mode === "assign") && (
                                 <button
                                   type="button"
@@ -199,6 +222,19 @@ export default function StudentDocsPage() {
               </div>
             );
           })}
+        </div>
+      )}
+      {readModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3 md:p-6" onClick={() => setReadModal(null)}>
+          <div className="w-full max-w-4xl h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <PdfReaderPanel
+              fileId={readModal.fileId}
+              sections={readModal.sections}
+              initialSectionId={readModal.initialSectionId}
+              fullWidth
+              onClose={() => setReadModal(null)}
+            />
+          </div>
         </div>
       )}
     </div>

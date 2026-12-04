@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ArrowDownRight, Search, Download, ChevronUp, ChevronDown, Users, AlertTriangle, Moon, CircleDashed, CheckCircle2, UserPlus } from "lucide-react";
+import { ArrowUpRight, ArrowDownRight, Search, Download, ChevronUp, ChevronDown, Users, AlertTriangle, Moon, CircleDashed, CheckCircle2, UserPlus, Info } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, errMsg, btn } from "./classrooms";
 import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
+import { useUrlState } from "./useUrlState";
 import AddStudentsModal from "./AddStudentsModal";
 
-type Row = { status?: Status; rank?: number | null; email: string; name: string; classes: string[]; groups?: { _id: string; name: string }[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null };
+type Row = { status?: Status; rank?: number | null; email: string; name: string; classes: string[]; groups?: { _id: string; name: string }[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null; integrityFlags?: number };
 type Status = "on_track" | "struggling" | "inactive" | "never_active" | "not_tested";
 type SortKey = "name" | "avgScore" | "vivas" | "chats" | "lastActive" | "delta";
 
@@ -46,9 +47,9 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
   const [qDebounced, setQDebounced] = useState("");
   const [classes, setClasses] = useState<{ _id: string; name: string; students: number }[]>([]);
   const [error, setError] = useState("");
-  const [q, setQ] = useState("");
-  const [cls, setCls] = useState("all");
-  const [status, setStatus] = useState<"all" | "needs" | Status>(preset.status || "all");
+  const [q, setQ] = useUrlState<string>("q", "");
+  const [cls, setCls] = useUrlState<string>("cls", "all");
+  const [status, setStatus] = useUrlState<"all" | "needs" | Status>("status", preset.status || "all");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "avgScore", dir: -1 });
   const [band, setBand] = useState<[number, number] | null>(null);
   const [adding, setAdding] = useState(false);
@@ -114,13 +115,32 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
   if (error) return <div className="p-6"><p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p></div>;
   if (!rows) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
 
-  const tiles: { key: "all" | "needs" | Status; label: string; icon: React.ReactNode }[] = [
-    { key: "all", label: "All students", icon: <Users size={15} /> },
-    { key: "on_track", label: "On track", icon: <CheckCircle2 size={15} /> },
-    { key: "needs", label: "Needs help", icon: <AlertTriangle size={15} /> },
-    { key: "inactive", label: "Inactive 14+ days", icon: <Moon size={15} /> },
-    { key: "never_active", label: "Never active", icon: <CircleDashed size={15} /> },
+  const tiles: { key: "all" | "needs" | Status; label: string; tip: string; icon: React.ReactNode }[] = [
+    { key: "all", label: "All students", tip: "All students across your classrooms", icon: <Users size={15} /> },
+    { key: "on_track", label: "On track", tip: "Active within 14 days and avg score ≥ 50%", icon: <CheckCircle2 size={15} /> },
+    { key: "struggling", label: "Struggling", tip: "Average viva score is below 50%", icon: <AlertTriangle size={15} /> },
+    { key: "needs", label: "Needs help", tip: "Students who are struggling (<50%), inactive (14+ days), or never active", icon: <AlertTriangle size={15} /> },
+    { key: "inactive", label: "Inactive 14+ days", tip: "No viva or chat activity in the last 14+ days", icon: <Moon size={15} /> },
+    { key: "never_active", label: "Never active", tip: "Has not started any viva or AI chat yet", icon: <CircleDashed size={15} /> },
+    { key: "not_tested", label: "Not tested", tip: "Active in chats, but no graded viva yet", icon: <CircleDashed size={15} /> },
   ];
+
+  const statusReasons = (r: Row & { status: Status }) => {
+    const list: { tag: string; detail: string }[] = [];
+    if (r.status === "struggling") list.push({ tag: "Struggling", detail: `Avg score is ${r.avgScore}% (below 50%)` });
+    else if (r.status === "never_active") list.push({ tag: "Never active", detail: "Never started a viva or AI chat" });
+    else if (r.status === "inactive") list.push({ tag: "Inactive 14+ days", detail: "No activity in the last 14+ days" });
+    else if (r.status === "not_tested") list.push({ tag: "Not tested", detail: "Active in chats, no graded viva yet" });
+    else list.push({ tag: "On track", detail: `Active within 14 days · ${r.avgScore}% avg` });
+
+    if (r.status === "struggling" || r.status === "inactive" || r.status === "never_active") {
+      list.push({ tag: "Needs help", detail: "Flagged for teacher follow-up" });
+    }
+    if ((r.integrityFlags || 0) > 0) {
+      list.push({ tag: `${r.integrityFlags} integrity flag${r.integrityFlags === 1 ? "" : "s"}`, detail: "Tab switches or fullscreen exits recorded" });
+    }
+    return list;
+  };
 
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
@@ -136,13 +156,24 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
       <AddStudentsModal open={adding} onClose={() => setAdding(false)} onDone={(m) => { setNote(m); setTick((t) => t + 1); }} />
       {note && <p className="rounded-lg border border-[#2f6f6a]/30 bg-[#2f6f6a]/5 text-[#2f6f6a] px-4 py-2.5 text-sm flex justify-between">{note}<button onClick={() => setNote("")} className="cursor-pointer">×</button></p>}
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         {tiles.map((t) => (
-          <button key={t.key} onClick={() => setStatus(t.key)}
-            className={`card p-4 text-left cursor-pointer transition-colors ${status === t.key ? "!border-rust ring-1 ring-rust/30" : "hover:border-char/20"}`}>
-            <div className="flex items-center justify-between text-stone"><span className="text-xs font-medium">{t.label}</span><span className="text-rust">{t.icon}</span></div>
-            <p className="font-label font-bold text-[26px] leading-none mt-2">{count(t.key)}</p>
-          </button>
+          <div key={t.key} className="relative group">
+            <button onClick={() => setStatus(t.key)}
+              className={`w-full card p-4 text-left cursor-pointer transition-colors ${status === t.key ? "!border-rust ring-1 ring-rust/30" : "hover:border-char/20"}`}>
+              <div className="flex items-center justify-between gap-1 text-stone">
+                <span className="text-xs font-medium truncate inline-flex items-center gap-1">
+                  {t.label}
+                  <Info size={12} className="opacity-70 shrink-0" />
+                </span>
+                <span className="text-rust shrink-0">{t.icon}</span>
+              </div>
+              <p className="font-label font-bold text-[26px] leading-none mt-2">{count(t.key)}</p>
+            </button>
+            <div className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 top-full mt-1.5 z-30 w-56 rounded-lg border border-line bg-paper-2 p-2.5 text-[11px] text-char shadow-lg">
+              {t.tip}
+            </div>
+          </div>
         ))}
       </div>
 
@@ -185,7 +216,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
               </tr>
             </thead>
             <tbody>
-              {shown.map((r) => {
+              {shown.map((r, idx) => {
                 const st = STATUS[r.status];
                 const rank = (r.rank ?? 0) - 1;
                 return (
@@ -210,7 +241,33 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
                         {!r.classes.length && !r.groups?.length && <span className="text-[11px] text-stone">Shared doc only</span>}
                       </div>
                     </td>
-                    <td className="px-4 py-3"><span className={`text-[11px] font-label rounded-full px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap ${st.cls}`}><st.icon size={11} />{st.label}</span></td>
+                    <td className="px-4 py-3">
+                      {(() => {
+                        const reasons = statusReasons(r);
+                        const extra = reasons.length - 1;
+                        return (
+                          <div className="relative inline-flex items-center gap-1.5 group">
+                            <span className={`text-[11px] font-label rounded-full px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap ${st.cls}`}>
+                              <st.icon size={11} />{st.label}
+                            </span>
+                            {extra > 0 && (
+                              <span className="text-[10px] font-label px-1.5 py-0.5 rounded-full bg-paper border border-line text-stone whitespace-nowrap">
+                                +{extra}
+                              </span>
+                            )}
+                            <Info size={13} className="text-stone hover:text-char cursor-help shrink-0" />
+                            <div className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 ${idx < 2 ? "top-full mt-1.5" : "bottom-full mb-1.5"} z-30 w-64 rounded-lg border border-line bg-paper-2 p-3 text-xs shadow-lg space-y-1.5`}>
+                              {reasons.map((item, i) => (
+                                <div key={i}>
+                                  <p className="font-semibold text-char">{item.tag}</p>
+                                  <p className="text-[11px] text-stone">{item.detail}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </td>
                     <td className="px-4 py-3">
                       {r.avgScore == null ? <span className="text-stone">—</span> : (
                         <div className="flex items-center gap-2">

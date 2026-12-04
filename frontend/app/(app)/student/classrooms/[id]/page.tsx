@@ -12,6 +12,7 @@ import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import StudentCalendarView from "@/components/student/StudentCalendarView";
 import { PerQuestionAnswers } from "@/components/student/StudentHomework";
+import { PdfReaderPanel } from "@/src/chat/[id]/components/PdfReaderPanel";
 
 type Tab = "overview" | "stream" | "assignments" | "vivas" | "docs" | "students" | "performance" | "calendar";
 
@@ -25,7 +26,7 @@ type StreamItem = {
 
 type DocItem = {
   _id: string; fileName: string; pages: number | null;
-  sections: { _id: string; title: string; pageStart: number; pageEnd: number; mode: string; parseStatus: string }[];
+  sections: { _id: string; title: string; pageStart: number; pageEnd: number; mode: string; parseStatus: string; topics?: string[] }[];
 };
 
 type HomeworkItem = {
@@ -71,6 +72,8 @@ export default function StudentClassroomDetailPage() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview");
   const [startingViva, setStartingViva] = useState<string | null>(null);
+  const [readModal, setReadModal] = useState<{ fileId: string; sections: { _id: string; title: string; pageStart: number; pageEnd: number }[]; initialSectionId?: string } | null>(null);
+  const [docModal, setDocModal] = useState<DocItem | null>(null);
   const [data, setData] = useState<ClassData | null>(null);
   const [err, setErr] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -522,61 +525,107 @@ export default function StudentClassroomDetailPage() {
           {docs.length === 0 ? (
             <div className="card p-6 text-sm text-stone md:col-span-2">No documents assigned to this classroom yet.</div>
           ) : (
-            docs.map((d) => (
+            docs.map((d) => {
+              const readable = d.sections.filter((s) => s.mode === "full");
+              return (
               <div key={d._id} className="card p-5 space-y-3">
                 <div className="flex items-start gap-3">
                   <span className="w-10 h-10 rounded-xl bg-[#2f6f6a]/10 text-[#2f6f6a] flex items-center justify-center shrink-0"><BookOpen size={18} /></span>
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold truncate">{d.fileName}</p>
+                    <button
+                      type="button"
+                      onClick={() => setDocModal(d)}
+                      className="font-semibold truncate hover:text-rust hover:underline inline-flex items-center gap-1 max-w-full text-left cursor-pointer"
+                    >
+                      <span className="truncate">{d.fileName}</span>
+                      <ArrowRight size={13} className="shrink-0" />
+                    </button>
                     <p className="text-xs text-stone">{d.sections.length} section{d.sections.length === 1 ? "" : "s"} accessible{d.pages ? ` · ${d.pages} pages` : ""}</p>
                   </div>
-                  {d.sections.some((s) => s.mode === "full" || s.mode === "assign") && (
-                    <Link
-                      href={`/student/chat/chat-${Date.now()}?${new URLSearchParams({
-                        fileId: d._id,
-                        fileName: d.fileName,
-                      }).toString()}`}
-                      className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1 hover:opacity-90 shrink-0"
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setDocModal(d)}
+                      className="font-label text-xs rounded-lg border border-line bg-paper px-3 py-1.5 inline-flex items-center gap-1 hover:border-rust hover:text-rust cursor-pointer"
                     >
-                      + Chat
-                    </Link>
-                  )}
+                      Open <ArrowRight size={12} />
+                    </button>
+                    {readable.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setReadModal({ fileId: d._id, sections: readable })}
+                        className="font-label text-xs rounded-lg border border-[#2f6f6a]/40 bg-[#2f6f6a]/10 text-[#2f6f6a] px-3 py-1.5 inline-flex items-center gap-1 hover:bg-[#2f6f6a] hover:text-white cursor-pointer transition-colors"
+                      >
+                        Read <ArrowRight size={12} />
+                      </button>
+                    )}
+                    {d.sections.some((s) => s.mode === "full" || s.mode === "assign") && (
+                      <Link
+                        href={`/student/chat/chat-${Date.now()}?${new URLSearchParams({
+                          fileId: d._id,
+                          fileName: d.fileName,
+                        }).toString()}`}
+                        className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1 hover:opacity-90"
+                      >
+                        + Chat
+                      </Link>
+                    )}
+                  </div>
                 </div>
                 <ul className="space-y-1.5">
                   {d.sections.map((s) => {
                     const canChat = s.mode === "full" || s.mode === "assign";
                     return (
-                      <li key={s._id} className="flex items-center justify-between gap-2 text-xs rounded-lg border border-line bg-paper px-3 py-2">
-                        <div className="min-w-0">
-                          <p className="font-medium truncate">{s.title}</p>
-                          <p className="text-[11px] text-stone">pp. {s.pageStart}–{s.pageEnd}</p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-rust/10 text-rust">
-                            {MODE_LABEL[s.mode] || s.mode}
-                          </span>
-                          {canChat && (
-                            <Link
-                              href={`/student/chat/chat-${Date.now()}?${new URLSearchParams({
-                                fileId: d._id,
-                                fileName: d.fileName,
-                                sectionId: s._id,
-                                sectionTitle: s.title,
-                                pageStart: String(s.pageStart),
-                                pageEnd: String(s.pageEnd),
-                              }).toString()}`}
-                              className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90"
-                            >
-                              + Chat
+                      <li key={s._id} className="rounded-lg border border-line bg-paper px-3 py-2 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <Link href={`/student/docs/${d._id}/sections/${s._id}`} className="font-medium truncate block text-rust underline underline-offset-2 hover:opacity-80">
+                              {s.title}
                             </Link>
-                          )}
+                            <p className="text-[11px] text-stone">pp. {s.pageStart}–{s.pageEnd}</p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-rust/10 text-rust">
+                              {MODE_LABEL[s.mode] || s.mode}
+                            </span>
+                            {s.mode === "full" && (
+                              <button
+                                type="button"
+                                onClick={() => setReadModal({ fileId: d._id, sections: readable, initialSectionId: s._id })}
+                                className="font-label text-[11px] rounded-lg border border-[#2f6f6a]/40 text-[#2f6f6a] px-2 py-1 inline-flex items-center gap-1 hover:bg-[#2f6f6a] hover:text-white cursor-pointer"
+                              >
+                                Read <ArrowRight size={11} />
+                              </button>
+                            )}
+                            {canChat && (
+                              <Link
+                                href={`/student/chat/chat-${Date.now()}?${new URLSearchParams({
+                                  fileId: d._id,
+                                  fileName: d.fileName,
+                                  sectionId: s._id,
+                                  sectionTitle: s.title,
+                                  pageStart: String(s.pageStart),
+                                  pageEnd: String(s.pageEnd),
+                                }).toString()}`}
+                                className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90"
+                              >
+                                + Chat
+                              </Link>
+                            )}
+                          </div>
                         </div>
+                        {s.topics && s.topics.length > 0 && (
+                          <p className="text-[11px] text-stone">
+                            <span className="text-char font-medium">Parsed topics:</span> {s.topics.join(" · ")}
+                          </p>
+                        )}
                       </li>
                     );
                   })}
                 </ul>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       )}
@@ -641,6 +690,126 @@ export default function StudentClassroomDetailPage() {
       {/* 7. CLASS CALENDAR TAB */}
       {tab === "calendar" && (
         <StudentCalendarView initialClassId={classroom._id} lockClass />
+      )}
+      {docModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setDocModal(null)}>
+          <div className="card w-full max-w-2xl p-5 space-y-4 shadow-2xl max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-[#2f6f6a]/10 text-[#2f6f6a] flex items-center justify-center shrink-0">
+                  <BookOpen size={18} />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-label text-[10px] uppercase tracking-wider text-rust">{data.classroom.name}</p>
+                  <h3 className="font-semibold text-base truncate">{docModal.fileName}</h3>
+                  <p className="text-xs text-stone">
+                    {docModal.sections.length} section{docModal.sections.length === 1 ? "" : "s"} accessible
+                    {docModal.pages ? ` · ${docModal.pages} pages` : ""}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {docModal.sections.some((x) => x.mode === "full") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const readable = docModal.sections.filter((x) => x.mode === "full");
+                      setDocModal(null);
+                      setReadModal({ fileId: docModal._id, sections: readable });
+                    }}
+                    className="font-label text-xs rounded-lg bg-[#2f6f6a] text-white px-3 py-1.5 inline-flex items-center gap-1 hover:opacity-90 cursor-pointer"
+                  >
+                    Read Book <ArrowRight size={12} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDocModal(null)}
+                  className="rounded-lg px-2 py-1 text-stone hover:text-char hover:bg-paper cursor-pointer text-sm"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <ul className="space-y-2 overflow-y-auto pr-1">
+              {docModal.sections.map((s) => {
+                const readable = docModal.sections.filter((x) => x.mode === "full");
+                const canChat = s.mode === "full" || s.mode === "assign";
+                return (
+                  <li key={s._id} className="rounded-xl border border-line bg-paper p-3.5 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <Link href={`/student/docs/${docModal._id}/sections/${s._id}`} className="font-semibold text-sm text-rust underline underline-offset-2 truncate block hover:opacity-80">
+                          {s.title}
+                        </Link>
+                        <p className="text-[11px] text-stone">Pages {s.pageStart}–{s.pageEnd}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-rust/10 text-rust">
+                          {MODE_LABEL[s.mode] || s.mode}
+                        </span>
+                        {s.mode === "full" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDocModal(null);
+                              setReadModal({ fileId: docModal._id, sections: readable, initialSectionId: s._id });
+                            }}
+                            className="font-label text-[11px] rounded-lg border border-[#2f6f6a]/40 text-[#2f6f6a] px-2.5 py-1 inline-flex items-center gap-1 hover:bg-[#2f6f6a] hover:text-white cursor-pointer"
+                          >
+                            Read <ArrowRight size={11} />
+                          </button>
+                        )}
+                        {canChat && (
+                          <Link
+                            href={`/student/chat/chat-${Date.now()}?${new URLSearchParams({
+                              fileId: docModal._id,
+                              fileName: docModal.fileName,
+                              sectionId: s._id,
+                              sectionTitle: s.title,
+                              pageStart: String(s.pageStart),
+                              pageEnd: String(s.pageEnd),
+                            }).toString()}`}
+                            className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90"
+                          >
+                            + Chat
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                    {s.topics && s.topics.length > 0 && (
+                      <div className="pt-1 border-t border-line/60">
+                        <p className="text-[11px] font-medium text-stone mb-1">Parsed topics ({s.topics.length}):</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {s.topics.map((t, i) => (
+                            <span key={i} className="text-[11px] px-2 py-0.5 rounded-md bg-paper-2 border border-line text-char">
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {readModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3 md:p-6" onClick={() => setReadModal(null)}>
+          <div className="w-full max-w-4xl h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <PdfReaderPanel
+              fileId={readModal.fileId}
+              sections={readModal.sections}
+              initialSectionId={readModal.initialSectionId}
+              fullWidth
+              onClose={() => setReadModal(null)}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

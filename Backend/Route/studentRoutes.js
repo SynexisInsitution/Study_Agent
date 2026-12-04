@@ -225,7 +225,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
     const fileIds = [...new Set([...docAssigns.map((d) => d.fileId), ...vivaList.map((v) => v.fileId)].filter(isId))];
     const sectionIds = docAssigns.flatMap((d) => (d.sections || []).map((s) => s.sectionId));
 
-    const [files, sections, hwSubs, vivaSessions] = await Promise.all([
+    const [files, sections, hwSubs, vivaSessions, docTopics] = await Promise.all([
       UserFile.find({ _id: { $in: fileIds } }).select("fileName totalPages uploadedAt").lean(),
       PermissionSection.find({ _id: { $in: sectionIds } }).select("title pageStart pageEnd parseStatus").lean(),
       HomeworkSubmission.find({ homeworkId: { $in: hwList.map((h) => String(h._id)) }, email }).lean(),
@@ -233,6 +233,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
         .select("assignmentId status totalScore maxScore currentIndex questions.answeredAt completedAt createdAt")
         .sort({ createdAt: -1 })
         .lean(),
+      Topic.find({ fileId: { $in: fileIds }, level: 0 }).select("sectionId title").lean(),
     ]);
 
     const fileMap = Object.fromEntries(files.map((f) => [String(f._id), f]));
@@ -260,6 +261,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
             pageEnd: info.pageEnd || 1,
             parseStatus: info.parseStatus || "unparsed",
             mode: effectiveMode,
+            topics: docTopics.filter((t) => String(t.sectionId) === sid).map((t) => t.title),
           };
         })
         .filter(Boolean);
@@ -474,6 +476,61 @@ router.get("/student/docs", async (req, res) => {
   } catch (err) {
     console.error("GET /student/docs:", err);
     res.status(500).json({ success: false, message: "Failed to load docs" });
+  }
+});
+
+/**
+ * GET /api/student/docs/:fileId/sections/:sectionId
+ * Returns one granted, parsed section's topics, summaries, and tags for the student.
+ */
+router.get("/student/docs/:fileId/sections/:sectionId", async (req, res) => {
+  try {
+    const email = meEmail(req);
+    const { fileId, sectionId } = req.params;
+    if (!isId(fileId) || !isId(sectionId)) {
+      return res.status(400).json({ success: false, message: "Invalid id" });
+    }
+
+    const [file, section, grant] = await Promise.all([
+      UserFile.findById(fileId).select("fileName").lean(),
+      PermissionSection.findOne({ _id: sectionId, fileId }).select("title pageStart pageEnd parseStatus").lean(),
+      SectionGrant.findOne({ fileId, grantedToEmail: email, status: "active" }).lean(),
+    ]);
+
+    if (!file || !section) return res.status(404).json({ success: false, message: "Section not found" });
+    const granted = (grant?.sections || []).find((s) => String(s.sectionId) === String(sectionId));
+    if (!granted || granted.mode === "none") {
+      return res.status(403).json({ success: false, message: "You don't have access to this section" });
+    }
+    if (section.parseStatus !== "parsed") {
+      return res.status(404).json({ success: false, message: "Section is not parsed yet" });
+    }
+
+    const topics = await Topic.find({ fileId, sectionId: section._id, level: 0 })
+      .sort({ order: 1, pageStart: 1 })
+      .select("title summary subtopics")
+      .lean();
+
+    res.json({
+      success: true,
+      doc: { _id: String(file._id), fileName: file.fileName },
+      section: {
+        _id: String(section._id),
+        title: section.title,
+        pageStart: section.pageStart,
+        pageEnd: section.pageEnd,
+        parseStatus: section.parseStatus,
+        mode: granted.mode,
+        topics: topics.map((t) => ({
+          title: t.title,
+          summary: t.summary || "",
+          subtopics: Array.isArray(t.subtopics) ? t.subtopics : [],
+        })),
+      },
+    });
+  } catch (err) {
+    console.error("GET /student/docs/:fileId/sections/:sectionId:", err);
+    res.status(500).json({ success: false, message: "Couldn't load section" });
   }
 });
 

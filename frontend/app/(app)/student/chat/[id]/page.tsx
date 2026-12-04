@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import {
-  Loader2, Bot, ChevronUp, Share2, Pencil, Check, X as XIcon,
+  Bot, ChevronUp, Share2, Pencil, Check, X as XIcon,
   BookOpen, BookOpenText, Send, Copy, RotateCcw,
 } from "lucide-react";
+import { Loader } from "@/components/brand/Logo";
 import { useChat, useReadableSections } from "@/src/chat/[id]/hooks";
 import { ENABLE_PDF_READER } from "@/src/chat/[id]/constants";
 import { PdfReaderPanel, ScoreToastCard } from "@/src/chat/[id]/components";
@@ -145,8 +146,8 @@ export default function StudentChatSessionPage() {
           </header>
 
           {/* Messages */}
-          <main className="flex-1 overflow-y-auto w-full p-4 md:p-6 bg-paper/40 scroll-smooth">
-            <div className="max-w-4xl mx-auto w-full space-y-5">
+          <main className="flex-1 overflow-y-auto w-full px-3 py-4 md:px-5 bg-paper scroll-smooth">
+            <div className="w-full space-y-5">
               {hasMore && !isLoadingHistory && (
                 <div className="flex justify-center">
                   <button
@@ -161,7 +162,7 @@ export default function StudentChatSessionPage() {
 
               {isLoadingHistory && (
                 <div className="flex justify-center py-4">
-                  <Loader2 size={20} className="animate-spin text-rust" />
+                  <Loader size={24} />
                 </div>
               )}
 
@@ -190,7 +191,7 @@ export default function StudentChatSessionPage() {
                       </div>
                     )}
 
-                    <div className={`flex flex-col relative max-w-[85%] md:max-w-[75%] ${isUser ? "items-end" : "items-start"}`}>
+                    <div className={`flex flex-col relative max-w-[92%] md:max-w-[88%] ${isUser ? "items-end" : "items-start"}`}>
                       {isUser && !isLoading && !isEditing && (
                         <button
                           type="button"
@@ -228,7 +229,7 @@ export default function StudentChatSessionPage() {
                           className={`px-4 py-3 rounded-2xl text-sm leading-relaxed ${
                             isUser
                               ? "bg-rust text-white rounded-tr-sm shadow-sm"
-                              : "bg-paper-2 text-char border border-line rounded-tl-sm shadow-sm [&_p]:!text-char [&_li]:!text-char [&_strong]:!text-char [&_em]:!text-stone [&_h1]:!text-char [&_h2]:!text-char [&_h3]:!text-char [&_h4]:!text-char [&_blockquote]:!border-rust [&_blockquote]:!bg-rust/5 [&_code:not(pre_code)]:!bg-paper [&_code:not(pre_code)]:!text-rust [&_a]:!text-rust"
+                              : "bg-paper-2 text-char border border-line rounded-tl-sm shadow-sm [&_p]:!text-char [&_li]:!text-char [&_strong]:!text-char [&_em]:!text-stone [&_h1]:!text-char [&_h2]:!text-char [&_h3]:!text-char [&_h4]:!text-char [&_th]:!text-char [&_td]:!text-char [&_thead]:!bg-paper [&_thead]:!border-line [&_tbody]:!divide-line [&_div:has(>table)]:!border-line [&_[data-table-wrap]]:!border-line [&_[data-table-bar]]:!bg-paper [&_[data-table-bar]]:!border-line [&_[data-table-bar]]:!text-stone [&_[data-table-copy]]:!bg-paper-2 [&_[data-table-copy]]:!border-line [&_[data-table-copy]]:!text-char [&_ol>li>span:first-child]:!bg-rust/12 [&_ol>li>span:first-child]:!text-rust [&_ul>li>span:first-child]:!bg-rust [&_blockquote]:!border-rust [&_blockquote]:!bg-rust/5 [&_code:not(pre_code)]:!bg-paper [&_code:not(pre_code)]:!text-rust [&_a]:!text-rust"
                           }`}
                         >
                           {isUser ? msg.content : <Markdown content={msg.content} />}
@@ -266,10 +267,10 @@ export default function StudentChatSessionPage() {
                   <div className="shrink-0 w-8 h-8 rounded-full bg-rust/10 border border-rust/20 flex items-center justify-center text-rust mt-1">
                     <Bot size={16} />
                   </div>
-                  <div className="max-w-4xl md:max-w-[75%] px-4 py-3 rounded-2xl rounded-tl-sm bg-paper-2 text-char border border-line text-sm leading-relaxed shadow-sm [&_p]:!text-char [&_li]:!text-char [&_strong]:!text-char [&_em]:!text-stone [&_h1]:!text-char [&_h2]:!text-char [&_h3]:!text-char [&_h4]:!text-char [&_blockquote]:!border-rust [&_blockquote]:!bg-rust/5 [&_code:not(pre_code)]:!bg-paper [&_code:not(pre_code)]:!text-rust [&_a]:!text-rust">
+                  <div className="max-w-[92%] md:max-w-[88%] px-4 py-3 rounded-2xl rounded-tl-sm bg-paper-2 text-char border border-line text-sm leading-relaxed shadow-sm [&_p]:!text-char [&_li]:!text-char [&_strong]:!text-char [&_em]:!text-stone [&_h1]:!text-char [&_h2]:!text-char [&_h3]:!text-char [&_h4]:!text-char [&_th]:!text-char [&_td]:!text-char [&_thead]:!bg-paper [&_thead]:!border-line [&_tbody]:!divide-line [&_div:has(>table)]:!border-line [&_[data-table-wrap]]:!border-line [&_[data-table-bar]]:!bg-paper [&_[data-table-bar]]:!border-line [&_[data-table-bar]]:!text-stone [&_[data-table-copy]]:!bg-paper-2 [&_[data-table-copy]]:!border-line [&_[data-table-copy]]:!text-char [&_ol>li>span:first-child]:!bg-rust/12 [&_ol>li>span:first-child]:!text-rust [&_ul>li>span:first-child]:!bg-rust [&_blockquote]:!border-rust [&_blockquote]:!bg-rust/5 [&_code:not(pre_code)]:!bg-paper [&_code:not(pre_code)]:!text-rust [&_a]:!text-rust">
                     {streamingText ? <Markdown content={streamingText} /> : (
-                      <span className="inline-flex items-center gap-1.5 text-stone text-xs">
-                        <Loader2 size={13} className="animate-spin text-rust" /> Thinking…
+                      <span className="inline-flex items-center gap-2 text-stone text-xs">
+                        <Loader size={18} /> Thinking…
                       </span>
                     )}
                   </div>
@@ -281,14 +282,14 @@ export default function StudentChatSessionPage() {
           </main>
 
           {/* Input */}
-          <footer className="p-3 md:p-4 bg-paper-2 border-t border-line shrink-0 flex justify-center">
-            <div className="w-full max-w-4xl flex gap-2">
+          <footer className="px-3 py-3 md:px-5 bg-paper-2 border-t border-line shadow-[0_-4px_16px_rgba(28,26,23,0.04)] shrink-0">
+            <div className="w-full flex gap-2">
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 disabled={busy || isLoadingHistory}
                 placeholder={isLoadingHistory ? "Loading chat..." : busy ? "Please wait..." : "Ask anything about this topic..."}
-                className="flex-1 bg-paper border border-line focus:border-rust rounded-xl px-4 py-2.5 text-char outline-none transition-colors disabled:opacity-50 text-sm"
+                className="flex-1 bg-paper border border-line focus:border-rust rounded-xl px-4 py-2.5 text-char placeholder:text-stone outline-none transition-colors disabled:opacity-50 text-sm"
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(input); }
                 }}

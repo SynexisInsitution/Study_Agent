@@ -9,8 +9,119 @@ type Token =
   | { type: "blockquote"; lines: string[] }
   | { type: "codeblock"; lang: string; code: string; closed: boolean }
   | { type: "ul"; items: string[] }
-  | { type: "ol"; items: string[] }
+  | { type: "ol"; start: number; items: string[] }
+  | { type: "table"; headers: string[]; rows: string[][] }
   | { type: "paragraph"; lines: string[] };
+
+const isTableSeparator = (line: string) =>
+  /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(line.trim());
+
+function parseTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+  const cells: string[] = [];
+  let cur = "";
+  let inCode = false;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === "`") inCode = !inCode;
+    if (ch === "|" && !inCode && trimmed[i - 1] !== "\\") {
+      cells.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+function renderCellContent(text: string, prefix: string): React.ReactNode {
+  const parts = text.split(/<br\s*\/?>/i);
+  if (parts.length === 1) return parseInline(text, prefix);
+  return parts.map((part, idx) => (
+    <React.Fragment key={`${prefix}-br-${idx}`}>
+      {idx > 0 && <br />}
+      {parseInline(part.trim(), `${prefix}-p-${idx}`)}
+    </React.Fragment>
+  ));
+}
+
+function TableBlock({ headers, rows, baseKey }: { headers: string[]; rows: string[][]; baseKey: string }) {
+  const [copied, setCopied] = React.useState(false);
+
+  const handleCopy = async () => {
+    const cleanCell = (s: string) => s.replace(/<br\s*\/?>/gi, " ").replace(/`([^`]+)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1").trim();
+    const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const html = `<table><thead><tr>${headers.map((h) => `<th>${escHtml(cleanCell(h))}</th>`).join("")}</tr></thead><tbody>${rows
+      .map((r) => `<tr>${headers.map((_, c) => `<td>${escHtml(cleanCell(r[c] ?? ""))}</td>`).join("")}</tr>`)
+      .join("")}</tbody></table>`;
+    const tsv = [
+      headers.map(cleanCell).join("\t"),
+      ...rows.map((r) => headers.map((_, c) => cleanCell(r[c] ?? "")).join("\t")),
+    ].join("\n");
+
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([html], { type: "text/html" }),
+            "text/plain": new Blob([tsv], { type: "text/plain" }),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(tsv);
+      }
+    } catch {
+      await navigator.clipboard.writeText(tsv);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div data-table-wrap className="rounded-xl border border-neutral-700/70 overflow-hidden">
+      <div data-table-bar className="flex items-center justify-between px-3 py-1.5 bg-neutral-800/60 border-b border-neutral-700/70 text-[11px] font-mono text-neutral-400">
+        <span>table</span>
+        <button
+          type="button"
+          data-table-copy
+          onClick={handleCopy}
+          className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-sans transition-all cursor-pointer ${
+            copied
+              ? "bg-green-500/20 text-green-400 border border-green-600/40"
+              : "bg-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-700 border border-neutral-700"
+          }`}
+        >
+          {copied ? "Copied!" : "Copy"}
+        </button>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs md:text-sm border-collapse text-left">
+          <thead className="bg-neutral-800/70 border-b border-neutral-700/70">
+            <tr>
+              {headers.map((h, j) => (
+                <th key={`${baseKey}-th-${j}`} className="px-3 py-2 font-semibold text-white whitespace-nowrap">
+                  {renderCellContent(h, `${baseKey}-h-${j}`)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-neutral-800">
+            {rows.map((row, r) => (
+              <tr key={`${baseKey}-tr-${r}`} className="align-top">
+                {headers.map((_, c) => (
+                  <td key={`${baseKey}-td-${r}-${c}`} className="px-3 py-2 text-neutral-200 leading-relaxed">
+                    {renderCellContent(row[c] ?? "", `${baseKey}-c-${r}-${c}`)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 // ─── Parse inline markdown (bold, italic, code, links) ────────────────────────
 // ADDED `prefix` parameter to guarantee unique keys across flatMap merges
@@ -31,7 +142,7 @@ function parseInline(text: string, prefix: string): React.ReactNode[] {
     const k = `${prefix}-${match.index}-${keyCounter++}`;
     
     if (match[2] !== undefined) {
-      parts.push(<strong key={k} className="font-semibold text-white">{match[2]}</strong>);
+      parts.push(<strong key={k} className="font-semibold text-white">{parseInline(match[2], `${k}-b`)}</strong>);
     } else if (match[3] !== undefined) {
       parts.push(<em key={k} className="italic text-neutral-300">{match[3]}</em>);
     } else if (match[4] !== undefined) {
@@ -139,14 +250,15 @@ function tokenize(markdown: string): Token[] {
   while (i < lines.length) {
     const line = lines[i];
 
-    // ── Fenced code block ────────────────────────────────────────────────────
-    if (/^```/.test(line)) {
-      const lang = line.slice(3).trim();
+    // ── Fenced code block (including indented inside lists) ──────────────────
+    const fenceOpen = line.match(/^\s*```(.*)$/);
+    if (fenceOpen) {
+      const lang = fenceOpen[1].trim();
       const codeLines: string[] = [];
       i++;
       let closed = false;
       while (i < lines.length) {
-        if (/^```/.test(lines[i])) {
+        if (/^\s*```\s*$/.test(lines[i])) {
           closed = true;
           i++;
           break;
@@ -200,13 +312,28 @@ function tokenize(markdown: string): Token[] {
     }
 
     // ── Ordered list ─────────────────────────────────────────────────────────
-    if (/^\d+\.\s/.test(line)) {
+    const olStart = line.match(/^(\d+)\.\s/);
+    if (olStart) {
+      const start = parseInt(olStart[1], 10);
       const items: string[] = [];
       while (i < lines.length && /^\d+\.\s/.test(lines[i])) {
         items.push(lines[i].replace(/^\d+\.\s/, ""));
         i++;
       }
-      tokens.push({ type: "ol", items });
+      tokens.push({ type: "ol", start, items });
+      continue;
+    }
+
+    // ── Markdown table ───────────────────────────────────────────────────────
+    if (line.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const headers = parseTableRow(line);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim() !== "" && lines[i].includes("|")) {
+        rows.push(parseTableRow(lines[i]));
+        i++;
+      }
+      tokens.push({ type: "table", headers, rows });
       continue;
     }
 
@@ -221,8 +348,9 @@ function tokenize(markdown: string): Token[] {
     while (
       i < lines.length &&
       lines[i].trim() !== "" &&
+      !(lines[i].includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1])) &&
       !/^#{1,6}\s/.test(lines[i]) &&
-      !/^```/.test(lines[i]) &&
+      !/^\s*```/.test(lines[i]) &&
       !/^[-*+]\s/.test(lines[i]) &&
       !/^\d+\.\s/.test(lines[i]) &&
       !/^>\s?/.test(lines[i]) &&
@@ -298,14 +426,17 @@ function renderToken(token: Token, idx: number, isStreaming: boolean): React.Rea
         <ol key={baseKey} className="space-y-2.5 pl-1">
           {token.items.map((item, j) => (
             <li key={`${baseKey}-li-${j}`} className="flex items-start gap-2.5 text-sm text-neutral-200 leading-relaxed">
-              <span className="shrink-0 min-w-[22px] h-[22px] rounded-full bg-purple-600/40 text-purple-300 text-xs flex items-center justify-center font-bold mt-0.5">
-                {j + 1}
+              <span className="shrink-0 min-w-[22px] h-[22px] rounded-full bg-purple-600/40 text-purple-200 text-xs flex items-center justify-center font-bold mt-0.5">
+                {token.start + j}
               </span>
               <span className="flex-1">{parseInline(item, `${baseKey}-item-${j}`)}</span>
             </li>
           ))}
         </ol>
       );
+
+    case "table":
+      return <TableBlock key={baseKey} headers={token.headers} rows={token.rows} baseKey={baseKey} />;
 
     case "paragraph":
       return (

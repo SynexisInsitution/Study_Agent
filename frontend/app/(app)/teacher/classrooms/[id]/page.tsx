@@ -4,7 +4,7 @@ import { useUrlState } from "@/components/teacher/useUrlState";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { UserPlus, Trash2, FileText, Search, Download, Archive, ArchiveRestore, UsersRound, Link2, Check, Upload, ClipboardList, Plus, Megaphone, FilePen, Mic, CalendarDays } from "lucide-react";
+import { UserPlus, Trash2, FileText, Search, Download, Archive, ArchiveRestore, UsersRound, Link2, Check, Upload, ClipboardList, Plus, Megaphone, FilePen, Mic, CalendarDays, Info } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
 import api from "@/lib/axios/api";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
@@ -146,7 +146,9 @@ export default function ClassroomPage() {
 function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { members: Classroom["members"] }) => Promise<void>; stats: ClassOverview | null; reload: () => void }) {
   const statOf = (e: string) => stats?.students.find((x) => x.email === e);
   const [text, setText] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useUrlState<string>("q", "");
+  const [statusFilter, setStatusFilter] = useUrlState<"all" | "on_track" | "struggling" | "needs_attention" | "inactive" | "never_active" | "not_tested">("status", "all");
+  const [groupFilter, setGroupFilter] = useUrlState<string>("group", "");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const parsed = parseMembers(text);
@@ -189,18 +191,103 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
     });
   }, [c.linkedGroups, c.members.length]);
 
-  const shown = c.members.filter((m) => `${m.name} ${m.email}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const matchStatus = (email: string, f: typeof statusFilter) => {
+    if (f === "all") return true;
+    const st = statOf(email)?.status;
+    if (f === "needs_attention") return st === "struggling" || st === "inactive" || st === "never_active";
+    return st === f;
+  };
+
+  const linkedGroups = useMemo(() => {
+    const map = new Map<string, string>();
+    Object.values(groupOf).forEach((gs) => gs.forEach((g) => map.set(g._id, g.name)));
+    return [...map.entries()].map(([_id, name]) => ({ _id, name }));
+  }, [groupOf]);
+
+  const filterOpts: { id: typeof statusFilter; label: string; tip: string }[] = [
+    { id: "all", label: "All", tip: "All students in this classroom" },
+    { id: "on_track", label: "On track", tip: "Active within 14 days and avg score ≥ 50%" },
+    { id: "struggling", label: "Struggling", tip: "Average viva score is below 50%" },
+    { id: "needs_attention", label: "Needs attention", tip: "Students who are struggling (<50%), inactive (14+ days), or never active" },
+    { id: "inactive", label: "Inactive 14+ days", tip: "No viva or chat activity in the last 14+ days" },
+    { id: "never_active", label: "Never active", tip: "Has not started any viva or AI chat yet" },
+    { id: "not_tested", label: "Not tested", tip: "Active in chats, but no graded viva yet" },
+  ];
+
+  const statusReasons = (st: NonNullable<ReturnType<typeof statOf>>) => {
+    const list: { tag: string; detail: string }[] = [];
+    if (st.status === "struggling") list.push({ tag: "Struggling", detail: `Avg score is ${st.avgScore}% (below 50%)` });
+    else if (st.status === "never_active") list.push({ tag: "Never active", detail: "Never started a viva or AI chat" });
+    else if (st.status === "inactive") list.push({ tag: "Inactive 14+ days", detail: "No activity in the last 14+ days" });
+    else if (st.status === "not_tested") list.push({ tag: "Not tested", detail: "Active in chats, no graded viva yet" });
+    else list.push({ tag: "On track", detail: `Active within 14 days · ${st.avgScore}% avg` });
+
+    if (st.status === "struggling" || st.status === "inactive" || st.status === "never_active") {
+      list.push({ tag: "Needs attention", detail: "Flagged for teacher follow-up" });
+    }
+    if ((st.integrityFlags || 0) > 0) {
+      list.push({ tag: `${st.integrityFlags} integrity flag${st.integrityFlags === 1 ? "" : "s"}`, detail: "Tab switches or fullscreen exits recorded" });
+    }
+    return list;
+  };
+
+  const shown = c.members.filter((m) => {
+    if (!`${m.name} ${m.email}`.toLowerCase().includes(q.trim().toLowerCase())) return false;
+    if (!matchStatus(m.email, statusFilter)) return false;
+    if (groupFilter && !(groupOf[m.email] || []).some((g) => g._id === groupFilter)) return false;
+    return true;
+  });
 
   return (
     <div>
       {dialog}
       <div className="card min-w-0 overflow-hidden">
-        <div className="p-4 flex flex-wrap gap-3 items-center justify-between border-b border-line">
-          <label className="flex items-center gap-2 rounded-lg border border-line bg-paper px-3 py-2 w-full sm:w-72 focus-within:border-rust">
-            <Search size={14} className="text-stone" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search students…" className="bg-transparent outline-none text-sm w-full" />
-          </label>
-          <button onClick={exportCsv} disabled={!c.members.length} className={btn.ghost}><Download size={14} /> Export CSV</button>
+        <div className="p-4 space-y-3 border-b border-line">
+          <div className="flex flex-wrap gap-1.5">
+            {filterOpts.map((opt) => {
+              const cnt = c.members.filter((m) => matchStatus(m.email, opt.id)).length;
+              const on = statusFilter === opt.id;
+              return (
+                <div key={opt.id} className="relative group">
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter(opt.id)}
+                    className={`font-label text-xs px-3 py-1.5 rounded-full border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                      on ? "bg-char text-paper-2 border-char" : "bg-paper border-line text-stone hover:text-char hover:border-char/40"
+                    }`}
+                  >
+                    <span>{opt.label} · {cnt}</span>
+                    <Info size={12} className="opacity-70" />
+                  </button>
+                  <div className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 top-full mt-1.5 z-30 w-56 rounded-lg border border-line bg-paper-2 p-2.5 text-[11px] text-char shadow-lg">
+                    {opt.tip}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap gap-3 items-center justify-between">
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+              <label className="flex items-center gap-2 rounded-lg border border-line bg-paper px-3 py-2 w-full sm:w-72 focus-within:border-rust">
+                <Search size={14} className="text-stone" />
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search students…" className="bg-transparent outline-none text-sm w-full" />
+              </label>
+              {linkedGroups.length > 0 && (
+                <select
+                  value={groupFilter}
+                  onChange={(e) => setGroupFilter(e.target.value)}
+                  className="rounded-lg border border-line bg-paper px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer"
+                >
+                  <option value="">All groups</option>
+                  {linkedGroups.map((g) => (
+                    <option key={g._id} value={g._id}>{g.name}</option>
+                  ))}
+                </select>
+              )}
+              <span className="text-xs text-stone font-label">{shown.length} shown</span>
+            </div>
+            <button onClick={exportCsv} disabled={!c.members.length} className={btn.ghost}><Download size={14} /> Export CSV</button>
+          </div>
         </div>
         <div className="overflow-x-auto">
         <table className="w-full text-sm [&_th]:whitespace-nowrap">
@@ -217,7 +304,7 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
             </tr>
           </thead>
           <tbody>
-            {shown.map((m) => (
+            {shown.map((m, idx) => (
               <tr key={m.email} className="border-t border-line">
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
@@ -246,7 +333,33 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
                 </td>
                 <td className="px-4 py-3 font-label text-xs text-stone hidden lg:table-cell">{st ? `${st.vivas} · ${st.chats}` : "—"}</td>
                 <td className="px-4 py-3 text-xs text-stone hidden md:table-cell">{st ? agoShort(st.lastActive) : "—"}</td>
-                <td className="px-4 py-3">{st && <span className={`text-[11px] font-label px-2 py-0.5 rounded-full whitespace-nowrap ${STATUS[st.status].cls}`}>{STATUS[st.status].label}</span>}</td>
+                <td className="px-4 py-3">
+                  {st && (() => {
+                    const reasons = statusReasons(st);
+                    const extra = reasons.length - 1;
+                    return (
+                      <div className="relative inline-flex items-center gap-1.5 group">
+                        <span className={`text-[11px] font-label px-2 py-0.5 rounded-full whitespace-nowrap ${STATUS[st.status].cls}`}>
+                          {STATUS[st.status].label}
+                        </span>
+                        {extra > 0 && (
+                          <span className="text-[10px] font-label px-1.5 py-0.5 rounded-full bg-paper border border-line text-stone whitespace-nowrap">
+                            +{extra}
+                          </span>
+                        )}
+                        <Info size={13} className="text-stone hover:text-char cursor-help shrink-0" />
+                        <div className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute right-0 ${idx < 2 ? "top-full mt-1.5" : "bottom-full mb-1.5"} z-30 w-64 rounded-lg border border-line bg-paper-2 p-3 text-xs shadow-lg space-y-1.5`}>
+                          {reasons.map((r, i) => (
+                            <div key={i}>
+                              <p className="font-semibold text-char">{r.tag}</p>
+                              <p className="text-[11px] text-stone">{r.detail}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </td>
                 </>); })()}
               </tr>
             ))}
