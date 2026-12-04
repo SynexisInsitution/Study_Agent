@@ -11,6 +11,7 @@ import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { openCreateAssignment } from "@/components/teacher/CreateAssignmentModal";
 import { openCreateHomework } from "@/components/teacher/CreateHomeworkModal";
 import ClassStream from "@/components/teacher/ClassStream";
+import { PipelineStrip, fetchPipeline, type Pipeline } from "@/components/teacher/ClassPipeline";
 
 /** Stream "+ Create" menu: announcement, assignment or viva for this class. */
 function CreateMenu({ classId }: { classId: string }) {
@@ -61,12 +62,14 @@ export default function ClassroomPage() {
   const [error, setError] = useState("");
   const [tab, setTab] = useUrlState<Tab>("tab", "Overview");
   const [stats, setStats] = useState<ClassOverview | null>(null);
+  const [pipeline, setPipeline] = useState<Pipeline | null>(null);
 
   const load = useCallback(() => {
     classroomApi.get(id).then(setC).catch((e) => setError(errMsg(e, "Couldn't load classroom")));
     classroomApi.docs().then(setDocs).catch(() => setDocs([]));
     api.get("/api/teacher/docs").then((r) => setTdocs(r.data.docs || [])).catch(() => setTdocs([]));
     api.get(`/api/teacher/classrooms/${id}/overview`).then((r) => setStats(r.data)).catch(() => setStats(null));
+    fetchPipeline(id).then(setPipeline).catch(() => setPipeline(null));
   }, [id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -119,6 +122,8 @@ export default function ClassroomPage() {
         </div>
       )}
 
+      {pipeline && <PipelineStrip p={pipeline} />}
+
       <div role="tablist" className="mt-5 flex gap-1 border-b border-line overflow-x-auto overflow-y-hidden pb-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
@@ -136,7 +141,8 @@ export default function ClassroomPage() {
         {tab === "Docs" && <Docs classId={c._id} all={tdocs} direct={docs === null ? null : classDocs} size={c.members.length} reload={load} />}
         {tab === "Stream" && <ClassStream classId={c._id} className={c.name} vivas={stats?.assignments || []} />}
         {tab === "Usage" && (stats ? <ClassUsageTab d={stats} /> : <div className="py-16 flex justify-center"><Loader size={40} /></div>)}
-        {tab === "Results" && (stats ? <ClassResultsTab d={stats} className={c.name} /> : <div className="py-16 flex justify-center"><Loader size={40} /></div>)}
+        {tab === "Results" && (stats ? <ClassResultsTab d={stats} className={c.name} classId={c._id} pipeline={pipeline}
+          onPromoted={() => { load(); notifyClassroomsChanged(); }} /> : <div className="py-16 flex justify-center"><Loader size={40} /></div>)}
         {tab === "Settings" && <SettingsTab c={c} save={save} onDeleted={() => { notifyClassroomsChanged(); router.push("/teacher/classrooms"); }} />}
       </div>
     </div>

@@ -42,10 +42,17 @@ router.get("/groups", async (req, res) => {
   try {
     const ownerId = String(req.user.userId);
     const match = { ownerId, archived: req.query.archived === "true" ? true : { $ne: true }, kind: req.query.kind === "group" ? "group" : { $ne: "group" } };
+    // ?round=2 → only classrooms that are Round 2 of some pipeline; ?round=1 includes plain classes
+    const round = Number(req.query.round);
+    if (Number.isInteger(round) && round > 0) Object.assign(match, round === 1 ? { $or: [{ round: 1 }, { round: { $exists: false } }, { round: null }] } : { round });
+    // Paged list (classroom cards): later rounds live inside their Round 1 class, so hide them.
+    // The full list (no ?page, used by assign pickers) still includes them.
+    else if (req.query.page && req.query.includeRounds !== "true" && match.kind !== "group") Object.assign(match, { $or: [{ round: { $lte: 1 } }, { round: { $exists: false } }, { round: null }] });
     const q = String(req.query.q || "").trim();
     const project = {
       $project: {
         name: 1, description: 1, createdAt: 1, updatedAt: 1, archived: 1, archivedAt: 1, kind: 1, linkedGroups: 1,
+        pipelineId: 1, round: 1,
         memberCount: { $size: "$members" },
       },
     };
@@ -72,6 +79,18 @@ router.get("/groups", async (req, res) => {
     const fName = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
     for (const g of out.items) {
       g.docs = assigns.filter((a) => a.groupId === String(g._id) && fName[a.fileId]).map((a) => ({ _id: a.fileId, fileName: fName[a.fileId] }));
+    }
+    // Round pipelines: Round 1 cards list the later rounds formed from them
+    const pipeIds = [...new Set(out.items.map((g) => g.pipelineId).filter(Boolean))];
+    if (pipeIds.length) {
+      const later = await StudentGroup.find({ ownerId, pipelineId: { $in: pipeIds }, round: { $gt: 1 }, archived: { $ne: true } })
+        .select("name round pipelineId members.email").sort({ round: 1 }).lean();
+      for (const g of out.items) {
+        if (!g.pipelineId) continue;
+        const rounds = later.filter((x) => x.pipelineId === g.pipelineId && x.round > (g.round || 1));
+        g.nextRounds = rounds.map((x) => ({ _id: String(x._id), name: x.name, round: x.round, students: x.members.length }));
+        g.totalRounds = Math.max(g.round || 1, ...rounds.map((x) => x.round));
+      }
     }
     res.json({
       success: true,

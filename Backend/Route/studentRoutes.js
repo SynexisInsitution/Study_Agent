@@ -29,6 +29,30 @@ const assignedFilter = (email, classes) => {
   return ids.length ? { $or: [{ studentEmails: email }, { groupIds: { $in: ids } }] } : { studentEmails: email };
 };
 
+/**
+ * Helper: the round pipeline as this student sees it.
+ * Rounds they're in are named + linkable; rounds they haven't reached are shown
+ * only as "Round N" (no name, no link) so they know the stage exists.
+ */
+async function studentPipeline(c, email) {
+  if (!c.pipelineId) return null;
+  const rounds = await StudentGroup.find({ ownerId: c.ownerId, pipelineId: c.pipelineId, kind: { $ne: "group" }, archived: { $ne: true } })
+    .select("name round members.email").sort({ round: 1, createdAt: 1 }).lean();
+  if (rounds.length < 2) return null;
+  return {
+    round: c.round || 1,
+    rounds: rounds.map((r) => {
+      const reached = r.members.some((m) => m.email === email);
+      return {
+        round: r.round || 1,
+        reached,
+        current: String(r._id) === String(c._id),
+        ...(reached ? { _id: String(r._id), name: r.name } : {}),
+      };
+    }),
+  };
+}
+
 /** Helper: joined (non-pending, non-archived) classrooms for this student. */
 async function joinedClassrooms(email) {
   const [groups, pending] = await Promise.all([
@@ -158,6 +182,8 @@ router.get("/student/overview", async (req, res) => {
       return {
         _id: cid,
         name: c.name,
+        round: c.pipelineId ? c.round || 1 : null,
+        pipelineId: c.pipelineId || null,
         description: c.description || "",
         teacher: ownerBy[c.ownerId]?.name || "Teacher",
         teacherPicture: ownerBy[c.ownerId]?.profilePicture || null,
@@ -202,8 +228,23 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
     const userId = meUserId(req);
     if (!isId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid classroom id" });
 
-    const pending = await Notification.exists({ email, type: "class_invite", status: "pending", "data.groupId": req.params.id });
-    if (pending) return res.status(403).json({ success: false, message: "Accept the class invitation first" });
+    const pending = await Notification.findOne({ email, type: "class_invite", status: "pending", "data.groupId": req.params.id })
+      .select("_id actorName title body data createdAt").lean();
+    if (pending) {
+      // Send the invite so the page can show Accept / Decline right here
+      return res.status(403).json({
+        success: false,
+        message: "Accept the class invitation first",
+        invite: {
+          _id: String(pending._id),
+          className: pending.data?.groupName || "",
+          from: pending.actorName || "",
+          title: pending.title || "",
+          body: pending.body || "",
+          sentAt: pending.createdAt,
+        },
+      });
+    }
 
     const c = await StudentGroup.findOne({ _id: req.params.id, kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).lean();
     if (!c) return res.status(404).json({ success: false, message: "Classroom not found" });
@@ -366,8 +407,11 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
       .map((m) => ({ name: m.name || "", email: m.email }))
       .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
 
+    const pipeline = await studentPipeline(c, email);
+
     res.json({
       success: true,
+      pipeline,
       classroom: {
         _id: cid,
         name: c.name,

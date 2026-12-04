@@ -8,6 +8,7 @@ import { requireRole } from "../middleware/requireRole.js";
 import { notify, actorName } from "../services/notify.js";
 import { syncDocAccess } from "./teacherDocRoutes.js";
 import { responseCache } from "../services/cache.js";
+import Notification from "../models/notification.js";
 
 /**
  * Round pipelines (recruitment / interview rounds).
@@ -136,6 +137,9 @@ router.post("/teacher/classrooms/:id/promote", isTeacher, async (req, res) => {
       students,
     });
 
+    // cached dashboards (student overview/docs) must show the new class right away
+    responseCache.clear().catch(() => {});
+
     res.status(201).json({
       success: true,
       created,
@@ -148,6 +152,47 @@ router.post("/teacher/classrooms/:id/promote", isTeacher, async (req, res) => {
   } catch (err) {
     console.error("POST /teacher/classrooms/:id/promote:", err);
     res.status(500).json({ success: false, message: "Could not promote students" });
+  }
+});
+
+// POST /api/teacher/classrooms/:id/demote   body: { emails: string[] }
+// Sends students back: removes them from this round (Round 2+ only). They stay
+// in the parent round, where they show as "withdrawn"; their doc access from
+// this class is revoked and pending invites to it are withdrawn.
+router.post("/teacher/classrooms/:id/demote", isTeacher, async (req, res) => {
+  try {
+    const teacherId = String(req.dbUser._id);
+    if (!isId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid classroom id" });
+    const cls = await StudentGroup.findOne({ _id: req.params.id, ownerId: teacherId, kind: { $ne: "group" } });
+    if (!cls) return res.status(404).json({ success: false, message: "Classroom not found" });
+    if (!cls.pipelineId || (cls.round || 1) < 2) {
+      return res.status(400).json({ success: false, message: "Only students in Round 2 or later can be demoted" });
+    }
+
+    const wanted = new Set((Array.isArray(req.body?.emails) ? req.body.emails : []).map((e) => String(e).trim().toLowerCase()));
+    const removed = cls.members.filter((m) => wanted.has(m.email)).map((m) => m.email);
+    if (!removed.length) return res.status(400).json({ success: false, message: "Select students from this round" });
+
+    cls.members = cls.members.filter((m) => !wanted.has(m.email));
+    cls.markModified("members");
+    await cls.save();
+
+    // revoke doc access that came from this class (other classes still count)
+    const assigns = await ClassDocAssignment.find({ groupId: String(cls._id) }).select("fileId").lean();
+    if (assigns.length) {
+      const files = await UserFile.find({ _id: { $in: assigns.map((a) => a.fileId) }, userId: teacherId });
+      await Promise.all(files.map((f) => syncDocAccess(f, teacherId, removed).catch((e) => console.error("demote doc sync:", e.message))));
+    }
+    // pending invites to this round are withdrawn; tell the students
+    await Notification.deleteMany({ email: { $in: removed }, type: "class_invite", status: "pending", "data.groupId": String(cls._id) });
+    const by = await actorName(teacherId);
+    await notify(removed, { type: "class_removed", actorName: by, title: `You were moved out of ${cls.name}`, link: "/student", data: { groupId: String(cls._id), groupName: cls.name } });
+
+    responseCache.clear().catch(() => {});
+    res.json({ success: true, demoted: removed.length });
+  } catch (err) {
+    console.error("POST /teacher/classrooms/:id/demote:", err);
+    res.status(500).json({ success: false, message: "Could not demote students" });
   }
 });
 
@@ -212,8 +257,5 @@ router.get("/teacher/classrooms/:id/pipeline", isTeacher, async (req, res) => {
     res.status(500).json({ success: false, message: "Could not load pipeline" });
   }
 });
-
-// Invalidate cached dashboards after a promotion so new rosters show at once.
-router.use("/teacher/classrooms/:id/promote", (req, res, next) => { responseCache.clear().catch(() => {}); next(); });
 
 export default router;

@@ -70,7 +70,8 @@ export default function ClassroomsPage() {
         <>
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {shown.map((c) => (
-            <Link key={c._id} href={`/teacher/classrooms/${c._id}`} className="group card min-w-0 p-6 hover:border-rust transition-colors">
+            <Link key={c._id} href={`/teacher/classrooms/${c._id}`}
+              className="group card min-w-0 p-6 hover:border-rust transition-colors">
               <div className="flex items-start justify-between gap-3 min-w-0">
                 <h2 className="font-semibold text-lg truncate group-hover:text-rust">{c.name}</h2>
                 <span className="flex items-center gap-1.5 shrink-0">
@@ -82,6 +83,24 @@ export default function ClassroomsPage() {
                 </span>
               </div>
               <p className="text-sm text-stone mt-2 line-clamp-2 min-h-[2.5rem]">{c.description || "No description"}</p>
+              {c.nextRounds?.length ? (
+                // Later rounds live inside this class: one dot per round + a "Round N done" chip each
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="flex items-center gap-1" aria-label={`${c.nextRounds.length + 1} rounds`}>
+                    {Array.from({ length: (c.totalRounds || c.nextRounds.length + 1) }, (_, i) => (
+                      <span key={i} className={`w-2 h-2 rounded-full ${i === 0 ? "bg-rust" : "border border-dashed border-rust"}`} />
+                    ))}
+                  </span>
+                  {c.nextRounds.map((r) => (
+                    <span key={r._id} role="link" tabIndex={0} title={`Open ${r.name}`}
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); window.location.assign(`/teacher/classrooms/${r._id}?tab=Results`); }}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); window.location.assign(`/teacher/classrooms/${r._id}?tab=Results`); } }}
+                      className="font-label text-[11px] rounded-full border border-dashed border-rust/60 text-rust px-2 py-0.5 hover:bg-rust/10 cursor-pointer">
+                      ✓ Round {r.round} done · {r.students}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
               {/* assigned docs: first one + "+N" (hover lists the rest) */}
               <div className="mt-3 flex items-center gap-1.5 min-w-0 text-xs">
                 <FileText size={12} className="text-stone shrink-0" />

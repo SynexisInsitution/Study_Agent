@@ -5,9 +5,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Users, TrendingUp, Mic, MessageSquare, Target, CheckCircle2, AlertTriangle, Trophy, FileText, Activity, Printer, Download, Search, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
+import { Undo2, Users, TrendingUp, Mic, MessageSquare, Target, CheckCircle2, AlertTriangle, Trophy, FileText, Activity, Printer, Download, Search, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { LineChart, BarChart, Donut } from "./charts";
 import { Empty } from "./classrooms";
+import { PromoteModal, DemoteModal, type Pipeline, type PromoteStudent } from "./ClassPipeline";
 
 export type ClassStudent = {
   email: string; name: string; picture: string | null; joined: boolean; avgScore: number | null; vivas: number; chats: number;
@@ -241,7 +242,7 @@ export function ClassOverviewTab({ d }: { d: ClassOverview }) {
 // ── Results sorting / shortlisting ─────────────────────────────────────────
 type SortDir = "asc" | "desc";
 type SortState = { key: string; dir: SortDir };
-type Shortlist = "all" | "top5" | "top10" | "80" | "70";
+type Shortlist = "all" | "top5" | "top10" | "80" | "70" | "custom";
 
 /** Sort rows by a numeric (or name) value. Missing scores always go last. */
 function sortRows<T>(rows: T[], sort: SortState, valueOf: (r: T, key: string) => number | string | null | undefined): T[] {
@@ -258,7 +259,7 @@ function sortRows<T>(rows: T[], sort: SortState, valueOf: (r: T, key: string) =>
 
 /** Keep only the interview shortlist; `rank` is the row's 1-based position by score. */
 function applyShortlist<T>(rows: T[], list: Shortlist, scoreOf: (r: T) => number | null | undefined): T[] {
-  if (list === "all") return rows;
+  if (list === "all" || list === "custom") return rows; // custom is applied by the caller (needs ranks)
   const scored = [...rows].filter((r) => scoreOf(r) != null).sort((a, b) => (scoreOf(b) as number) - (scoreOf(a) as number));
   if (list === "top5" || list === "top10") {
     const keep = new Set(scored.slice(0, list === "top5" ? 5 : 10));
@@ -289,13 +290,22 @@ function SortTh({ label, k, sort, setSort, align = "center", title }: {
 const rankBadge = (i: number) =>
   i === 0 ? "bg-[#d9a441]/20 text-[#8a6417]" : i === 1 ? "bg-stone/15 text-ink" : i === 2 ? "bg-rust/12 text-rust" : "text-stone";
 
-export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; className?: string }) {
+export function ClassResultsTab({ d, className = "", classId, pipeline = null, onPromoted }: {
+  d: ClassOverview; className?: string;
+  /** set to enable round pipelines (promote + reached) */
+  classId?: string; pipeline?: Pipeline | null; onPromoted?: (newClassId: string) => void;
+}) {
   const res = d.results;
   const [mode, setMode] = useState<"overall" | "viva">(res?.vivas.length ? "overall" : "viva");
   const [vivaId, setVivaId] = useState(() => res?.vivas[0]?._id || "");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortState>({ key: "overall", dir: "desc" }); // best first
   const [shortlist, setShortlist] = useState<Shortlist>("all");
+  const [custom, setCustom] = useState({ rankFrom: "1", rankTo: "10", minScore: "" });
+  const [unchecked, setUnchecked] = useState<Set<string>>(() => new Set()); // rows the teacher un-ticked
+  const [reachedMin, setReachedMin] = useState(0); // 0 = everyone; N = reached round N or later
+  const [promoting, setPromoting] = useState(false);
+  const [demoting, setDemoting] = useState(false);
 
   if (!res) return <Empty title="No results yet">Results will appear here once assignments or vivas exist in this class.</Empty>;
 
@@ -320,8 +330,6 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
     return null;
   };
 
-  const overallRows = sortRows(applyShortlist(res.overall.filter(matches), shortlist, (r) => r.overallPct), sort, overallValue);
-  const vivaRows = sortRows(applyShortlist((activeViva?.rows || []).filter(matches), shortlist, (r) => r.pct), sort, vivaValue);
   // rank = position by overall score (independent of the column currently sorted)
   const rankOf = <T,>(rows: T[], scoreOf: (r: T) => number | null | undefined) => {
     const order = [...rows].filter((r) => scoreOf(r) != null).sort((a, b) => (scoreOf(b) as number) - (scoreOf(a) as number));
@@ -329,6 +337,50 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
   };
   const overallRank = rankOf(res.overall, (r) => r.overallPct);
   const vivaRank = rankOf(activeViva?.rows || [], (r) => r.pct);
+
+  // Custom shortlist: rank range (1-based, by overall) and/or minimum score
+  const num = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  const cFrom = num(custom.rankFrom), cTo = num(custom.rankTo), cMin = num(custom.minScore);
+  const inCustom = <T,>(r: T, ranks: Map<T, number>, scoreOf: (r: T) => number | null | undefined) => {
+    if (shortlist !== "custom") return true;
+    const rk = ranks.has(r) ? ranks.get(r)! + 1 : null;
+    if ((cFrom != null || cTo != null) && rk == null) return false;
+    if (cFrom != null && rk! < cFrom) return false;
+    if (cTo != null && rk! > cTo) return false;
+    if (cMin != null && (scoreOf(r) ?? -1) < cMin) return false;
+    return true;
+  };
+  // Pipeline: only students who reached round N (or later)
+  const reached = pipeline?.reached || {};
+  const inReached = (email: string) => !reachedMin || (reached[email]?.round ?? 1) >= reachedMin;
+
+  const overallRows = sortRows(
+    applyShortlist(res.overall.filter((r) => matches(r) && inReached(r.email) && inCustom(r, overallRank, (x) => x.overallPct)), shortlist, (r) => r.overallPct),
+    sort, overallValue);
+  const vivaRows = sortRows(
+    applyShortlist((activeViva?.rows || []).filter((r) => matches(r) && inReached(r.email) && inCustom(r, vivaRank, (x) => x.pct)), shortlist, (r) => r.pct),
+    sort, vivaValue);
+
+  // Selected for promotion = visible rows the teacher hasn't un-ticked
+  const visible = mode === "viva" && activeViva
+    ? vivaRows.map((r) => ({ email: r.email, name: r.name, rank: vivaRank.has(r) ? vivaRank.get(r)! + 1 : null, overallPct: r.pct ?? null }))
+    : overallRows.map((r) => ({ email: r.email, name: r.name, rank: overallRank.has(r) ? overallRank.get(r)! + 1 : null, overallPct: r.overallPct ?? null }));
+  const picked: PromoteStudent[] = visible.filter((r) => !unchecked.has(r.email));
+  const toggle = (email: string) => setUnchecked((prev) => { const n = new Set(prev); if (n.has(email)) n.delete(email); else n.add(email); return n; });
+  const allTicked = visible.length > 0 && visible.every((r) => !unchecked.has(r.email));
+  const toggleAll = () => setUnchecked(allTicked ? new Set(visible.map((r) => r.email)) : new Set());
+  const canPromote = !!classId;
+  const canDemote = !!classId && (pipeline?.round || 1) > 1;
+
+  const maxRound = Math.max(1, ...(pipeline?.rounds || []).map((r) => r.round));
+  const reachedChip = (email: string) => {
+    const x = reached[email];
+    if (!x || x.round <= (pipeline?.round || 1)) {
+      return x?.withdrawn?.length ? <span className="font-label text-[11px] text-stone">withdrawn</span> : <span className="text-stone text-xs">—</span>;
+    }
+    return <span className="font-label text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[#2f6f6a]/12 text-[#2f6f6a]" title={x.className || ""}>→ R{x.round}</span>;
+  };
+  const showReached = !!pipeline && maxRound > (pipeline.round || 1);
 
   const downloadCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -339,7 +391,7 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
       body = vivaRows
         .map((r) => [vivaRank.has(r) ? vivaRank.get(r)! + 1 : "", r.name, r.email, ...activeViva.topics.map((t) => r.topicScores[t] ?? ""), r.score ?? "", r.maxScore, r.pct ?? ""]);
     } else {
-      header = ["Rank", "Student", "Email", ...res.vivas.map((v) => `${v.title} (%)`), ...res.homework.map((h) => `${h.title} (%)`), "Overall (%)"];
+      header = ["Rank", "Student", "Email", ...res.vivas.map((v) => `${v.title} (%)`), ...res.homework.map((h) => `${h.title} (%)`), "Overall (%)", ...(showReached ? ["Reached Round"] : [])];
       body = overallRows
         .map((r) => [
           overallRank.has(r) ? overallRank.get(r)! + 1 : "",
@@ -348,6 +400,7 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
           ...res.vivas.map((v) => r.vivaScores[v._id]?.pct ?? ""),
           ...res.homework.map((h) => r.hwScores[h._id]?.pct ?? ""),
           r.overallPct ?? "",
+          ...(showReached ? [reached[r.email]?.round ?? 1] : []),
         ]);
     }
     const csv = [header.map(esc).join(","), ...body.map((row) => row.map(esc).join(","))].join("\n");
@@ -396,10 +449,49 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
             <option value="top10">Top 10</option>
             <option value="80">Score ≥ 80%</option>
             <option value="70">Score ≥ 70%</option>
+            <option value="custom">Custom…</option>
           </select>
         </label>
 
+        {shortlist === "custom" && (
+          <div className="flex items-center gap-1.5 font-label text-xs text-stone">
+            Rank
+            <input type="number" min={1} value={custom.rankFrom} onChange={(e) => setCustom((c) => ({ ...c, rankFrom: e.target.value }))}
+              className="w-14 border border-line bg-paper-2 rounded-lg px-2 py-1.5 text-xs text-ink outline-none focus:border-rust" aria-label="Rank from" />
+            to
+            <input type="number" min={1} value={custom.rankTo} onChange={(e) => setCustom((c) => ({ ...c, rankTo: e.target.value }))}
+              className="w-14 border border-line bg-paper-2 rounded-lg px-2 py-1.5 text-xs text-ink outline-none focus:border-rust" aria-label="Rank to" />
+            · score ≥
+            <input type="number" min={0} max={100} value={custom.minScore} placeholder="any" onChange={(e) => setCustom((c) => ({ ...c, minScore: e.target.value }))}
+              className="w-16 border border-line bg-paper-2 rounded-lg px-2 py-1.5 text-xs text-ink outline-none focus:border-rust" aria-label="Minimum score" />%
+          </div>
+        )}
+
+        {showReached && (
+          <select value={reachedMin} onChange={(e) => setReachedMin(Number(e.target.value))} aria-label="Filter by round reached"
+            className="border border-line bg-paper-2 rounded-lg px-2 py-1.5 font-label text-xs outline-none focus:border-rust cursor-pointer">
+            <option value={0}>All rounds</option>
+            {Array.from({ length: maxRound - (pipeline!.round || 1) }, (_, i) => (pipeline!.round || 1) + i + 1).map((r) => (
+              <option key={r} value={r}>Reached Round {r}{r < maxRound ? "+" : ""}</option>
+            ))}
+          </select>
+        )}
+
         <div className="ml-auto flex items-center gap-2">
+          {canDemote && (
+            <button type="button" onClick={() => setDemoting(true)} disabled={!picked.length}
+              className="font-label text-xs rounded-lg border border-rust/50 text-rust px-3 py-1.5 inline-flex items-center gap-1.5 hover:bg-rust hover:text-white disabled:opacity-40 cursor-pointer"
+              title="Send the ticked students back to the previous round">
+              <Undo2 size={13} /> Demote {picked.length}
+            </button>
+          )}
+          {canPromote && (
+            <button type="button" onClick={() => setPromoting(true)} disabled={!picked.length}
+              className="font-label text-xs rounded-lg bg-char text-paper-2 px-3 py-1.5 inline-flex items-center gap-1.5 hover:bg-rust disabled:opacity-40 cursor-pointer"
+              title="Move the ticked students to the next round">
+              <Trophy size={13} /> Promote {picked.length} →
+            </button>
+          )}
           <button type="button" onClick={downloadCsv}
             className="font-label text-xs rounded-lg border border-line bg-paper-2 px-3 py-1.5 inline-flex items-center gap-1.5 hover:border-rust hover:text-rust cursor-pointer">
             <Download size={13} /> Export CSV
@@ -424,6 +516,7 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
             <table className="w-full text-sm min-w-max">
               <thead className="bg-paper/60">
                 <tr className="font-label text-[11px] uppercase tracking-[0.06em] text-stone text-left">
+                  {canPromote && <th className="pl-4 pr-0 py-3 w-8"><input type="checkbox" aria-label="Select all shown" checked={allTicked} onChange={toggleAll} className="cursor-pointer accent-[#c2612e]" /></th>}
                   <th className="font-normal pl-4 pr-1 py-3 w-10">#</th>
                   <SortTh label="Student" k="name" sort={sort} setSort={setSort} align="left" />
                   {res.vivas.map((v) => (
@@ -433,14 +526,16 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
                     <SortTh key={h._id} label={h.title} title={h.title} k={`hw:${h._id}`} sort={sort} setSort={setSort} />
                   ))}
                   <SortTh label="Overall" k="overall" sort={sort} setSort={setSort} align="right" />
+                  {showReached && <th className="font-normal px-4 py-3 text-center">Reached</th>}
                 </tr>
               </thead>
               <tbody>
                 {overallRows.length === 0 && (
-                  <tr><td colSpan={res.vivas.length + res.homework.length + 3} className="px-4 py-8 text-center text-xs text-stone">No students match this filter.</td></tr>
+                  <tr><td colSpan={res.vivas.length + res.homework.length + 5} className="px-4 py-8 text-center text-xs text-stone">No students match this filter.</td></tr>
                 )}
                 {overallRows.map((r) => (
-                  <tr key={r.email} className="border-t border-line">
+                  <tr key={r.email} className={`border-t border-line ${canPromote && unchecked.has(r.email) ? "opacity-50" : ""}`}>
+                    {canPromote && <td className="pl-4 pr-0 py-3"><input type="checkbox" aria-label={`Select ${r.name}`} checked={!unchecked.has(r.email)} onChange={() => toggle(r.email)} className="cursor-pointer accent-[#c2612e]" /></td>}
                     <td className="pl-4 pr-1 py-3">
                       {overallRank.has(r) ? (
                         <span className={`font-label text-[11px] font-bold px-1.5 py-0.5 rounded ${rankBadge(overallRank.get(r)!)}`}>{overallRank.get(r)! + 1}</span>
@@ -475,6 +570,7 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
                     <td className="px-4 py-3 text-right font-label font-bold">
                       {r.overallPct != null ? <span className={r.overallPct >= 80 ? "text-[#2f6f6a]" : r.overallPct < 50 ? "text-rust" : ""}>{r.overallPct}%</span> : <span className="text-stone">—</span>}
                     </td>
+                    {showReached && <td className="px-4 py-3 text-center">{reachedChip(r.email)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -494,20 +590,23 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
             <table className="w-full text-sm min-w-max">
               <thead className="bg-paper/60">
                 <tr className="font-label text-[11px] uppercase tracking-[0.06em] text-stone text-left">
+                  {canPromote && <th className="pl-4 pr-0 py-3 w-8"><input type="checkbox" aria-label="Select all shown" checked={allTicked} onChange={toggleAll} className="cursor-pointer accent-[#c2612e]" /></th>}
                   <th className="font-normal pl-4 pr-1 py-3 w-10">#</th>
                   <SortTh label="Student" k="name" sort={sort} setSort={setSort} align="left" />
                   {activeViva.topics.map((t) => (
                     <SortTh key={t} label={t} title={t} k={`topic:${t}`} sort={sort} setSort={setSort} />
                   ))}
                   <SortTh label="Viva Score" k="overall" sort={sort} setSort={setSort} align="right" />
+                  {showReached && <th className="font-normal px-4 py-3 text-center">Reached</th>}
                 </tr>
               </thead>
               <tbody>
                 {vivaRows.length === 0 && (
-                  <tr><td colSpan={activeViva.topics.length + 3} className="px-4 py-8 text-center text-xs text-stone">No students match this filter.</td></tr>
+                  <tr><td colSpan={activeViva.topics.length + 5} className="px-4 py-8 text-center text-xs text-stone">No students match this filter.</td></tr>
                 )}
                 {vivaRows.map((r) => (
-                  <tr key={r.email} className="border-t border-line">
+                  <tr key={r.email} className={`border-t border-line ${canPromote && unchecked.has(r.email) ? "opacity-50" : ""}`}>
+                    {canPromote && <td className="pl-4 pr-0 py-3"><input type="checkbox" aria-label={`Select ${r.name}`} checked={!unchecked.has(r.email)} onChange={() => toggle(r.email)} className="cursor-pointer accent-[#c2612e]" /></td>}
                     <td className="pl-4 pr-1 py-3">
                       {vivaRank.has(r) ? (
                         <span className={`font-label text-[11px] font-bold px-1.5 py-0.5 rounded ${rankBadge(vivaRank.get(r)!)}`}>{vivaRank.get(r)! + 1}</span>
@@ -534,6 +633,7 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
                         ) : `${r.score}/${r.maxScore} (${r.pct}%)`
                       ) : <span className="text-stone">—</span>}
                     </td>
+                    {showReached && <td className="px-4 py-3 text-center">{reachedChip(r.email)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -542,6 +642,31 @@ export function ClassResultsTab({ d, className = "" }: { d: ClassOverview; class
         </div>
       ) : (
         <Empty title="No vivas yet">Assign a viva in this classroom to view topic-wise results.</Empty>
+      )}
+
+      {demoting && classId && (
+        <DemoteModal
+          classId={classId}
+          round={pipeline?.round || 2}
+          students={picked}
+          onClose={() => setDemoting(false)}
+          onDone={() => { setDemoting(false); setUnchecked(new Set()); onPromoted?.(classId); }}
+        />
+      )}
+
+      {promoting && classId && (
+        <PromoteModal
+          classId={classId}
+          className={className}
+          pipeline={pipeline}
+          students={picked}
+          criteria={shortlist === "custom"
+            ? { rankFrom: cFrom, rankTo: cTo, minScore: cMin, manual: unchecked.size > 0 }
+            : { rankFrom: shortlist === "top5" || shortlist === "top10" ? 1 : null, rankTo: shortlist === "top5" ? 5 : shortlist === "top10" ? 10 : null,
+                minScore: shortlist === "80" ? 80 : shortlist === "70" ? 70 : null, manual: unchecked.size > 0 || shortlist === "all" }}
+          onClose={() => setPromoting(false)}
+          onDone={(r) => { setPromoting(false); setUnchecked(new Set()); onPromoted?.(r.classroom._id); }}
+        />
       )}
     </div>
   );

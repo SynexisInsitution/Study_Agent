@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Trash2, CheckCircle2, Clock, CircleDashed, School, UsersRound, FileText, Pencil, X, AlertTriangle, ChevronRight, Megaphone, Send, ListChecks, Award, CalendarClock } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
+import { PromoteBar } from "@/components/teacher/ClassPipeline";
 import { PageHeader, Stat, btn, input, errMsg } from "@/components/teacher/classrooms";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
 
@@ -34,6 +35,8 @@ export default function HomeworkDetail() {
   const [filter, setFilter] = useUrlState<(typeof FILTERS)[number]["k"]>("filter", "all");
   const [editing, setEditing] = useState(false);
   const [confirm, dialog] = useConfirm();
+  const [picked, setPicked] = useState<Set<string>>(() => new Set()); // ticked for promotion
+  const [toast, setToast] = useState("");
 
   const load = useCallback(() => api.get(`/api/homework/${id}`).then((r) => setD(r.data)).catch((e) => setError(errMsg(e, "Couldn't load"))), [id]);
   useEffect(() => { load(); }, [load]);
@@ -45,6 +48,13 @@ export default function HomeworkDetail() {
   const count = (k: (typeof FILTERS)[number]["k"]) => k === "all" ? rows.length : k === "late" ? rows.filter((r) => r.submission?.late).length : rows.filter((r) => r.status === k).length;
   const shown = filter === "all" ? rows : filter === "late" ? rows.filter((r) => r.submission?.late) : rows.filter((r) => r.status === filter);
   const pastDue = !!h.dueAt && new Date(h.dueAt) < new Date();
+  // promotion: rank by this assignment's marks (graded only)
+  const pctOf = (s: (typeof rows)[number]) => (s.submission?.marks != null && h.maxMarks ? Math.round((s.submission.marks / h.maxMarks) * 100) : null);
+  const rankOf = new Map(rows.filter((r) => pctOf(r) != null).sort((a, b) => pctOf(b)! - pctOf(a)!).map((r, i) => [r.email, i + 1]));
+  const promoteList = rows.filter((r) => picked.has(r.email)).map((r) => ({ email: r.email, name: r.name, rank: rankOf.get(r.email) ?? null, overallPct: pctOf(r) }));
+  const togglePick = (email: string) => setPicked((prev) => { const n = new Set(prev); if (n.has(email)) n.delete(email); else n.add(email); return n; });
+  const allShownPicked = shown.length > 0 && shown.every((r) => picked.has(r.email));
+  const classrooms = h.targets.filter((t) => t.kind !== "group");
 
   const del = () => confirm({ title: `Delete "${h.title}"?`, message: "All submissions are deleted too.", confirmLabel: "Delete", tone: "danger", icon: "delete",
     onConfirm: async () => { await api.delete(`/api/homework/${id}`); router.push("/teacher/assignments"); } });
@@ -99,13 +109,21 @@ export default function HomeworkDetail() {
 
       <div className="grid xl:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
         <div className="card overflow-hidden">
-          <div className="px-4 py-3 border-b border-line flex flex-wrap gap-1.5">
+          <div className="px-4 py-3 border-b border-line flex flex-wrap items-center gap-1.5">
+            {classrooms.length > 0 && (
+              <input type="checkbox" aria-label="Select all shown" checked={allShownPicked}
+                onChange={() => setPicked(allShownPicked ? new Set() : new Set(shown.map((r) => r.email)))}
+                className="mr-2 cursor-pointer accent-[#c2612e]" />
+            )}
             {FILTERS.filter((f) => f.k !== "missing" || pastDue).filter((f) => f.k !== "pending" || !pastDue).map((f) => (
               <button key={f.k} onClick={() => setFilter(f.k)} className={`font-label text-xs rounded-full border px-3 py-1.5 cursor-pointer ${filter === f.k ? "bg-char text-paper-2 border-char" : "border-line hover:border-rust"}`}>
                 {f.label} · {count(f.k)}
               </button>
             ))}
+            <PromoteBar classes={classrooms} students={promoteList} label="this assignment's marks"
+              onDone={(m) => { setPicked(new Set()); setToast(m); setTimeout(() => setToast(""), 4000); }} />
           </div>
+          {toast && <p className="px-4 py-2 text-xs bg-[#2f6f6a]/10 text-[#2f6f6a] border-b border-line">✓ {toast}</p>}
           {!shown.length ? <p className="p-6 text-sm text-stone">No students in this filter.</p> : (
             <ul className="divide-y divide-line">
               {shown.map((s) => {
@@ -125,9 +143,13 @@ export default function HomeworkDetail() {
                   </>
                 );
                 return (
-                  <li key={s.email}>
-                    {sub ? <Link href={`/teacher/assignments/${id}/${encodeURIComponent(s.email)}`} className="px-4 py-3 flex items-center gap-3 hover:bg-paper/60">{inner}</Link>
-                      : <Link href={`/teacher/students/${encodeURIComponent(s.email)}`} className="px-4 py-3 flex items-center gap-3 hover:bg-paper/60">{inner}</Link>}
+                  <li key={s.email} className="flex items-center">
+                    {classrooms.length > 0 && (
+                      <input type="checkbox" aria-label={`Select ${s.name || s.email}`} checked={picked.has(s.email)} onChange={() => togglePick(s.email)}
+                        className="ml-4 cursor-pointer accent-[#c2612e] shrink-0" />
+                    )}
+                    {sub ? <Link href={`/teacher/assignments/${id}/${encodeURIComponent(s.email)}`} className="flex-1 min-w-0 px-4 py-3 flex items-center gap-3 hover:bg-paper/60">{inner}</Link>
+                      : <Link href={`/teacher/students/${encodeURIComponent(s.email)}`} className="flex-1 min-w-0 px-4 py-3 flex items-center gap-3 hover:bg-paper/60">{inner}</Link>}
                   </li>
                 );
               })}

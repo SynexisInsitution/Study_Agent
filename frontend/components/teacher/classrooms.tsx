@@ -7,7 +7,12 @@ import Link from "next/link";
 import api from "@/lib/axios/api";
 
 export type Member = { name: string; email: string };
-export type ClassroomSummary = { _id: string; name: string; description?: string; memberCount: number; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null; kind?: "classroom" | "group"; linkedGroups?: string[]; docs?: { _id: string; fileName: string }[] };
+export type ClassroomSummary = { _id: string; name: string; description?: string; memberCount: number; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null; kind?: "classroom" | "group"; linkedGroups?: string[]; docs?: { _id: string; fileName: string }[];
+  /** round pipeline: set when this class is part of one */
+  pipelineId?: string | null; round?: number; totalRounds?: number;
+  parent?: { _id: string; name: string; round: number } | null;
+  /** later rounds formed from this class (hidden from the list, shown as badges) */
+  nextRounds?: { _id: string; name: string; round: number; students: number }[] };
 export type Classroom = { _id: string; name: string; description?: string; members: Member[]; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null; kind?: "classroom" | "group"; linkedGroups?: string[] };
 export type Doc = { _id: string; fileName: string; assignedTo?: string[]; uploadedAt?: string };
 

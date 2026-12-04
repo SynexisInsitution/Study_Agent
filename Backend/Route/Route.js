@@ -1,6 +1,7 @@
 import express from "express";
 const router = express.Router();
 import { chatStreamHandler } from "./chat/chatStreamController.js";
+import pipelineRoutes from "./pipelineRoutes.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { cacheJson } from "../middleware/responseCache.js";
 
@@ -63,6 +64,7 @@ router.use(accessRoutes);
 
 // Student groups (reusable student lists)
 router.use(groupRoutes);
+router.use(pipelineRoutes); // round pipelines: promote students to the next round
 
 // Institutions: teacher invitations and membership
 router.use(institutionRoutes);

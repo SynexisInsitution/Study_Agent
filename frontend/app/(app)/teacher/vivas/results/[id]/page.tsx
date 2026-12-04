@@ -10,6 +10,7 @@ import Link from "next/link";
 import { CheckCircle2, Clock, CircleDashed, ChevronRight, ShieldAlert, Radio, Download, Mic, Pencil, Plus, Trash2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
+import { PromoteBar } from "@/components/teacher/ClassPipeline";
 import dynamic from "next/dynamic";
 import { PageHeader, Stat, btn, errMsg } from "@/components/teacher/classrooms";
 
@@ -37,6 +38,8 @@ export default function VivaResultsPage() {
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useUrlState<"all" | Row["status"] | "flagged">("filter", "all");
+  const [picked, setPicked] = useState<Set<string>>(() => new Set()); // ticked for promotion
+  const [toast, setToast] = useState("");
 
   const load = useCallback(() => api.get(`/api/evaluation/assignments/${id}/results`).then((r) => setD(r.data)).catch((e) => setError(errMsg(e, "Couldn't load results"))), [id]);
   useEffect(() => { load(); }, [load]);
@@ -80,6 +83,12 @@ export default function VivaResultsPage() {
   const avg = done.length ? Math.round(done.reduce((n, r) => n + (r.pct || 0), 0) / done.length) : null;
   const flagged = (r: Row) => !!r.best && (r.best.tabSwitches > 0 || r.best.fullscreenExits > 0);
   const shown = filter === "all" ? rows : filter === "flagged" ? rows.filter(flagged) : rows.filter((r) => r.status === filter);
+  // rank by this viva's score (completed only)
+  const rankOf = new Map([...done].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0)).map((r, i) => [r.email, i + 1]));
+  const promoteList = rows.filter((r) => picked.has(r.email)).map((r) => ({ email: r.email, name: "", rank: rankOf.get(r.email) ?? null, overallPct: r.pct }));
+  const togglePick = (email: string) => setPicked((prev) => { const n = new Set(prev); if (n.has(email)) n.delete(email); else n.add(email); return n; });
+  const allShownPicked = shown.length > 0 && shown.every((r) => picked.has(r.email));
+  const classrooms = (d?.assignment.groups || []).filter((g) => g.kind !== "group");
   const count = (k: typeof filter) => (k === "all" ? rows.length : k === "flagged" ? rows.filter(flagged).length : rows.filter((r) => r.status === k).length);
 
   const csv = () => {
@@ -182,11 +191,19 @@ export default function VivaResultsPage() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="px-4 py-3 border-b border-line flex flex-wrap gap-1.5">
+        <div className="px-4 py-3 border-b border-line flex flex-wrap items-center gap-1.5">
+          {classrooms.length > 0 && (
+            <input type="checkbox" aria-label="Select all shown" checked={allShownPicked}
+              onChange={() => setPicked(allShownPicked ? new Set() : new Set(shown.map((r) => r.email)))}
+              className="mr-2 cursor-pointer accent-[#c2612e]" />
+          )}
           {([["all", "All"], ["completed", "Completed"], ["in_progress", "In progress"], ["not_started", "Not started"], ["flagged", "Flagged"]] as const).map(([k, l]) => (
             <button key={k} onClick={() => setFilter(k)} className={`font-label text-xs rounded-full border px-3 py-1.5 cursor-pointer ${filter === k ? "bg-char text-paper-2 border-char" : "border-line hover:border-rust"}`}>{l} · {count(k)}</button>
           ))}
+          <PromoteBar classes={classrooms} students={promoteList} label="this viva's score"
+            onDone={(m) => { setPicked(new Set()); setToast(m); setTimeout(() => setToast(""), 4000); }} />
         </div>
+        {toast && <p className="px-4 py-2 text-xs bg-[#2f6f6a]/10 text-[#2f6f6a] border-b border-line">✓ {toast}</p>}
         {!shown.length ? <p className="p-6 text-sm text-stone">No students in this filter.</p> : (
           <ul className="divide-y divide-line">
             {shown.map((r) => {
@@ -214,6 +231,10 @@ export default function VivaResultsPage() {
               );
               return (
                 <li key={r.email} className="flex items-center">
+                  {classrooms.length > 0 && (
+                    <input type="checkbox" aria-label={`Select ${r.email}`} checked={picked.has(r.email)} onChange={() => togglePick(r.email)}
+                      className="ml-4 cursor-pointer accent-[#c2612e] shrink-0" />
+                  )}
                   {r.best ? <Link href={`/teacher/vivas/${r.best.sessionId}`} className="flex-1 min-w-0 px-4 py-3 flex items-center gap-3 hover:bg-paper/60">{inner}</Link>
                     : <Link href={`/teacher/students/${encodeURIComponent(r.email)}`} className="flex-1 min-w-0 px-4 py-3 flex items-center gap-3 hover:bg-paper/60">{inner}</Link>}
                   {r.status === "in_progress" && r.best?.connected && (

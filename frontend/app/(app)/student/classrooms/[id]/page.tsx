@@ -13,6 +13,7 @@ import { Loader } from "@/components/brand/Logo";
 import StudentCalendarView from "@/components/student/StudentCalendarView";
 import { PerQuestionAnswers } from "@/components/student/StudentHomework";
 import { PdfReaderPanel } from "@/src/chat/[id]/components/PdfReaderPanel";
+import { StudentPipelineStrip, type StudentPipeline } from "@/components/teacher/ClassPipeline";
 
 type Tab = "overview" | "stream" | "assignments" | "vivas" | "docs" | "students" | "performance" | "calendar";
 
@@ -76,6 +77,9 @@ export default function StudentClassroomDetailPage() {
   const [readModal, setReadModal] = useState<{ fileId: string; sections: { _id: string; title: string; pageStart: number; pageEnd: number }[]; initialSectionId?: string } | null>(null);
   const [data, setData] = useState<ClassData | null>(null);
   const [err, setErr] = useState("");
+  // pending invite for this class → shown in place of the error, with Accept / Decline
+  const [invite, setInvite] = useState<{ _id: string; className: string; from: string; title: string; body: string; sentAt?: string } | null>(null);
+  const [answering, setAnswering] = useState<"" | "accept" | "decline">("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sending, setSending] = useState<string | null>(null);
 
@@ -84,13 +88,17 @@ export default function StudentClassroomDetailPage() {
   const [uploadingHw, setUploadingHw] = useState("");
   const [hwMsg, setHwMsg] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement>(null);
+  const [pipeline, setPipeline] = useState<StudentPipeline | null>(null);
   const targetHw = useRef("");
 
   const load = useCallback(() => {
     if (!id) return;
     api.get(`/api/student/classrooms/${id}/overview`)
-      .then((r) => { setData(r.data); setErr(""); })
-      .catch((e) => setErr(e?.response?.data?.message || "Couldn't load classroom"));
+      .then((r) => { setData(r.data); setPipeline(r.data.pipeline || null); setErr(""); })
+      .catch((e) => {
+        setInvite(e?.response?.data?.invite || null);
+        setErr(e?.response?.data?.message || "Couldn't load classroom");
+      });
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
@@ -133,11 +141,51 @@ export default function StudentClassroomDetailPage() {
     }
   };
 
+  const respond = async (accept: boolean) => {
+    if (!invite) return;
+    setAnswering(accept ? "accept" : "decline");
+    try {
+      await api.post(`/api/notifications/${invite._id}/respond`, { accept });
+      window.dispatchEvent(new Event("sidebarRefresh")); // sidebar classes + bell
+      if (accept) { setInvite(null); setErr(""); load(); }
+      else router.push("/student/classrooms");
+    } catch (e) {
+      setErr((e as { response?: { data?: { message?: string } } })?.response?.data?.message || "Couldn't respond to the invitation");
+      setInvite(null);
+    } finally { setAnswering(""); }
+  };
+
   if (err) {
     return (
       <div className="max-w-4xl mx-auto px-6 py-12 space-y-4">
         <Link href="/student/classrooms" className="text-xs font-label text-rust inline-flex items-center gap-1 hover:underline"><ArrowLeft size={13} /> Back to classes</Link>
-        <div className="card p-6 text-sm text-rust">{err}</div>
+        {invite ? (
+          <div className="card p-6 sm:p-8 max-w-lg mx-auto text-center space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-full bg-rust/10 text-rust flex items-center justify-center"><Users size={22} /></div>
+            <div>
+              <p className="font-label text-[11px] uppercase tracking-[0.15em] text-stone">Class invitation</p>
+              <h2 className="font-label font-bold text-xl mt-1">{invite.className || "New class"}</h2>
+              <p className="text-sm text-stone mt-1">
+                {invite.from ? <>From <span className="text-char">{invite.from}</span></> : null}
+                {invite.sentAt ? ` · ${new Date(invite.sentAt).toLocaleDateString()}` : ""}
+              </p>
+            </div>
+            {invite.body && <p className="text-sm bg-paper border border-line rounded-lg px-4 py-3 text-left">{invite.body}</p>}
+            <p className="text-xs text-stone">Accept to see this class&apos;s stream, vivas, assignments and docs.</p>
+            <div className="flex justify-center gap-2 pt-1">
+              <button type="button" onClick={() => respond(false)} disabled={!!answering}
+                className="font-label text-sm rounded-lg border border-line px-5 py-2 hover:border-rust hover:text-rust disabled:opacity-40 cursor-pointer">
+                {answering === "decline" ? "Declining…" : "Decline"}
+              </button>
+              <button type="button" onClick={() => respond(true)} disabled={!!answering}
+                className="font-label text-sm rounded-lg bg-rust text-white px-5 py-2 hover:bg-rust-dark disabled:opacity-40 cursor-pointer">
+                {answering === "accept" ? "Joining…" : "Accept & join"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="card p-6 text-sm text-rust">{err}</div>
+        )}
       </div>
     );
   }
@@ -161,6 +209,7 @@ export default function StudentClassroomDetailPage() {
             <h1 className="font-label font-bold text-3xl tracking-tight">{classroom.name}</h1>
             <p className="text-sm text-stone mt-1">{classroom.teacher} · <span className="inline-flex items-center gap-1"><Users size={13} /> {classroom.students} students</span></p>
             {classroom.description && <p className="text-sm text-stone mt-1 max-w-2xl">{classroom.description}</p>}
+            {pipeline && <div className="mt-3"><StudentPipelineStrip p={pipeline} /></div>}
           </div>
           <div className="card px-4 py-2.5 flex items-center gap-4">
             <div>

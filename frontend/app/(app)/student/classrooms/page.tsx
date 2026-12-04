@@ -17,6 +17,7 @@ type Classroom = {
   assignmentsCount: number;
   pendingCount: number;
   avgMarks: number | null;
+  round?: number | null; // set when the class is part of a round pipeline
 };
 
 const COLORS = ["#c4622d", "#2f6f6a", "#6b5ca5", "#d9a441", "#1c1a17"];
@@ -56,7 +57,10 @@ export default function StudentClassroomsPage() {
             <Link key={c._id} href={`/student/classrooms/${c._id}`} className="card overflow-hidden hover:border-rust/40 transition group flex flex-col">
               <div className="h-24 px-5 py-4 text-white flex flex-col justify-between" style={{ background: `linear-gradient(135deg, ${COLORS[i % COLORS.length]}, ${COLORS[i % COLORS.length]}cc)` }}>
                 <p className="font-semibold text-lg truncate group-hover:underline">{c.name}</p>
-                <p className="text-xs opacity-90 truncate">{c.teacher}</p>
+                <p className="text-xs opacity-90 truncate">
+                  {c.teacher}
+                  {c.round ? <span className="ml-2 font-label rounded-full bg-white/20 px-2 py-0.5">Round {c.round}</span> : null}
+                </p>
               </div>
               <div className="p-4 flex-1 flex flex-col justify-between gap-4">
                 {c.description ? <p className="text-xs text-stone line-clamp-2">{c.description}</p> : <p className="text-xs text-stone">Classroom</p>}
