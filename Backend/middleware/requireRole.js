@@ -1,27 +1,15 @@
 import User from "../models/user.js";
+import { userCache, remember } from "../services/cache.js";
 
 /**
  * Loads the current user from the DB (tokens issued before roles existed have
  * no role claim) and allows the request only for the given roles.
  * Sets req.dbUser for downstream handlers.
  */
-// Short in-memory cache so teacher routes don't hit Mongo for the user on every call.
-// Per-process and 60s TTL: role/institution changes show up within a minute.
-const USER_TTL_MS = 60_000;
-const userCache = new Map(); // userId -> { user, at }
-export const invalidateUserCache = (userId) => userCache.delete(String(userId));
-
-async function loadUser(userId) {
-  const key = String(userId || "");
-  const hit = userCache.get(key);
-  if (hit && Date.now() - hit.at < USER_TTL_MS) return hit.user;
-  const user = await User.findById(userId).lean();
-  if (user) {
-    if (userCache.size > 10_000) userCache.clear(); // simple bound
-    userCache.set(key, { user, at: Date.now() });
-  }
-  return user;
-}
+// Users are cached in the shared LRU (60s TTL) so teacher routes don't hit Mongo
+// on every request. Role/institution changes call invalidateUserCache().
+export const invalidateUserCache = (userId) => userCache.del(String(userId));
+const loadUser = (userId) => remember(userCache, String(userId || ""), () => User.findById(userId).lean());
 
 export const requireRole = (...roles) => async (req, res, next) => {
   try {

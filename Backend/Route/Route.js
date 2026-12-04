@@ -1,6 +1,14 @@
 import express from "express";
 const router = express.Router();
 import { chatStreamHandler } from "./chat/chatStreamController.js";
+import { rateLimit } from "../middleware/rateLimit.js";
+import { cacheJson } from "../middleware/responseCache.js";
+
+// Per-user limits: chat is expensive (LLM), everything else gets a generous cap.
+const chatLimit = rateLimit({ name: "chat", windowMs: 60_000, max: 20, message: "You're sending messages too fast. Please wait a moment." });
+const apiLimit = rateLimit({ name: "api", windowMs: 60_000, max: 300 });
+// Heavy dashboards: same user, same URL within 30s gets the cached response.
+const dashboardCache = cacheJson(30_000);
 import { getChatHistory } from "./chat/chatHistoryController.js";
 import { 
   getChatSessions, 
@@ -35,6 +43,8 @@ router.use("/auth", authRoutes);
 
 console.log('auth calling');
 router.use(verifyToken);
+router.use(apiLimit);
+router.get(["/teacher/overview", "/student/overview", "/student/docs"], dashboardCache);
 
 // File storage endpoints (S3-backed)
 router.use(fileRoutes);
@@ -72,7 +82,7 @@ router.use(assignmentRoutes);
 router.use(evaluationRoutes);
 
 // Chat streaming
-router.post("/chat-stream", chatStreamHandler);
+router.post("/chat-stream", chatLimit, chatStreamHandler);
 
 // Chat history — GET /api/chat/:chatId/history?page=1&limit=50
 router.get("/chat/:chatId/history", getChatHistory);

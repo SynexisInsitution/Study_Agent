@@ -1,4 +1,5 @@
 import { model, groundedModel } from "./chatbotGraph.js";
+import { chatContextCache, remember } from "../../services/cache.js";
 import ChatMessage from "../../models/chatMessage.js";
 import ChatSession from "../../models/chatSession.js";
 import ChatContext from "../../models/ChatContextSchema.js";
@@ -71,16 +72,8 @@ function renderChunks(chunks) {
 
 // The workspace overview runs many queries; cache it briefly per user so every
 // "hi" / follow-up in General Chat does not rebuild it.
-const GLOBAL_CTX_TTL_MS = 60_000;
-const globalCtxCache = new Map(); // `${kind}:${userId}` -> { text, at }
-async function cachedGlobalContext(kind, userId, build) {
-  const key = `${kind}:${userId}`;
-  const hit = globalCtxCache.get(key);
-  if (hit && Date.now() - hit.at < GLOBAL_CTX_TTL_MS) return hit.text;
-  const text = await build(userId);
-  if (globalCtxCache.size > 5_000) globalCtxCache.clear();
-  globalCtxCache.set(key, { text, at: Date.now() });
-  return text;
+function cachedGlobalContext(kind, userId, build) {
+  return remember(chatContextCache, `${kind}:${userId}`, () => build(userId));
 }
 
 async function buildStudentGlobalContext(userId) {

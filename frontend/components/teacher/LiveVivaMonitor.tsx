@@ -46,7 +46,8 @@ export default function LiveVivaMonitor({ assignmentId, sessionId, email, onClos
   const [hasVideo, setHasVideo] = useState(false);
   const [muted, setMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const closeRef = useRef(onClose); closeRef.current = onClose;
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
 
   useEffect(() => {
     let stop = false;
@@ -66,10 +67,7 @@ export default function LiveVivaMonitor({ assignmentId, sessionId, email, onClos
 
   // Live-only WebRTC video receiver (zero video stored on server)
   useEffect(() => {
-    if (!l?.connected || done) {
-      setHasVideo(false);
-      return;
-    }
+    if (!l?.connected || done) return;
     let closed = false;
     let pc: RTCPeerConnection | null = null;
     const ws = new WebSocket(`${liveVivaUrl(sessionId)}&role=monitor`);
@@ -200,7 +198,7 @@ export default function LiveVivaMonitor({ assignmentId, sessionId, email, onClos
               {l?.connected && !done && (
                 <div className="rounded-xl overflow-hidden border border-neutral-800 bg-black relative aspect-video">
                   <video ref={videoRef} autoPlay playsInline muted={muted} className="w-full h-full object-cover" />
-                  {!hasVideo && (
+                  {!(hasVideo && l?.connected && !done) && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-neutral-500 text-xs gap-1.5">
                       <Video size={18} />
                       <span>Waiting for student camera…</span>

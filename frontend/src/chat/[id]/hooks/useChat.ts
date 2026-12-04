@@ -177,6 +177,16 @@ export function useChat(id: string, ctx: ChatContextParams) {
         ...(section?.id && { sectionId: section.id }),
       });
 
+      // Rate-limited or other non-stream error: show the server's message in the chat
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        const msg = response.status === 429
+          ? (data?.message || "You're sending messages too fast. Please wait a moment.")
+          : (data?.message || "Something went wrong. Please try again.");
+        setMessages((prev) => [...prev, { role: "assistant", content: `⚠️ ${msg}` }]);
+        return;
+      }
+
       const reader = response.body?.getReader();
       const decoder = new TextDecoder();
       if (!reader) return;

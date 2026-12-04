@@ -46,7 +46,8 @@
     "wink-eng-lite-web-model": "^1.8.1",
     "wink-nlp": "^2.4.0",
     "ws": "^8.23.0",
-    "compression": "^1.8.1"
+    "compression": "^1.8.1",
+    "redis": "^5.8.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
