@@ -5,8 +5,11 @@ import { Radio, RefreshCw, Mic, Clock, WifiOff, School, LayoutGrid, List, Search
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, btn } from "@/components/teacher/classrooms";
-import LiveVivaMonitor from "@/components/teacher/LiveVivaMonitor";
+import dynamic from "next/dynamic";
 import LiveStudentTile, { type LiveGridSession } from "@/components/teacher/LiveStudentTile";
+import { usePolling } from "@/lib/usePolling";
+
+const LiveVivaMonitor = dynamic(() => import("@/components/teacher/LiveVivaMonitor"), { ssr: false });
 
 type ClassOpt = { _id: string; name: string };
 
@@ -31,11 +34,8 @@ export default function TeacherLiveVivasPage() {
       .finally(() => setRefreshing(false));
   }, []);
 
-  useEffect(() => {
-    load();
-    const t = setInterval(() => load(false), 3000);
-    return () => clearInterval(t);
-  }, [load]);
+  useEffect(() => { const t = setTimeout(() => load(), 0); return () => clearTimeout(t); }, [load]);
+  usePolling(() => load(false), 3000); // paused while the tab is hidden
 
   const shown = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -124,7 +124,7 @@ export default function TeacherLiveVivasPage() {
             <div key={s.sessionId} className="p-4 flex flex-wrap items-center gap-4">
               {s.studentPicture ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={s.studentPicture} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-full object-cover shrink-0" />
+                <img loading="lazy" decoding="async" src={s.studentPicture} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-full object-cover shrink-0" />
               ) : (
                 <span className={`w-10 h-10 rounded-full font-label text-sm flex items-center justify-center shrink-0 ${s.connected ? "bg-red-500/10 text-red-500" : "bg-line text-stone"}`}>
                   {(s.studentName || s.studentEmail)[0]?.toUpperCase()}

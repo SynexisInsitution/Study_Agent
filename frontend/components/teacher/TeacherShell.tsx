@@ -297,7 +297,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
         </button>
         {user?.profilePicture ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={user.profilePicture} alt={user.name || "Profile"} referrerPolicy="no-referrer" className="w-9 h-9 border border-line object-cover" />
+          <img loading="lazy" decoding="async" src={user.profilePicture} alt={user.name || "Profile"} referrerPolicy="no-referrer" className="w-9 h-9 border border-line object-cover" />
         ) : (
           <span className="w-9 h-9 border border-line flex items-center justify-center font-label text-sm">{(user?.name || "T")[0]}</span>
         )}

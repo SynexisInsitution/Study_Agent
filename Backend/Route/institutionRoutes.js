@@ -1,7 +1,7 @@
 import express from "express";
 import User from "../models/user.js";
 import { Institution, TeacherInvite } from "../models/institution.js";
-import { requireRole } from "../middleware/requireRole.js";
+import { requireRole, invalidateUserCache } from "../middleware/requireRole.js";
 import { hashToken, newToken, INVITE_TTL_DAYS } from "../services/inviteService.js";
 import { sendTeacherInviteEmail } from "../services/emailService.js";
 
@@ -53,12 +53,10 @@ router.post("/institutions/invites", isAdmin, async (req, res) => {
     if (emails.length > 100) return res.status(400).json({ success: false, message: "Max 100 invites at once" });
 
     const memberEmails = new Set(institution.teachers.map((t) => t.email));
-    const results = [];
-
-    for (const email of emails) {
+    // Each email is independent, so run them in parallel (max 100)
+    const results = await Promise.all(emails.map(async (email) => {
       if (memberEmails.has(email)) {
-        results.push({ email, status: "already_member" });
-        continue;
+        return { email, status: "already_member" };
       }
       // Replace any older pending invite for this email
       await TeacherInvite.updateMany(
@@ -74,8 +72,8 @@ router.post("/institutions/invites", isAdmin, async (req, res) => {
         expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000),
       });
       const mail = await sendTeacherInviteEmail(email, req.dbUser.name, institution.name, raw);
-      results.push({ email, status: mail.success ? "sent" : "created_email_failed" });
-    }
+      return { email, status: mail.success ? "sent" : "created_email_failed" };
+    }));
 
     res.status(201).json({ success: true, results });
   } catch (err) {
@@ -116,6 +114,7 @@ router.delete("/institutions/teachers/:userId", isAdmin, async (req, res) => {
       { _id: req.params.userId, institutionId: institution._id },
       { institutionId: null }
     );
+    invalidateUserCache(req.params.userId);
     res.json({ success: true });
   } catch (err) {
     console.error("Remove teacher error:", err);

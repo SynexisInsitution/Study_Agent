@@ -70,8 +70,8 @@ export default function ClassroomsPage() {
         <>
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {shown.map((c) => (
-            <Link key={c._id} href={`/teacher/classrooms/${c._id}`} className="group card p-6 hover:border-rust transition-colors">
-              <div className="flex items-start justify-between gap-3">
+            <Link key={c._id} href={`/teacher/classrooms/${c._id}`} className="group card min-w-0 p-6 hover:border-rust transition-colors">
+              <div className="flex items-start justify-between gap-3 min-w-0">
                 <h2 className="font-semibold text-lg truncate group-hover:text-rust">{c.name}</h2>
                 <span className="flex items-center gap-1.5 shrink-0">
                   <span className="font-label text-xs rounded-full bg-paper px-2.5 py-1 flex items-center gap-1"><Users size={12} /> {c.memberCount}</span>

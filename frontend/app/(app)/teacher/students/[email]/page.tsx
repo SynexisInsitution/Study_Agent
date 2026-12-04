@@ -182,7 +182,7 @@ export default function StudentProfilePage() {
       <div className="mt-6 card p-5 flex flex-wrap items-center gap-5">
         {p.student.profilePicture ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={p.student.profilePicture} alt="" referrerPolicy="no-referrer" className="w-14 h-14 border border-line object-cover" />
+          <img loading="lazy" decoding="async" src={p.student.profilePicture} alt="" referrerPolicy="no-referrer" className="w-14 h-14 border border-line object-cover" />
         ) : (
           <span className="w-14 h-14 border border-line flex items-center justify-center font-label text-xl">{name[0]?.toUpperCase()}</span>
         )}

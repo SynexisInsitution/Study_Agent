@@ -253,15 +253,15 @@ router.post("/access/:fileId/sections/merge", async (req, res) => {
       const mode = hit.reduce((m, x) => (RANK[x.mode] > RANK[m] ? x.mode : m), "see");
       a.sections = [...a.sections.filter((x) => !ids.includes(String(x.sectionId))), { sectionId: merged._id, mode }];
       a.overrides = (a.overrides || []).filter((o) => !ids.includes(String(o.sectionId)));
-      await a.save();
     }
+    if (assigns.length) await ClassDocAssignment.bulkWrite(assigns.map((a) => ({ updateOne: { filter: { _id: a._id }, update: { $set: { sections: a.sections, overrides: a.overrides } } } })));
     const grants = await SectionGrant.find({ fileId: String(file._id), "sections.sectionId": { $in: ids } });
     for (const g of grants) {
       const hit = g.sections.filter((x) => ids.includes(String(x.sectionId)));
       const mode = hit.reduce((m, x) => (RANK[x.mode] > (RANK[m] || 0) ? x.mode : m), hit[0].mode);
       g.sections = [...g.sections.filter((x) => !ids.includes(String(x.sectionId))), { sectionId: merged._id, mode }];
-      await g.save();
     }
+    if (grants.length) await SectionGrant.bulkWrite(grants.map((g) => ({ updateOne: { filter: { _id: g._id }, update: { $set: { sections: g.sections } } } })));
     await PermissionSection.deleteMany({ _id: { $in: ids } });
     res.json({ success: true, section: merged });
   } catch (err) {

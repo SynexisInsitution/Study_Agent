@@ -10,8 +10,10 @@ import Link from "next/link";
 import { CheckCircle2, Clock, CircleDashed, ChevronRight, ShieldAlert, Radio, Download, Mic, Pencil, Plus, Trash2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
-import LiveVivaMonitor from "@/components/teacher/LiveVivaMonitor";
+import dynamic from "next/dynamic";
 import { PageHeader, Stat, btn, errMsg } from "@/components/teacher/classrooms";
+
+const LiveVivaMonitor = dynamic(() => import("@/components/teacher/LiveVivaMonitor"), { ssr: false });
 
 type Attempt = { sessionId: string; userEmail: string; status: string; connected?: boolean; totalScore: number | null; maxScore: number | null; fullscreenExits: number; tabSwitches: number; startedAt: string; completedAt: string | null };
 type Data = {

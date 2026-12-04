@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { PARSE_POLL_MS } from "../constants";
 import { getOverview } from "../services";
 import type { GrantByEmail, MySection, Section } from "../types";
+import { usePolling } from "@/lib/usePolling";
 
 export function useManageAccess(fileId: string) {
   const [loading, setLoading] = useState(true);
@@ -54,11 +55,7 @@ export function useManageAccess(fileId: string) {
 
   // Poll (silently) while any owner section is still parsing.
   const anyParsing = sections.some((s) => s.parseStatus === "parsing");
-  useEffect(() => {
-    if (!isOwner || !anyParsing) return;
-    const t = setInterval(() => load(true), PARSE_POLL_MS);
-    return () => clearInterval(t);
-  }, [isOwner, anyParsing, load]);
+  usePolling(() => load(true), PARSE_POLL_MS, !!isOwner && anyParsing);
 
   return {
     loading, error, setError,

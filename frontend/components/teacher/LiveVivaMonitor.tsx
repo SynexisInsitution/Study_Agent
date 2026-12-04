@@ -54,7 +54,7 @@ export default function LiveVivaMonitor({ assignmentId, sessionId, email, onClos
       .then((r) => { if (!stop) { setD(r.data); setErr(""); } })
       .catch(() => !stop && setErr("Could not load live view"));
     load();
-    const t = setInterval(load, 2000);
+    const t = setInterval(() => { if (!document.hidden) load(); }, 2000); // skip while tab hidden
     const esc = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     window.addEventListener("keydown", esc);
     return () => { stop = true; clearInterval(t); window.removeEventListener("keydown", esc); };

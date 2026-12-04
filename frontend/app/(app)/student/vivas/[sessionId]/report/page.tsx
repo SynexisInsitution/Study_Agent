@@ -135,7 +135,7 @@ export default function StudentVivaReportPage() {
         <div className="flex items-start gap-3.5 min-w-0 flex-1">
           {d.student.picture
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={d.student.picture} alt="" referrerPolicy="no-referrer" className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover shrink-0" />
+            ? <img loading="lazy" decoding="async" src={d.student.picture} alt="" referrerPolicy="no-referrer" className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover shrink-0" />
             : <span className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-rust/10 text-rust flex items-center justify-center font-label text-lg sm:text-xl shrink-0">{d.student.name[0]?.toUpperCase()}</span>}
           <div className="min-w-0 flex-1">
             <p className="font-semibold text-base sm:text-lg truncate">{d.student.name}</p>

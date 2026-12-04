@@ -1,6 +1,5 @@
 // API calls + sheet parsing for the student-groups feature module.
 
-import { readSheet } from "read-excel-file/browser";
 import { API_URL, EMAIL_HEADER_RE, EMAIL_RE, NAME_HEADER_RE } from "../constants";
 import type { Group, GroupInput, GroupSummary, ImportResult, GroupMember } from "../types";
 
@@ -96,6 +95,7 @@ export async function parseStudentSheet(file: File): Promise<ImportResult> {
   if (file.name.toLowerCase().endsWith(".csv")) {
     grid = parseCsv(await file.text());
   } else {
+    const { readSheet } = await import("read-excel-file/browser"); // loaded on demand
     const data = await readSheet(file);
     grid = data.map((r) => r.map((c) => (c == null ? "" : String(c))));
   }

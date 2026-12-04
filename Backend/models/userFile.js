@@ -15,6 +15,8 @@ const userFileSchema = new mongoose.Schema(
 
 // Files shared with a student are looked up by email in assignedTo
 userFileSchema.index({ assignedTo: 1 });
+// Delete checks whether other entries still share the S3 object
+userFileSchema.index({ s3Key: 1 });
 
 const UserFile = mongoose.model("UserFile", userFileSchema);
 export default UserFile;

@@ -5,6 +5,7 @@ import StudentGroup from "../../models/studentGroup.js";
 import { Institution } from "../../models/institution.js";
 import { OAuth2Client } from "google-auth-library";
 import { verifyToken } from "../../middleware/authMiddleware.js";
+import { invalidateUserCache } from "../../middleware/requireRole.js";
 import { acceptInvite, findValidInvite } from "../../services/inviteService.js";
 
 const router = express.Router();
@@ -123,6 +124,7 @@ router.post("/role", verifyToken, async (req, res) => {
     }
 
     await user.save();
+    invalidateUserCache(user._id);
     res.status(200).json(authResponse(user));
   } catch (error) {
     console.error("Set role error:", error);

@@ -6,6 +6,7 @@ import {
   ArrowLeft, Search, Loader2, BookOpen, AlertCircle,
   Play, Map, CreditCard, X, RotateCcw, ZoomIn, ZoomOut, EyeOff, Eye, Maximize2, ChevronRight, ChevronDown, List
 } from "lucide-react";
+import { usePolling } from "@/lib/usePolling";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Topic = {
@@ -652,11 +653,7 @@ export default function TopicBrowserPage() {
     fetchTopics();
   }, [fileId, fetchProgress, fetchTopics]);
 
-  useEffect(() => {
-    if (!isProcessing) return;
-    const interval = setInterval(fetchProgress, 2000);
-    return () => clearInterval(interval);
-  }, [isProcessing, fetchProgress]);
+  usePolling(fetchProgress, 3000, isProcessing); // was 2s, and ran in background tabs
 
   const fileName = progress?.fileName || "Document";
 

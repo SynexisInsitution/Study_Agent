@@ -31,6 +31,20 @@ app.use(
   })
 );
 
+// gzip JSON responses. Skips SSE (chat streaming) so tokens are not buffered.
+// Loaded optionally so the server still boots before `npm install` is run.
+const compression = (await import("compression").catch(() => null))?.default;
+if (compression) {
+  app.use(compression({
+    filter: (req, res) =>
+      !String(res.getHeader("Content-Type") || "").includes("text/event-stream") &&
+      !req.headers.accept?.includes("text/event-stream") &&
+      compression.filter(req, res),
+  }));
+} else {
+  console.warn("compression not installed — run `npm install` in Backend");
+}
+
 app.use(express.json());
 
 app.use("/api", apiRoutes);

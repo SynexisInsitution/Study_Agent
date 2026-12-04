@@ -369,7 +369,7 @@ export default function StudentShell({ children }: { children: React.ReactNode }
         </button>
         {user?.profilePicture ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={user.profilePicture} alt={user.name || "Profile"} referrerPolicy="no-referrer" className="w-9 h-9 border border-line object-cover rounded-md" />
+          <img loading="lazy" decoding="async" src={user.profilePicture} alt={user.name || "Profile"} referrerPolicy="no-referrer" className="w-9 h-9 border border-line object-cover rounded-md" />
         ) : (
           <span className="w-9 h-9 border border-line rounded-md flex items-center justify-center font-label text-sm">{(user?.name || "S")[0]}</span>
         )}

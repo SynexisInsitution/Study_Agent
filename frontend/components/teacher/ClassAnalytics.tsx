@@ -79,7 +79,7 @@ function Kpi({ label, value, sub, icon }: { label: string; value: React.ReactNod
 export function Avatar({ s, size = 32 }: { s: { name: string; email: string; picture?: string | null }; size?: number }) {
   return s.picture ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={s.picture} alt="" referrerPolicy="no-referrer" className="rounded-full object-cover shrink-0" style={{ width: size, height: size }} />
+    <img loading="lazy" decoding="async" src={s.picture} alt="" referrerPolicy="no-referrer" className="rounded-full object-cover shrink-0" style={{ width: size, height: size }} />
   ) : (
     <span className="rounded-full bg-rust/10 text-rust flex items-center justify-center font-label text-xs shrink-0" style={{ width: size, height: size }}>
       {(s.name || s.email)[0]?.toUpperCase()}

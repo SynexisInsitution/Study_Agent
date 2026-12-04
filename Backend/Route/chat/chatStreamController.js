@@ -1,4 +1,4 @@
-import { model } from "./chatbotGraph.js";
+import { model, groundedModel } from "./chatbotGraph.js";
 import ChatMessage from "../../models/chatMessage.js";
 import ChatSession from "../../models/chatSession.js";
 import ChatContext from "../../models/ChatContextSchema.js";
@@ -67,6 +67,20 @@ function renderChunks(chunks) {
       return `[Source ${i + 1}${tags ? " · " + tags : ""}] ${c.title}\n${c.content || ""}`;
     })
     .join("\n\n");
+}
+
+// The workspace overview runs many queries; cache it briefly per user so every
+// "hi" / follow-up in General Chat does not rebuild it.
+const GLOBAL_CTX_TTL_MS = 60_000;
+const globalCtxCache = new Map(); // `${kind}:${userId}` -> { text, at }
+async function cachedGlobalContext(kind, userId, build) {
+  const key = `${kind}:${userId}`;
+  const hit = globalCtxCache.get(key);
+  if (hit && Date.now() - hit.at < GLOBAL_CTX_TTL_MS) return hit.text;
+  const text = await build(userId);
+  if (globalCtxCache.size > 5_000) globalCtxCache.clear();
+  globalCtxCache.set(key, { text, at: Date.now() });
+  return text;
 }
 
 async function buildStudentGlobalContext(userId) {
@@ -429,7 +443,7 @@ async function buildSystemPrompt({ userId, message, fileId, access, conversation
   if (!fileId || !access) {
     const actor = userId ? await User.findById(userId).select("role").lean() : null;
     if (actor && (actor.role === "teacher" || actor.role === "institution_admin")) {
-      const teacherCtx = await buildTeacherGlobalContext(userId);
+      const teacherCtx = await cachedGlobalContext("teacher", userId, buildTeacherGlobalContext);
       return [...header, teacherCtx, `
 ## YOUR RULES
 1. You are the teacher's **Class & Student Performance Analytics Assistant** on Synexis.
@@ -440,7 +454,7 @@ async function buildSystemPrompt({ userId, message, fileId, access, conversation
 `].filter(Boolean).join("\n");
     }
 
-    const studentCtx = await buildStudentGlobalContext(userId);
+    const studentCtx = await cachedGlobalContext("student", userId, buildStudentGlobalContext);
     return [...header, studentCtx, `
 ## YOUR RULES
 1. You are the student's **Performance & Study Overview Assistant**. Focus on their classrooms, viva marks and per-question missed points, written assignment grades and teacher feedback, weak topics, deadlines, study planning, and which books/sections they have access to.
@@ -672,7 +686,7 @@ export const chatStreamHandler = async (req, res) => {
     }
 
     // ─── Stream LLM response ──────────────────────────────────────────────
-    const stream = await model.stream(messages, { ...lf, runName: "chat_reply" });
+    const stream = await (resolvedFileId ? groundedModel : model).stream(messages, { ...lf, runName: "chat_reply" });
     let assistantText = "";
 
     for await (const chunk of stream) {

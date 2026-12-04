@@ -210,7 +210,7 @@ export default function ProfilePage() {
           <div className="rounded-xl border border-gray-800 bg-gradient-to-br from-gray-950 to-gray-900 p-6 sm:p-8 flex items-center gap-6 shadow-xl">
             {userProfile.profilePicture ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img 
+              <img loading="lazy" decoding="async" 
                 src={userProfile.profilePicture} 
                 alt="Profile" 
                 className="w-20 h-20 rounded-full border-2 border-purple-500 shadow-lg object-cover"

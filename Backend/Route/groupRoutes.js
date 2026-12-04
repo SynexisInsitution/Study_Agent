@@ -237,9 +237,11 @@ async function propagateGroup(group, beforeMembers, userId) {
   const removed = [...was].filter((e) => !now.has(e));
   if (!added.length && !removed.length) return;
   const classes = await StudentGroup.find({ ownerId: String(userId), kind: { $ne: "group" }, linkedGroups: String(group._id) });
+  const otherIds = [...new Set(classes.flatMap((c) => c.linkedGroups.filter((g) => g !== String(group._id))))];
+  const othersAll = otherIds.length ? await StudentGroup.find({ _id: { $in: otherIds } }).select("members").lean() : [];
+  const membersById = new Map(othersAll.map((o) => [String(o._id), o.members.map((m) => m.email)]));
   for (const c of classes) {
-    const others = await StudentGroup.find({ _id: { $in: c.linkedGroups.filter((g) => g !== String(group._id)) } }).select("members").lean();
-    const keep = new Set(others.flatMap((o) => o.members.map((m) => m.email)));
+    const keep = new Set(c.linkedGroups.filter((g) => g !== String(group._id)).flatMap((g) => membersById.get(g) || []));
     const prev = c.members.map((m) => ({ name: m.name, email: m.email }));
     const have = new Set(c.members.map((m) => m.email));
     c.members = [

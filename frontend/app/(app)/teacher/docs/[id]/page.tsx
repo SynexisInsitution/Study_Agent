@@ -12,6 +12,7 @@ import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms"
 import { DocStatus } from "@/components/teacher/DocsLibrary";
 import { useServerPage } from "@/components/ui/Pager";
 import ClassSectionMatrix from "@/components/teacher/ClassSectionMatrix";
+import { usePolling } from "@/lib/usePolling";
 
 type Mode = "assign" | "full" | "see";
 type Section = { _id: string; title: string; pageStart: number; pageEnd: number; parseStatus: string; parseProgress?: number; topicCount?: number; topics: { title: string; summary: string; subtopics: string[] }[] };
@@ -95,11 +96,7 @@ export default function DocPage() {
   }, [acc.loading, acc.page, acc.pages, loadAccess]);
 
   // poll while sections are parsing
-  useEffect(() => {
-    if (!d?.sectionStats.parsing) return;
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
-  }, [d, load]);
+  usePolling(load, 5000, !!d?.sectionStats.parsing);
 
 
   if (error) return <div className="p-6"><p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p></div>;
