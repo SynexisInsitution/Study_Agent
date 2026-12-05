@@ -2,6 +2,7 @@ import express from "express";
 const router = express.Router();
 import { chatStreamHandler } from "./chat/chatStreamController.js";
 import pipelineRoutes from "./pipelineRoutes.js";
+import { ROUNDS_ENABLED } from "../services/features.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { cacheJson } from "../middleware/responseCache.js";
 
@@ -64,7 +65,7 @@ router.use(accessRoutes);
 
 // Student groups (reusable student lists)
 router.use(groupRoutes);
-router.use(pipelineRoutes); // round pipelines: promote students to the next round
+if (ROUNDS_ENABLED) router.use(pipelineRoutes); // round pipelines (ROUNDS_ENABLED in .env)
 
 // Institutions: teacher invitations and membership
 router.use(institutionRoutes);

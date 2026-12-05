@@ -14,6 +14,7 @@ import { Homework, HomeworkSubmission } from "../models/homework.js";
 import Announcement from "../models/announcement.js";
 import ClassEvent from "../models/classEvent.js";
 import StreamComment from "../models/streamComment.js";
+import { ROUNDS_ENABLED, roundsVisibleFilter } from "../services/features.js";
 
 const router = express.Router();
 const isId = (v) => mongoose.isValidObjectId(v);
@@ -56,7 +57,7 @@ async function studentPipeline(c, email) {
 /** Helper: joined (non-pending, non-archived) classrooms for this student. */
 async function joinedClassrooms(email) {
   const [groups, pending] = await Promise.all([
-    StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).lean(),
+    StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true }, ...roundsVisibleFilter() }).lean(),
     Notification.find({ email, type: "class_invite", status: "pending" }).select("data").lean(),
   ]);
   const pendingIds = new Set(pending.map((p) => String(p.data?.groupId)));
@@ -182,8 +183,8 @@ router.get("/student/overview", async (req, res) => {
       return {
         _id: cid,
         name: c.name,
-        round: c.pipelineId ? c.round || 1 : null,
-        pipelineId: c.pipelineId || null,
+        round: ROUNDS_ENABLED && c.pipelineId ? c.round || 1 : null,
+        pipelineId: ROUNDS_ENABLED ? c.pipelineId || null : null,
         description: c.description || "",
         teacher: ownerBy[c.ownerId]?.name || "Teacher",
         teacherPicture: ownerBy[c.ownerId]?.profilePicture || null,
@@ -246,7 +247,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
       });
     }
 
-    const c = await StudentGroup.findOne({ _id: req.params.id, kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).lean();
+    const c = await StudentGroup.findOne({ _id: req.params.id, kind: { $ne: "group" }, "members.email": email, archived: { $ne: true }, ...roundsVisibleFilter() }).lean();
     if (!c) return res.status(404).json({ success: false, message: "Classroom not found" });
 
     const cid = String(c._id);
@@ -407,7 +408,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
       .map((m) => ({ name: m.name || "", email: m.email }))
       .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
 
-    const pipeline = await studentPipeline(c, email);
+    const pipeline = ROUNDS_ENABLED ? await studentPipeline(c, email) : null;
 
     res.json({
       success: true,

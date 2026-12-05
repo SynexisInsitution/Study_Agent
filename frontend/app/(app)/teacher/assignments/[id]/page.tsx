@@ -11,6 +11,7 @@ import { Loader } from "@/components/brand/Logo";
 import { PromoteBar } from "@/components/teacher/ClassPipeline";
 import { PageHeader, Stat, btn, input, errMsg } from "@/components/teacher/classrooms";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
+import { ROUNDS_ENABLED } from "@/lib/features";
 
 export type Sub = { answers?: { qIndex: number; text: string; fileName: string; fileSize?: number; hasFile: boolean }[]; _id: string; fileName: string; fileSize: number; note: string; submittedAt: string; marks: number | null; feedback: string; late: boolean };
 export type HWData = {
@@ -54,7 +55,7 @@ export default function HomeworkDetail() {
   const promoteList = rows.filter((r) => picked.has(r.email)).map((r) => ({ email: r.email, name: r.name, rank: rankOf.get(r.email) ?? null, overallPct: pctOf(r) }));
   const togglePick = (email: string) => setPicked((prev) => { const n = new Set(prev); if (n.has(email)) n.delete(email); else n.add(email); return n; });
   const allShownPicked = shown.length > 0 && shown.every((r) => picked.has(r.email));
-  const classrooms = h.targets.filter((t) => t.kind !== "group");
+  const classrooms = ROUNDS_ENABLED ? h.targets.filter((t) => t.kind !== "group") : []; // promote source
 
   const del = () => confirm({ title: `Delete "${h.title}"?`, message: "All submissions are deleted too.", confirmLabel: "Delete", tone: "danger", icon: "delete",
     onConfirm: async () => { await api.delete(`/api/homework/${id}`); router.push("/teacher/assignments"); } });

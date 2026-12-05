@@ -13,6 +13,7 @@ import { Loader } from "@/components/brand/Logo";
 import { PromoteBar } from "@/components/teacher/ClassPipeline";
 import dynamic from "next/dynamic";
 import { PageHeader, Stat, btn, errMsg } from "@/components/teacher/classrooms";
+import { ROUNDS_ENABLED } from "@/lib/features";
 
 const LiveVivaMonitor = dynamic(() => import("@/components/teacher/LiveVivaMonitor"), { ssr: false });
 
@@ -88,7 +89,7 @@ export default function VivaResultsPage() {
   const promoteList = rows.filter((r) => picked.has(r.email)).map((r) => ({ email: r.email, name: "", rank: rankOf.get(r.email) ?? null, overallPct: r.pct }));
   const togglePick = (email: string) => setPicked((prev) => { const n = new Set(prev); if (n.has(email)) n.delete(email); else n.add(email); return n; });
   const allShownPicked = shown.length > 0 && shown.every((r) => picked.has(r.email));
-  const classrooms = (d?.assignment.groups || []).filter((g) => g.kind !== "group");
+  const classrooms = ROUNDS_ENABLED ? (d?.assignment.groups || []).filter((g) => g.kind !== "group") : []; // promote source
   const count = (k: typeof filter) => (k === "all" ? rows.length : k === "flagged" ? rows.filter(flagged).length : rows.filter((r) => r.status === k).length);
 
   const csv = () => {

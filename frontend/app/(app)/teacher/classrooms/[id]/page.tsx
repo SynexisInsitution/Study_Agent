@@ -49,6 +49,7 @@ import {
   classroomApi, parseMembers, notifyClassroomsChanged,
   type Classroom, type Doc, PageHeader, Stat, Empty, btn, input, errMsg,
 } from "@/components/teacher/classrooms";
+import { ROUNDS_ENABLED } from "@/lib/features";
 
 const TABS = ["Overview", "Stream", "Students", "Docs", "Usage", "Results", "Settings"] as const;
 type Tab = (typeof TABS)[number];
@@ -69,7 +70,7 @@ export default function ClassroomPage() {
     classroomApi.docs().then(setDocs).catch(() => setDocs([]));
     api.get("/api/teacher/docs").then((r) => setTdocs(r.data.docs || [])).catch(() => setTdocs([]));
     api.get(`/api/teacher/classrooms/${id}/overview`).then((r) => setStats(r.data)).catch(() => setStats(null));
-    fetchPipeline(id).then(setPipeline).catch(() => setPipeline(null));
+    if (ROUNDS_ENABLED) fetchPipeline(id).then(setPipeline).catch(() => setPipeline(null));
   }, [id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -122,7 +123,7 @@ export default function ClassroomPage() {
         </div>
       )}
 
-      {pipeline && <PipelineStrip p={pipeline} />}
+      {ROUNDS_ENABLED && pipeline && <PipelineStrip p={pipeline} />}
 
       <div role="tablist" className="mt-5 flex gap-1 border-b border-line overflow-x-auto overflow-y-hidden pb-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => (

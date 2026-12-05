@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import StudentGroup from "../models/studentGroup.js";
 import { pageParams, pageMeta } from "../middleware/paginate.js";
 import Notification from "../models/notification.js";
+import { ROUNDS_ENABLED } from "../services/features.js";
 
 const router = express.Router();
 
@@ -47,7 +48,7 @@ router.get("/groups", async (req, res) => {
     if (Number.isInteger(round) && round > 0) Object.assign(match, round === 1 ? { $or: [{ round: 1 }, { round: { $exists: false } }, { round: null }] } : { round });
     // Paged list (classroom cards): later rounds live inside their Round 1 class, so hide them.
     // The full list (no ?page, used by assign pickers) still includes them.
-    else if (req.query.page && req.query.includeRounds !== "true" && match.kind !== "group") Object.assign(match, { $or: [{ round: { $lte: 1 } }, { round: { $exists: false } }, { round: null }] });
+    else if (ROUNDS_ENABLED && req.query.page && req.query.includeRounds !== "true" && match.kind !== "group") Object.assign(match, { $or: [{ round: { $lte: 1 } }, { round: { $exists: false } }, { round: null }] });
     const q = String(req.query.q || "").trim();
     const project = {
       $project: {
@@ -80,6 +81,7 @@ router.get("/groups", async (req, res) => {
     for (const g of out.items) {
       g.docs = assigns.filter((a) => a.groupId === String(g._id) && fName[a.fileId]).map((a) => ({ _id: a.fileId, fileName: fName[a.fileId] }));
     }
+    if (ROUNDS_ENABLED) { // round pipeline info for cards
     // Round pipelines: Round 1 cards list the later rounds formed from them
     const pipeIds = [...new Set(out.items.map((g) => g.pipelineId).filter(Boolean))];
     if (pipeIds.length) {
@@ -91,6 +93,7 @@ router.get("/groups", async (req, res) => {
         g.nextRounds = rounds.map((x) => ({ _id: String(x._id), name: x.name, round: x.round, students: x.members.length }));
         g.totalRounds = Math.max(g.round || 1, ...rounds.map((x) => x.round));
       }
+    }
     }
     res.json({
       success: true,

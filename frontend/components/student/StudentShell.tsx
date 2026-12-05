@@ -175,11 +175,25 @@ export default function StudentShell({ children }: { children: React.ReactNode }
 
   const loadSidebar = useCallback(() => {
     api.get("/api/student/classrooms")
-      .then((r) => setClasses((r.data.classrooms || []).map((c: { _id: string; name: string; docs?: unknown[] }) => ({
-        _id: c._id,
-        name: c.name,
-        meta: `${(c.docs || []).length}d`,
-      }))))
+      .then((r) => {
+        type C = { _id: string; name: string; docs?: unknown[]; pipelineId?: string | null; round?: number | null };
+        // Rounds of the same class collapse into one entry: name of the first round,
+        // link to the furthest round the student has reached.
+        const list: C[] = r.data.classrooms || [];
+        const byPipe = new Map<string, C[]>();
+        const rows: { _id: string; name: string; meta: string }[] = [];
+        for (const c of list) {
+          if (!c.pipelineId) { rows.push({ _id: c._id, name: c.name, meta: `${(c.docs || []).length}d` }); continue; }
+          if (!byPipe.has(c.pipelineId)) byPipe.set(c.pipelineId, []);
+          byPipe.get(c.pipelineId)!.push(c);
+        }
+        for (const rs of byPipe.values()) {
+          rs.sort((a, b) => (a.round || 1) - (b.round || 1));
+          const last = rs[rs.length - 1];
+          rows.push({ _id: last._id, name: rs[0].name, meta: rs.length > 1 ? `R${last.round}` : `${(last.docs || []).length}d` });
+        }
+        setClasses(rows);
+      })
       .catch(() => setClasses([]));
     api.get("/api/student/docs")
       .then((r) => setDocs((r.data.docs || []).map((d: { _id: string; fileName: string; sections?: ModalSection[] }) => {

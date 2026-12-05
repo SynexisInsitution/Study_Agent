@@ -8,6 +8,7 @@ import VivaAssignment from "../evaluation/vivaAssignment.js";
 import ClassDocAssignment from "../models/classDocAssignment.js";
 import { paginate } from "../middleware/paginate.js";
 import { syncDocAccess } from "./teacherDocRoutes.js";
+import { ROUNDS_ENABLED, roundsVisibleFilter } from "../services/features.js";
 
 const router = express.Router();
 const meEmail = (req) => String(req.user?.email || "").toLowerCase();
@@ -83,7 +84,7 @@ router.get("/student/classrooms", paginate("classrooms"), async (req, res) => {
   try {
     const email = meEmail(req);
     const [groups, pending] = await Promise.all([
-      StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true }, ...roundsVisibleFilter() }).lean(),
       Notification.find({ email, type: "class_invite", status: "pending" }).select("data").lean(),
     ]);
     const pendingIds = new Set(pending.map((p) => String(p.data?.groupId)));
@@ -102,6 +103,7 @@ router.get("/student/classrooms", paginate("classrooms"), async (req, res) => {
       success: true,
       classrooms: joined.map((g) => ({
         _id: String(g._id), name: g.name, description: g.description || "",
+        pipelineId: ROUNDS_ENABLED ? g.pipelineId || null : null, round: ROUNDS_ENABLED && g.pipelineId ? g.round || 1 : null,
         teacher: ownerBy[g.ownerId]?.name || "Teacher", teacherPicture: ownerBy[g.ownerId]?.profilePicture || null,
         students: g.members.length,
         docs: docAssigns.filter((a) => a.groupId === String(g._id)).map((a) => ({ _id: a.fileId, fileName: fname[a.fileId] || "Doc", sections: a.sections.length })),

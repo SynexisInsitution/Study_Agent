@@ -9,6 +9,7 @@ import { Undo2, Users, TrendingUp, Mic, MessageSquare, Target, CheckCircle2, Ale
 import { LineChart, BarChart, Donut } from "./charts";
 import { Empty } from "./classrooms";
 import { PromoteModal, DemoteModal, type Pipeline, type PromoteStudent } from "./ClassPipeline";
+import { ROUNDS_ENABLED } from "@/lib/features";
 
 export type ClassStudent = {
   email: string; name: string; picture: string | null; joined: boolean; avgScore: number | null; vivas: number; chats: number;
@@ -369,8 +370,8 @@ export function ClassResultsTab({ d, className = "", classId, pipeline = null, o
   const toggle = (email: string) => setUnchecked((prev) => { const n = new Set(prev); if (n.has(email)) n.delete(email); else n.add(email); return n; });
   const allTicked = visible.length > 0 && visible.every((r) => !unchecked.has(r.email));
   const toggleAll = () => setUnchecked(allTicked ? new Set(visible.map((r) => r.email)) : new Set());
-  const canPromote = !!classId;
-  const canDemote = !!classId && (pipeline?.round || 1) > 1;
+  const canPromote = ROUNDS_ENABLED && !!classId;
+  const canDemote = ROUNDS_ENABLED && !!classId && (pipeline?.round || 1) > 1;
 
   const maxRound = Math.max(1, ...(pipeline?.rounds || []).map((r) => r.round));
   const reachedChip = (email: string) => {
@@ -414,36 +415,52 @@ export function ClassResultsTab({ d, className = "", classId, pipeline = null, o
 
   return (
     <div className="space-y-4">
-      <div className="card p-3 flex flex-wrap items-center gap-2 print:hidden">
-        <div className="flex rounded-lg border border-line overflow-hidden">
-          <button type="button" onClick={() => { setMode("overall"); setSort({ key: "overall", dir: "desc" }); }}
-            className={`font-label text-xs px-3 py-1.5 cursor-pointer ${mode === "overall" ? "bg-char text-paper-2" : "hover:bg-paper"}`}>
-            Overall ({res.vivas.length + res.homework.length})
-          </button>
-          <button type="button" onClick={() => { setMode("viva"); setSort({ key: "overall", dir: "desc" }); }} disabled={!res.vivas.length}
-            className={`font-label text-xs px-3 py-1.5 cursor-pointer disabled:opacity-40 ${mode === "viva" ? "bg-char text-paper-2" : "hover:bg-paper"}`}>
-            Single Viva (Topic-wise)
-          </button>
+      {/* Toolbar: row 1 = view + search + export; row 2 = shortlist filters + promote/demote */}
+      <div className="card print:hidden divide-y divide-line">
+        <div className="p-3 flex flex-wrap items-center gap-2">
+          <div className="flex h-8 rounded-lg border border-line overflow-hidden shrink-0">
+            <button type="button" onClick={() => { setMode("overall"); setSort({ key: "overall", dir: "desc" }); }}
+              className={`font-label text-xs px-3 cursor-pointer ${mode === "overall" ? "bg-char text-paper-2" : "hover:bg-paper"}`}>
+              Overall ({res.vivas.length + res.homework.length})
+            </button>
+            <button type="button" onClick={() => { setMode("viva"); setSort({ key: "overall", dir: "desc" }); }} disabled={!res.vivas.length}
+              className={`font-label text-xs px-3 border-l border-line cursor-pointer disabled:opacity-40 ${mode === "viva" ? "bg-char text-paper-2" : "hover:bg-paper"}`}>
+              Single Viva
+            </button>
+          </div>
+
+          {mode === "viva" && res.vivas.length > 0 && (
+            <select value={activeViva?._id || ""} onChange={(e) => setVivaId(e.target.value)} aria-label="Choose viva"
+              className="h-8 border border-line bg-paper-2 rounded-lg px-2.5 text-xs outline-none focus:border-rust max-w-[220px] cursor-pointer">
+              {res.vivas.map((v) => (
+                <option key={v._id} value={v._id}>{v.title.replace(/^viva:\s*/i, "")}</option>
+              ))}
+            </select>
+          )}
+
+          <label className="h-8 flex items-center gap-2 border border-line bg-paper rounded-lg px-2.5 flex-1 min-w-[180px] max-w-sm focus-within:border-rust">
+            <Search size={13} className="text-stone shrink-0" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search student…" className="bg-transparent outline-none text-xs w-full" />
+          </label>
+
+          <div className="ml-auto flex items-center gap-2">
+            <button type="button" onClick={downloadCsv}
+              className="h-8 font-label text-xs rounded-lg border border-line bg-paper-2 px-3 inline-flex items-center gap-1.5 hover:border-rust hover:text-rust cursor-pointer">
+              <Download size={13} /> Export CSV
+            </button>
+            <button type="button" onClick={() => window.print()}
+              className="h-8 font-label text-xs rounded-lg border border-line bg-paper-2 px-3 inline-flex items-center gap-1.5 hover:border-rust hover:text-rust cursor-pointer">
+              <Printer size={13} /> Print
+            </button>
+          </div>
         </div>
 
-        {mode === "viva" && res.vivas.length > 0 && (
-          <select value={activeViva?._id || ""} onChange={(e) => setVivaId(e.target.value)}
-            className="border border-line bg-paper-2 rounded-lg px-3 py-1.5 text-xs outline-none focus:border-rust max-w-[220px] cursor-pointer">
-            {res.vivas.map((v) => (
-              <option key={v._id} value={v._id}>{v.title.replace(/^viva:\s*/i, "")}</option>
-            ))}
-          </select>
-        )}
-
-        <label className="flex items-center gap-2 border border-line bg-paper rounded-lg px-2.5 py-1.5 flex-1 min-w-[180px] max-w-xs focus-within:border-rust">
-          <Search size={13} className="text-stone" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search student…" className="bg-transparent outline-none text-xs w-full" />
-        </label>
-
-        <label className="flex items-center gap-1.5 font-label text-xs text-stone">
-          <Trophy size={13} className="text-[#8a6417]" /> Shortlist
-          <select value={shortlist} onChange={(e) => setShortlist(e.target.value as Shortlist)}
-            className="border border-line bg-paper-2 rounded-lg px-2 py-1.5 text-xs text-ink outline-none focus:border-rust cursor-pointer">
+        <div className="p-3 flex flex-wrap items-center gap-2">
+          <span className="font-label text-xs text-stone inline-flex items-center gap-1.5 shrink-0">
+            <Trophy size={13} className="text-[#8a6417]" /> Shortlist
+          </span>
+          <select value={shortlist} onChange={(e) => setShortlist(e.target.value as Shortlist)} aria-label="Shortlist"
+            className="h-8 border border-line bg-paper-2 rounded-lg px-2.5 font-label text-xs outline-none focus:border-rust cursor-pointer">
             <option value="all">All students</option>
             <option value="top5">Top 5</option>
             <option value="top10">Top 10</option>
@@ -451,55 +468,50 @@ export function ClassResultsTab({ d, className = "", classId, pipeline = null, o
             <option value="70">Score ≥ 70%</option>
             <option value="custom">Custom…</option>
           </select>
-        </label>
 
-        {shortlist === "custom" && (
-          <div className="flex items-center gap-1.5 font-label text-xs text-stone">
-            Rank
-            <input type="number" min={1} value={custom.rankFrom} onChange={(e) => setCustom((c) => ({ ...c, rankFrom: e.target.value }))}
-              className="w-14 border border-line bg-paper-2 rounded-lg px-2 py-1.5 text-xs text-ink outline-none focus:border-rust" aria-label="Rank from" />
-            to
-            <input type="number" min={1} value={custom.rankTo} onChange={(e) => setCustom((c) => ({ ...c, rankTo: e.target.value }))}
-              className="w-14 border border-line bg-paper-2 rounded-lg px-2 py-1.5 text-xs text-ink outline-none focus:border-rust" aria-label="Rank to" />
-            · score ≥
-            <input type="number" min={0} max={100} value={custom.minScore} placeholder="any" onChange={(e) => setCustom((c) => ({ ...c, minScore: e.target.value }))}
-              className="w-16 border border-line bg-paper-2 rounded-lg px-2 py-1.5 text-xs text-ink outline-none focus:border-rust" aria-label="Minimum score" />%
-          </div>
-        )}
-
-        {showReached && (
-          <select value={reachedMin} onChange={(e) => setReachedMin(Number(e.target.value))} aria-label="Filter by round reached"
-            className="border border-line bg-paper-2 rounded-lg px-2 py-1.5 font-label text-xs outline-none focus:border-rust cursor-pointer">
-            <option value={0}>All rounds</option>
-            {Array.from({ length: maxRound - (pipeline!.round || 1) }, (_, i) => (pipeline!.round || 1) + i + 1).map((r) => (
-              <option key={r} value={r}>Reached Round {r}{r < maxRound ? "+" : ""}</option>
-            ))}
-          </select>
-        )}
-
-        <div className="ml-auto flex items-center gap-2">
-          {canDemote && (
-            <button type="button" onClick={() => setDemoting(true)} disabled={!picked.length}
-              className="font-label text-xs rounded-lg border border-rust/50 text-rust px-3 py-1.5 inline-flex items-center gap-1.5 hover:bg-rust hover:text-white disabled:opacity-40 cursor-pointer"
-              title="Send the ticked students back to the previous round">
-              <Undo2 size={13} /> Demote {picked.length}
-            </button>
+          {shortlist === "custom" && (
+            <div className="h-8 flex items-center gap-1.5 rounded-lg border border-dashed border-rust/40 bg-rust/5 px-2 font-label text-xs text-stone">
+              Rank
+              <input type="number" min={1} value={custom.rankFrom} onChange={(e) => setCustom((c) => ({ ...c, rankFrom: e.target.value }))}
+                className="w-12 h-6 border border-line bg-paper-2 rounded px-1.5 text-xs text-ink outline-none focus:border-rust" aria-label="Rank from" />
+              –
+              <input type="number" min={1} value={custom.rankTo} onChange={(e) => setCustom((c) => ({ ...c, rankTo: e.target.value }))}
+                className="w-12 h-6 border border-line bg-paper-2 rounded px-1.5 text-xs text-ink outline-none focus:border-rust" aria-label="Rank to" />
+              <span className="text-line">|</span> ≥
+              <input type="number" min={0} max={100} value={custom.minScore} placeholder="any" onChange={(e) => setCustom((c) => ({ ...c, minScore: e.target.value }))}
+                className="w-12 h-6 border border-line bg-paper-2 rounded px-1.5 text-xs text-ink outline-none focus:border-rust" aria-label="Minimum score" />%
+            </div>
           )}
-          {canPromote && (
-            <button type="button" onClick={() => setPromoting(true)} disabled={!picked.length}
-              className="font-label text-xs rounded-lg bg-char text-paper-2 px-3 py-1.5 inline-flex items-center gap-1.5 hover:bg-rust disabled:opacity-40 cursor-pointer"
-              title="Move the ticked students to the next round">
-              <Trophy size={13} /> Promote {picked.length} →
-            </button>
+
+          {showReached && (
+            <select value={reachedMin} onChange={(e) => setReachedMin(Number(e.target.value))} aria-label="Filter by round reached"
+              className="h-8 border border-line bg-paper-2 rounded-lg px-2.5 font-label text-xs outline-none focus:border-rust cursor-pointer">
+              <option value={0}>All rounds</option>
+              {Array.from({ length: maxRound - (pipeline!.round || 1) }, (_, i) => (pipeline!.round || 1) + i + 1).map((r) => (
+                <option key={r} value={r}>Reached Round {r}{r < maxRound ? "+" : ""}</option>
+              ))}
+            </select>
           )}
-          <button type="button" onClick={downloadCsv}
-            className="font-label text-xs rounded-lg border border-line bg-paper-2 px-3 py-1.5 inline-flex items-center gap-1.5 hover:border-rust hover:text-rust cursor-pointer">
-            <Download size={13} /> Export CSV
-          </button>
-          <button type="button" onClick={() => window.print()}
-            className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 hover:bg-rust-dark cursor-pointer">
-            <Printer size={13} /> Print
-          </button>
+
+          {(canPromote || canDemote) && (
+            <div className="ml-auto flex items-center gap-2">
+              <span className="font-label text-xs text-stone hidden sm:inline">{picked.length} selected</span>
+              {canDemote && (
+                <button type="button" onClick={() => setDemoting(true)} disabled={!picked.length}
+                  className="h-8 font-label text-xs rounded-lg border border-rust/50 text-rust px-3 inline-flex items-center gap-1.5 hover:bg-rust hover:text-white disabled:opacity-40 cursor-pointer"
+                  title="Send the ticked students back to the previous round">
+                  <Undo2 size={13} /> Demote
+                </button>
+              )}
+              {canPromote && (
+                <button type="button" onClick={() => setPromoting(true)} disabled={!picked.length}
+                  className="h-8 font-label text-xs rounded-lg bg-rust text-white px-3 inline-flex items-center gap-1.5 hover:bg-rust-dark disabled:opacity-40 cursor-pointer"
+                  title="Move the ticked students to the next round">
+                  <Trophy size={13} /> Promote →
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
