@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { ROUNDS_ENABLED } from "../services/features.js";
 
 /**
  * StudentGroup
@@ -39,6 +40,22 @@ const studentGroupSchema = new mongoose.Schema(
 
 // One group name per owner
 studentGroupSchema.index({ ownerId: 1, name: 1 }, { unique: true });
+
+// ROUNDS_ENABLED=false → Round 2+ classrooms are hidden from EVERY query (teacher + student).
+// Queries that ask about `round` explicitly are left alone.
+if (!ROUNDS_ENABLED) {
+  const hideRounds = { $or: [{ round: { $lte: 1 } }, { round: { $exists: false } }, { round: null }] };
+  studentGroupSchema.pre(["find", "findOne", "countDocuments", "findOneAndUpdate", "updateMany"], function () {
+    const f = this.getFilter();
+    if (f.round !== undefined || f.$or?.some?.((c) => "round" in c)) return;
+    this.and([hideRounds]); // $and so an existing $or in the query is kept
+  });
+  studentGroupSchema.pre("aggregate", function () {
+    const first = this.pipeline()[0];
+    if (first?.$match && (first.$match.round !== undefined || first.$match.$or?.some?.((c) => "round" in c))) return;
+    this.pipeline().unshift({ $match: hideRounds });
+  });
+}
 // "Which classrooms is this student in?" — queried on almost every student request
 studentGroupSchema.index({ "members.email": 1 });
 // Linked-group propagation looks classrooms up by linkedGroups
