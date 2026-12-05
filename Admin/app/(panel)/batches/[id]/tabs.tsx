@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Pin, PinOff, Trash2, Megaphone, TrendingUp, Users, Activity, Award } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useGet } from "@/lib/admin";
@@ -66,7 +67,7 @@ export function PerformanceTab({ batchId }: { batchId: string }) {
                 <tbody className="divide-y divide-line">
                   {rows.map((r) => (
                     <tr key={r.email} className="hover:bg-paper/50">
-                      <td className="px-5 py-2.5"><p className="font-medium">{r.name || r.email.split("@")[0]}</p><p className="text-xs text-stone">{r.email}</p></td>
+                      <td className="px-5 py-2.5"><Link href={`/students/${encodeURIComponent(r.email)}`} className="font-medium hover:text-brand">{r.name || r.email.split("@")[0]}</Link><p className="text-xs text-stone">{r.email}</p></td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{r.vivas || <span className="text-stone">0</span>}</td>
                       <td className={`px-3 py-2.5 text-right tabular-nums font-medium ${tone(r.avg)}`}>{r.avg == null ? "—" : `${r.avg}%`}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-stone">{r.best == null ? "—" : `${r.best}%`}</td>

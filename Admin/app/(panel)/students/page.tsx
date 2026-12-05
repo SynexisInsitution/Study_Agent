@@ -128,7 +128,7 @@ export default function StudentsPage() {
                   <tr key={s.email} className="hover:bg-paper/50">
                     {manage && <td className="pl-5 py-3"><input type="checkbox" checked={sel.has(s.email)} onChange={() => toggle(s.email)} className="accent-[var(--color-brand)]" /></td>}
                     <td className="px-5 py-3">
-                      <p className="font-medium">{s.name || s.email.split("@")[0]}</p>
+                      <Link href={`/students/${encodeURIComponent(s.email)}`} className="font-medium hover:text-brand">{s.name || s.email.split("@")[0]}</Link>
                       <p className="text-xs text-stone">{s.email}</p>
                     </td>
                     <td className="px-5 py-3 text-stone">{s.rollNo || "—"}</td>

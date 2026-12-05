@@ -133,3 +133,16 @@ export function parseEmails(text: string) {
     })
     .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.email));
 }
+
+export function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead><tr className="text-xs text-stone uppercase tracking-wide border-b border-line bg-paper/60 text-left">
+          {head.map((h, i) => <th key={i} className={`px-5 py-3 font-medium ${i === head.length - 1 ? "text-right" : ""}`}>{h}</th>)}
+        </tr></thead>
+        <tbody className="divide-y divide-line">{children}</tbody>
+      </table>
+    </div>
+  );
+}

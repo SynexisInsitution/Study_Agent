@@ -121,6 +121,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
                       {full && <input type="checkbox" checked={on} onChange={() => toggleTeacher(t.userId)} className="accent-[var(--color-brand)]" />}
                       <span className="flex-1">{t.name || t.email}</span>
                       {b.advisorId === t.userId && <Badge tone="brand">Advisor</Badge>}
+                      <Link href={`/teachers/${t.userId}`} className="text-xs text-stone hover:text-brand">View</Link>
                     </label>
                   </li>
                 );
@@ -171,7 +172,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
               <ul className="divide-y divide-line max-h-[50vh] overflow-auto">
                 {students.map((s) => (
                   <li key={s.email} className="flex items-center justify-between gap-3 px-5 py-2.5 text-sm">
-                    <span className="min-w-0"><span className="font-medium">{s.name || s.email.split("@")[0]}</span> <span className="text-stone">{s.email}</span></span>
+                    <Link href={`/students/${encodeURIComponent(s.email)}`} className="min-w-0 hover:text-brand"><span className="font-medium">{s.name || s.email.split("@")[0]}</span> <span className="text-stone">{s.email}</span></Link>
                     <span className="flex gap-1 shrink-0">{s.groups.map((g) => <Badge key={g}>{g}</Badge>)}</span>
                   </li>
                 ))}

@@ -14,6 +14,9 @@ import { sendTeacherInviteEmail } from "../services/emailService.js";
 import { getTeacherPolicy, invalidateTeacherPolicy, seedTeacherRoles } from "../services/teacherPolicy.js";
 import EvaluationSession from "../evaluation/evaluationSession.js";
 import UserFile from "../models/userFile.js";
+import VivaAssignment from "../evaluation/vivaAssignment.js";
+import { Homework, HomeworkSubmission } from "../models/homework.js";
+import { tenant, batchFilter, institutionTeacherIds, canSeeStudent, canSeeTeacher } from "../services/adminScope.js";
 
 /**
  * /api/admin/* — institution admin panel (Admin/ Next.js app).
@@ -103,11 +106,8 @@ const can = (perm) => (req, res, next) =>
   req.admin.perms.has(perm) ? next() : fail(res, 403, "Your role can't do this");
 
 // Batches the current admin user may see
-const batchScope = (req) => {
-  const q = { institutionId: req.admin.institutionId };
-  if (req.admin.isAdvisorOnly) q.advisorId = String(req.dbUser._id);
-  return q;
-};
+// Row-level rules live in services/adminScope.js
+const batchScope = (req) => batchFilter(req);
 
 /* ---------------- Teacher / student facing (not /admin) ---------------- */
 
@@ -496,6 +496,172 @@ router.delete("/admin/batches/:id", can("batches.manage"), wrap(async (req, res)
   await Batch.deleteOne({ _id: req.params.id, institutionId: req.admin.institutionId });
   await AdminChannel.deleteMany({ batchId: req.params.id });
   res.json({ success: true });
+}));
+
+/* ---------------- Detail pages: student & teacher ---------------- */
+
+const pct = (s) => (s.maxScore > 0 ? Math.round((s.totalScore / s.maxScore) * 100) : null);
+const mean = (a) => (a.length ? Math.round(a.reduce((n, x) => n + x, 0) / a.length) : null);
+
+router.get("/admin/students/:email/detail", can("students.view"), wrap(async (req, res) => {
+  const email = String(req.params.email || "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return fail(res, 400, "Bad email");
+  if (!(await canSeeStudent(req, email))) return fail(res, 404, "Student not found in your institution");
+
+  const iid = req.admin.institutionId;
+  const teacherIds = institutionTeacherIds(req);
+  const teacherName = new Map(req.admin.institution.teachers.map((t) => [t.userId, t.name || t.email]));
+
+  const [user, dir, instGroups, classrooms] = await Promise.all([
+    User.findOne({ email }).select("name email profilePicture role createdAt").lean(),
+    InstitutionStudent.findOne({ ...tenant(req), email }).lean(),
+    StudentGroup.find({ ownerId: instOwner(iid), kind: "group", "members.email": email }).select("name members").lean(),
+    StudentGroup.find({ ownerId: { $in: teacherIds }, kind: { $ne: "group" }, "members.email": email }).select("name ownerId archived members").lean(),
+  ]);
+  const gIds = instGroups.map((g) => String(g._id));
+  const batches = await Batch.find({ ...batchFilter(req), groupIds: { $in: gIds } }).select("name code advisorId groupIds").lean();
+  const classIds = classrooms.map((c) => String(c._id));
+  const studentId = user ? String(user._id) : null;
+
+  const [vivas, homework] = await Promise.all([
+    VivaAssignment.find({ ownerId: { $in: teacherIds }, $or: [{ studentEmails: email }, { groupIds: { $in: classIds } }] })
+      .select("title ownerId fileId sectionTitle difficulty dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
+    Homework.find({ ownerId: { $in: teacherIds }, studentEmails: email }).select("title ownerId maxMarks dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
+  ]);
+  const teacherFiles = await UserFile.find({ userId: { $in: teacherIds } }).select("_id fileName").lean();
+  const fileName = new Map(teacherFiles.map((f) => [String(f._id), f.fileName]));
+  const [sessions, subs] = await Promise.all([
+    EvaluationSession.find({
+      fileId: { $in: [...fileName.keys()] },
+      $or: [{ userEmail: email }, ...(studentId ? [{ userId: studentId }] : [])],
+    }).select("assignmentId fileId status totalScore maxScore completedAt createdAt questions.topicTitle questions.score report.weakTopics").sort({ createdAt: -1 }).limit(500).lean(),
+    HomeworkSubmission.find({ homeworkId: { $in: homework.map((h) => String(h._id)) }, email }).select("homeworkId submittedAt marks").lean(),
+  ]);
+
+  const completed = sessions.filter((s) => s.status === "completed" && s.maxScore > 0);
+  const byAssignment = new Map();
+  sessions.forEach((s) => { if (s.assignmentId && !byAssignment.has(s.assignmentId)) byAssignment.set(s.assignmentId, s); });
+
+  const topicMap = {};
+  completed.forEach((s) => (s.questions || []).forEach((q) => {
+    if (q.score == null || !q.topicTitle) return;
+    (topicMap[q.topicTitle] ||= []).push(q.score * 10);
+  }));
+  const topics = Object.entries(topicMap).map(([topic, v]) => ({ topic, score: mean(v), attempts: v.length })).sort((a, b) => a.score - b.score);
+
+  const subBy = new Map(subs.map((x) => [x.homeworkId, x]));
+  const now = Date.now();
+  const hw = homework.map((h) => {
+    const sub = subBy.get(String(h._id));
+    const status = sub ? (sub.marks != null ? "graded" : "submitted") : h.dueAt && +new Date(h.dueAt) < now ? "missing" : "pending";
+    return { _id: h._id, title: h.title, teacher: teacherName.get(h.ownerId) || "", dueAt: h.dueAt, maxMarks: h.maxMarks, status, marks: sub?.marks ?? null, submittedAt: sub?.submittedAt || null };
+  });
+
+  res.json({
+    success: true,
+    student: {
+      email, name: user?.name || dir?.name || instGroups[0]?.members.find((m) => m.email === email)?.name || "",
+      profilePicture: user?.profilePicture || null, hasAccount: !!user, accountSince: user?.createdAt || null,
+      rollNo: dir?.rollNo || "", status: dir?.status || (user ? "active" : "invited"), inDirectory: !!dir,
+      invitedAt: dir?.invitedAt || null, joinedAt: dir?.joinedAt || null, source: dir?.source || null,
+    },
+    stats: {
+      vivasAssigned: vivas.length, vivasCompleted: completed.length, vivaAvg: mean(completed.map(pct)),
+      homeworkAssigned: hw.length, homeworkSubmitted: hw.filter((h) => h.status === "submitted" || h.status === "graded").length,
+      homeworkMissing: hw.filter((h) => h.status === "missing").length,
+      lastActive: sessions[0]?.createdAt || subs.map((x) => x.submittedAt).sort().pop() || null,
+    },
+    groups: instGroups.map((g) => ({ _id: g._id, name: g.name, members: g.members.length })),
+    batches: batches.map((b) => ({ _id: b._id, name: b.name, code: b.code, advisor: teacherName.get(b.advisorId) || null })),
+    classrooms: classrooms.map((c) => ({ _id: c._id, name: c.name, teacher: teacherName.get(c.ownerId) || "", archived: !!c.archived, members: c.members.length })),
+    vivas: vivas.map((v) => {
+      const s = byAssignment.get(String(v._id));
+      return {
+        _id: v._id, title: v.title, doc: fileName.get(v.fileId) || "", section: v.sectionTitle, difficulty: v.difficulty, teacher: teacherName.get(v.ownerId) || "",
+        dueAt: v.dueAt, status: s ? s.status : v.dueAt && +new Date(v.dueAt) < now ? "missed" : "not_started", score: s && s.status === "completed" ? pct(s) : null,
+        completedAt: s?.completedAt || null,
+      };
+    }),
+    practice: completed.filter((s) => !s.assignmentId).slice(0, 20).map((s) => ({ _id: s._id, doc: fileName.get(s.fileId) || "Viva", score: pct(s), completedAt: s.completedAt })),
+    homework: hw,
+    topics: { weakest: topics.slice(0, 6), strongest: [...topics].reverse().slice(0, 6) },
+  });
+}));
+
+router.get("/admin/teachers/:userId/detail", can("teachers.view"), wrap(async (req, res) => {
+  const uid = String(req.params.userId);
+  if (!(await canSeeTeacher(req, uid))) return fail(res, 404, "Teacher not found in your institution");
+  const member = req.admin.institution.teachers.find((t) => t.userId === uid);
+
+  const [user, batches, groupsAll, files, vivas, homework] = await Promise.all([
+    User.findById(uid).select("name email profilePicture createdAt").lean(),
+    Batch.find({ ...batchFilter(req), $or: [{ teacherIds: uid }, { advisorId: uid }] }).select("name code year advisorId groupIds").lean(),
+    StudentGroup.find({ ownerId: uid }).select("name kind archived members linkedGroups updatedAt").lean(),
+    UserFile.find({ userId: uid }).select("fileName uploadedAt").lean(),
+    VivaAssignment.find({ ownerId: uid }).select("title fileId sectionTitle difficulty studentEmails groupIds dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
+    Homework.find({ ownerId: uid }).select("title studentEmails maxMarks dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
+  ]);
+  await seedTeacherRoles(req.admin.institutionId);
+  const role = member.roleId
+    ? await AdminRole.findById(member.roleId).select("name permissions").lean()
+    : await AdminRole.findOne({ ...tenant(req), scope: "teacher", key: "teacher" }).select("name permissions").lean();
+
+  const classrooms = groupsAll.filter((g) => g.kind !== "group");
+  const groups = groupsAll.filter((g) => g.kind === "group");
+  const fileName = new Map(files.map((f) => [String(f._id), f.fileName]));
+
+  // students under this teacher = members of their classrooms
+  const students = new Map();
+  classrooms.filter((c) => !c.archived).forEach((c) => c.members.forEach((m) => {
+    const cur = students.get(m.email) || { email: m.email, name: m.name, classes: [], joined: !!m.joinedAt };
+    cur.classes.push(c.name);
+    students.set(m.email, cur);
+  }));
+
+  const [sessions, subs, batchGroups] = await Promise.all([
+    EvaluationSession.find({ assignmentId: { $in: vivas.map((v) => String(v._id)) } }).select("assignmentId status totalScore maxScore").lean(),
+    HomeworkSubmission.find({ homeworkId: { $in: homework.map((h) => String(h._id)) } }).select("homeworkId marks").lean(),
+    StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) } }).select("members").lean(),
+  ]);
+  const groupSize = new Map(batchGroups.map((g) => [String(g._id), g.members.map((m) => m.email)]));
+  const teacherName = new Map(req.admin.institution.teachers.map((t) => [t.userId, t.name || t.email]));
+
+  const vivaRows = vivas.map((v) => {
+    const ss = sessions.filter((s) => s.assignmentId === String(v._id));
+    const done = ss.filter((s) => s.status === "completed" && s.maxScore > 0);
+    return {
+      _id: v._id, title: v.title, doc: fileName.get(v.fileId) || "", section: v.sectionTitle, difficulty: v.difficulty, dueAt: v.dueAt, createdAt: v.createdAt,
+      assigned: v.studentEmails?.length || 0, completed: done.length, avg: mean(done.map(pct)),
+    };
+  });
+  const hwRows = homework.map((h) => {
+    const ss = subs.filter((s) => s.homeworkId === String(h._id));
+    return { _id: h._id, title: h.title, dueAt: h.dueAt, createdAt: h.createdAt, maxMarks: h.maxMarks, assigned: h.studentEmails?.length || 0, submitted: ss.length, graded: ss.filter((s) => s.marks != null).length };
+  });
+  const allDone = sessions.filter((s) => s.status === "completed" && s.maxScore > 0);
+
+  res.json({
+    success: true,
+    teacher: {
+      userId: uid, name: user?.name || member.name, email: member.email, profilePicture: user?.profilePicture || null,
+      joinedAt: member.joinedAt, role: role ? { name: role.name, permissions: role.permissions } : null,
+    },
+    stats: {
+      batches: batches.length, classrooms: classrooms.filter((c) => !c.archived).length, groups: groups.length, students: students.size,
+      docs: files.length, vivas: vivas.length, vivaCompletions: allDone.length, vivaAvg: mean(allDone.map(pct)),
+      homework: homework.length, toGrade: subs.filter((s) => s.marks == null).length,
+    },
+    batches: batches.map((b) => {
+      const emails = new Set(b.groupIds.flatMap((id) => groupSize.get(id) || []));
+      return { _id: b._id, name: b.name, code: b.code, year: b.year, isAdvisor: b.advisorId === uid, advisor: teacherName.get(b.advisorId) || null, groups: b.groupIds.length, students: emails.size };
+    }),
+    classrooms: classrooms.map((c) => ({ _id: c._id, name: c.name, archived: !!c.archived, members: c.members.length, joined: c.members.filter((m) => m.joinedAt).length, linkedGroups: (c.linkedGroups || []).length, updatedAt: c.updatedAt })),
+    groups: groups.map((g) => ({ _id: g._id, name: g.name, members: g.members.length, linkedTo: classrooms.filter((c) => (c.linkedGroups || []).includes(String(g._id))).map((c) => c.name) })),
+    students: [...students.values()].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email)),
+    vivas: vivaRows,
+    homework: hwRows,
+    docs: files.map((f) => ({ _id: f._id, name: f.fileName, uploadedAt: f.uploadedAt })).slice(0, 50),
+  });
 }));
 
 /* ---------------- Teacher roles (assignment) ---------------- */

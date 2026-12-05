@@ -68,7 +68,7 @@ export default function TeachersPage() {
             {data.teachers.map((t) => (
               <li key={t.userId} className="flex items-center justify-between gap-4 px-5 py-3">
                 <div className="min-w-0">
-                  <p className="font-medium text-sm">{t.name || t.email}</p>
+                  <Link href={`/teachers/${t.userId}`} className="font-medium text-sm hover:text-brand">{t.name || t.email}</Link>
                   <p className="text-xs text-stone">{t.email} · joined {new Date(t.joinedAt).toLocaleDateString()}</p>
                   <div className="flex flex-wrap gap-1 mt-1.5">
                     {t.advises.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge tone="brand">Advisor · {b.name}</Badge></Link>)}
