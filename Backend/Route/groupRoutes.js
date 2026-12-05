@@ -48,6 +48,8 @@ router.get("/groups", async (req, res) => {
     if (Number.isInteger(round) && round > 0) Object.assign(match, round === 1 ? { $or: [{ round: 1 }, { round: { $exists: false } }, { round: null }] } : { round });
     // Paged list (classroom cards): later rounds live inside their Round 1 class, so hide them.
     // The full list (no ?page, used by assign pickers) still includes them.
+    // Rounds OFF → Round 2+ classes are hidden everywhere (cards, sidebar, pickers).
+    else if (!ROUNDS_ENABLED && match.kind !== "group") Object.assign(match, { $or: [{ round: { $lte: 1 } }, { round: { $exists: false } }, { round: null }] });
     else if (ROUNDS_ENABLED && req.query.page && req.query.includeRounds !== "true" && match.kind !== "group") Object.assign(match, { $or: [{ round: { $lte: 1 } }, { round: { $exists: false } }, { round: null }] });
     const q = String(req.query.q || "").trim();
     const project = {
