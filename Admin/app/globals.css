@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+/* Same palette as the student/teacher frontend. --color-brand is overridden at
+   runtime from the institution's white-label primary colour. */
+@theme {
+  --color-paper: #f5f0e8;
+  --color-paper-2: #fbf8f2;
+  --color-char: #1c1a17;
+  --color-stone: #6b645b;
+  --color-line: #e2d9cb;
+  --color-brand: #c4622d;
+  --color-brand-2: #f0a447;
+  --font-sans: "Inter", system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-char);
+  font-family: var(--font-sans);
+}

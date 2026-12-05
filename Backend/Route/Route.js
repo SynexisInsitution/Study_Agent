@@ -30,6 +30,7 @@ import recordsRoutes from "./recordsRoutes.js";
 import accessRoutes from "./accessRoutes.js";
 import groupRoutes from "./groupRoutes.js";
 import institutionRoutes from "./institutionRoutes.js";
+import adminRoutes from "./adminRoutes.js";
 import teacherStudentRoutes from "./teacherStudentRoutes.js";
 import teacherDocRoutes from "./teacherDocRoutes.js";
 import notificationRoutes from "./notificationRoutes.js";
@@ -69,6 +70,7 @@ if (ROUNDS_ENABLED) router.use(pipelineRoutes); // round pipelines (ROUNDS_ENABL
 
 // Institutions: teacher invitations and membership
 router.use(institutionRoutes);
+router.use(adminRoutes); // /admin/* — institution admin panel (Admin/ app)
 
 // Teacher views over their students
 router.use(teacherStudentRoutes);

@@ -1,0 +1,175 @@
+import mongoose from "mongoose";
+
+/**
+ * Admin-panel data for an Institution.
+ *
+ * AdminRole     – named permission set (RBAC). System roles are seeded per institution.
+ * AdminMember   – who can open the admin panel, and with which role.
+ * Batch         – institution-owned cohort: students, assigned teachers, one faculty advisor.
+ * InstitutionSettings – white-label branding, email config + templates, integrations.
+ * AdminChannel / AdminMessage – staff ↔ batch chat inside the admin panel.
+ */
+
+export const PERMISSIONS = [
+  "dashboard.view",
+  "students.view", "students.manage",
+  "teachers.view", "teachers.manage",
+  "batches.view", "batches.manage",
+  "roles.manage",
+  "branding.manage",
+  "email.manage",
+  "integrations.manage",
+  "chat.use",
+];
+
+export const SYSTEM_ROLES = [
+  { key: "owner", name: "Owner", permissions: PERMISSIONS },
+  { key: "admin", name: "Admin", permissions: PERMISSIONS.filter((p) => p !== "roles.manage") },
+  {
+    key: "faculty_advisor",
+    name: "Faculty Advisor",
+    permissions: ["dashboard.view", "students.view", "students.manage", "teachers.view", "batches.view", "chat.use"],
+  },
+  { key: "viewer", name: "Viewer", permissions: ["dashboard.view", "students.view", "teachers.view", "batches.view"] },
+];
+
+const adminRoleSchema = new mongoose.Schema(
+  {
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    key: { type: String, required: true, trim: true },
+    name: { type: String, required: true, trim: true, maxlength: 60 },
+    description: { type: String, default: "", maxlength: 300 },
+    permissions: { type: [String], default: [] },
+    system: { type: Boolean, default: false },
+  },
+  { timestamps: true }
+);
+adminRoleSchema.index({ institutionId: 1, key: 1 }, { unique: true });
+
+const adminMemberSchema = new mongoose.Schema(
+  {
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    email: { type: String, required: true, lowercase: true, trim: true },
+    userId: { type: String, default: null }, // filled on first admin-panel login
+    roleId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminRole", required: true },
+    addedBy: { type: String, default: null },
+  },
+  { timestamps: true }
+);
+adminMemberSchema.index({ institutionId: 1, email: 1 }, { unique: true });
+adminMemberSchema.index({ email: 1 });
+
+const batchSchema = new mongoose.Schema(
+  {
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    code: { type: String, trim: true, default: "", maxlength: 40 },
+    year: { type: String, trim: true, default: "" },
+    description: { type: String, default: "", maxlength: 500 },
+    teacherIds: { type: [String], default: [] }, // institution teachers assigned to this batch
+    advisorId: { type: String, default: null }, // faculty advisor (a teacher) who maintains the batch
+    students: {
+      type: [{ _id: false, name: { type: String, default: "" }, email: { type: String, required: true, lowercase: true, trim: true } }],
+      default: [],
+    },
+    archived: { type: Boolean, default: false },
+  },
+  { timestamps: true }
+);
+batchSchema.index({ institutionId: 1, name: 1 }, { unique: true });
+batchSchema.index({ "students.email": 1 });
+
+const templateSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true }, // e.g. teacher_invite, student_invite
+    name: { type: String, required: true },
+    subject: { type: String, default: "" },
+    html: { type: String, default: "" },
+    enabled: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
+
+const settingsSchema = new mongoose.Schema(
+  {
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, unique: true },
+    branding: {
+      appName: { type: String, default: "Study Agent" },
+      logoUrl: { type: String, default: "" },
+      faviconUrl: { type: String, default: "" },
+      primaryColor: { type: String, default: "#c4622d" },
+      accentColor: { type: String, default: "#f0a447" },
+      supportEmail: { type: String, default: "" },
+      customDomain: { type: String, default: "" },
+      hidePoweredBy: { type: Boolean, default: false },
+    },
+    email: {
+      provider: { type: String, enum: ["default", "ses"], default: "default" }, // SES wired later
+      fromName: { type: String, default: "" },
+      fromEmail: { type: String, default: "" },
+      replyTo: { type: String, default: "" },
+      sesRegion: { type: String, default: "" },
+    },
+    templates: { type: [templateSchema], default: [] },
+    integrations: {
+      // Controls data flow to the student app
+      studentSelfSignup: { type: Boolean, default: false },
+      allowIndependentTeachers: { type: Boolean, default: true },
+      sharedContentLibrary: { type: Boolean, default: false },
+      webhookUrl: { type: String, default: "" },
+      allowedEmailDomains: { type: [String], default: [] },
+    },
+  },
+  { timestamps: true }
+);
+
+const channelSchema = new mongoose.Schema(
+  {
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    kind: { type: String, enum: ["staff", "batch"], default: "staff" },
+    batchId: { type: mongoose.Schema.Types.ObjectId, ref: "Batch", default: null },
+    lastMessageAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+const messageSchema = new mongoose.Schema(
+  {
+    channelId: { type: mongoose.Schema.Types.ObjectId, ref: "AdminChannel", required: true, index: true },
+    senderId: { type: String, required: true },
+    senderName: { type: String, default: "" },
+    text: { type: String, required: true, maxlength: 4000 },
+  },
+  { timestamps: true }
+);
+messageSchema.index({ channelId: 1, createdAt: -1 });
+
+const m = (name, schema) => mongoose.models[name] || mongoose.model(name, schema);
+export const AdminRole = m("AdminRole", adminRoleSchema);
+export const AdminMember = m("AdminMember", adminMemberSchema);
+export const Batch = m("Batch", batchSchema);
+export const InstitutionSettings = m("InstitutionSettings", settingsSchema);
+export const AdminChannel = m("AdminChannel", channelSchema);
+export const AdminMessage = m("AdminMessage", messageSchema);
+
+export const DEFAULT_TEMPLATES = [
+  {
+    key: "teacher_invite",
+    name: "Teacher invitation",
+    subject: "{{inviterName}} invited you to {{institutionName}}",
+    html: "<p>Hi,</p><p>{{inviterName}} invited you to join <b>{{institutionName}}</b> on {{appName}}.</p><p><a href=\"{{link}}\">Accept invitation</a></p>",
+  },
+  {
+    key: "student_invite",
+    name: "Student added to batch",
+    subject: "You've been added to {{batchName}}",
+    html: "<p>Hi {{studentName}},</p><p>You've been added to <b>{{batchName}}</b> at {{institutionName}}.</p><p><a href=\"{{link}}\">Open {{appName}}</a></p>",
+  },
+  {
+    key: "assignment",
+    name: "New assignment",
+    subject: "New assignment: {{title}}",
+    html: "<p>Hi {{studentName}},</p><p>{{teacherName}} shared <b>{{title}}</b> with you.</p><p><a href=\"{{link}}\">View</a></p>",
+  },
+];
