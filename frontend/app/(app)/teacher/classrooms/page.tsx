@@ -6,6 +6,7 @@ import { Plus, Users, Archive, FileText } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { useServerPage } from "@/components/ui/Pager";
+import AssignedBatches from "@/components/teacher/AssignedBatches";
 import { classroomApi, type ClassroomSummary, PageHeader, Empty, btn, input, errMsg, CLASSROOMS_CHANGED, notifyClassroomsChanged } from "@/components/teacher/classrooms";
 import { useTeacherPolicy } from "@/lib/teacherPolicy";
 
@@ -58,6 +59,8 @@ export default function ClassroomsPage() {
       {totals && totals.classrooms > 0 && (
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search classrooms…" className={`${input} max-w-sm`} />
       )}
+
+      <AssignedBatches q={qDebounced} />
 
       {list === null ? (
         <div className="py-20 flex justify-center"><Loader size={44} /></div>

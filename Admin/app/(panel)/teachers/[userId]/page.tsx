@@ -53,7 +53,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
   const { teacher: t, stats } = data;
 
   const tiles = [
-    { label: "Batches", value: stats.batches, icon: Layers },
+    { label: "Classes", value: stats.batches, icon: Layers },
     { label: "Classrooms", value: stats.classrooms, icon: School },
     { label: "Students", value: stats.students, icon: GraduationCap },
     { label: "Vivas raised", value: stats.vivas, icon: Mic },
@@ -61,7 +61,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
     { label: "To grade", value: stats.toGrade, icon: ClipboardList, cls: stats.toGrade ? "text-amber-700" : "" },
   ];
   const tabs: [Tab, string][] = [
-    ["batches", `Batches (${data.batches.length})`], ["classes", `Classrooms & groups (${data.classrooms.length + data.groups.length})`],
+    ["batches", `Classes (${data.batches.length})`], ["classes", `Classrooms & groups (${data.classrooms.length + data.groups.length})`],
     ["students", `Students (${data.students.length})`], ["vivas", `Vivas (${data.vivas.length})`],
     ["homework", `Assignments (${data.homework.length})`], ["docs", `Docs (${stats.docs})`],
   ];
@@ -85,7 +85,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
               <span>Joined institution {d(t.joinedAt)}</span>
             </div>
           </div>
-          {canAssign && <Button onClick={openAssign}><Layers className="size-4" /> Assign to batches</Button>}
+          {canAssign && <Button onClick={openAssign}><Layers className="size-4" /> Assign to classes</Button>}
         </div>
         {t.role && (
           <div className="flex flex-wrap gap-x-5 gap-y-1.5 mt-5 pt-5 border-t border-line text-xs">
@@ -104,7 +104,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
         ))}
       </div>
 
-      <div className="flex gap-6 border-b border-line mb-5 overflow-x-auto">
+      <div className="flex gap-6 border-b border-line mb-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`-mb-px pb-3 text-sm whitespace-nowrap border-b-2 ${tab === k ? "border-brand text-char font-medium" : "border-transparent text-stone hover:text-char"}`}>{l}</button>
         ))}
@@ -112,8 +112,8 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
 
       {tab === "batches" && (
         <Card>
-          {!data.batches.length ? <Empty>Not assigned to any batch yet.{canAssign && <> <button onClick={openAssign} className="text-brand underline cursor-pointer">Assign to batches</button></>}</Empty> : (
-            <Table head={["Batch", "Role in batch", "Groups", "Students"]}>
+          {!data.batches.length ? <Empty>Not assigned to any class yet.{canAssign && <> <button onClick={openAssign} className="text-brand underline cursor-pointer">Assign to classes</button></>}</Empty> : (
+            <Table head={["Class", "Role in class", "Groups", "Students"]}>
               {data.batches.map((b) => (
                 <tr key={b._id} className="hover:bg-paper/50">
                   <td className="px-5 py-3"><Link href={`/batches/${b._id}`} className="font-medium hover:text-brand">{b.name}</Link><p className="text-xs text-stone">{[b.code, b.year].filter(Boolean).join(" · ")}</p></td>
@@ -234,10 +234,10 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
         </Card>
       )}
 
-      <Modal open={assignOpen} title={`Assign ${t.name || t.email} to batches`} onClose={() => setAssignOpen(false)}>
-        <p className="text-sm text-stone mb-3">Tick every batch this teacher teaches. They&apos;ll see these batches and their results in the teacher app.</p>
+      <Modal open={assignOpen} title={`Assign ${t.name || t.email} to classes`} onClose={() => setAssignOpen(false)}>
+        <p className="text-sm text-stone mb-3">Tick every class this teacher teaches. They&apos;ll see these classes and their results in the teacher app.</p>
         <div className="border border-line max-h-[50vh] overflow-auto divide-y divide-line">
-          {allBatches.loading ? <Spinner /> : !allBatches.data?.batches.length ? <Empty>No batches yet — create one under Batches.</Empty> :
+          {allBatches.loading ? <Spinner /> : !allBatches.data?.batches.length ? <Empty>No classes yet — create one under Classes.</Empty> :
             allBatches.data.batches.map((b) => {
               const on = picked.has(b._id);
               const isAdv = b.advisorId === userId;
@@ -253,12 +253,12 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
             })}
         </div>
         {[...(data.batches || [])].some((b) => b.isAdvisor && !picked.has(String(b._id))) && (
-          <p className="text-xs text-amber-700 mt-3">Unticking a batch they advise also removes them as its faculty advisor.</p>
+          <p className="text-xs text-amber-700 mt-3">Unticking a class they advise also removes them as its faculty advisor.</p>
         )}
         <ErrorNote>{assignErr}</ErrorNote>
         <div className="flex justify-end gap-2 mt-4">
           <Button variant="ghost" onClick={() => setAssignOpen(false)}>Cancel</Button>
-          <Button onClick={saveAssign} loading={saving}>Save · {picked.size} batch{picked.size === 1 ? "" : "es"}</Button>
+          <Button onClick={saveAssign} loading={saving}>Save · {picked.size} class{picked.size === 1 ? "" : "es"}</Button>
         </div>
       </Modal>
     </>

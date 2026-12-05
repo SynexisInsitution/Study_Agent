@@ -4,7 +4,7 @@ import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PerformanceTab, StreamTab } from "./tabs";
-import { ArrowLeft, Trash2, Plus, MessageSquare, X, Search, UsersRound } from "lucide-react";
+import { ArrowLeft, Trash2, Plus, X, Search, UsersRound } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
 import { Card, Button, Input, Select, Field, Spinner, ErrorNote, Badge, Modal, Empty } from "@/components/ui";
@@ -44,7 +44,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
 
   const toggleTeacher = (uid: string) => {
     const has = b.teacherIds.includes(uid);
-    if (has && b.advisorId === uid) return setErr("Change the advisor before removing them from the batch");
+    if (has && b.advisorId === uid) return setErr("Change the advisor before removing them from the class");
     patch({ teacherIds: has ? b.teacherIds.filter((t) => t !== uid) : [...b.teacherIds, uid] });
   };
 
@@ -55,25 +55,20 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
     router.replace("/batches");
   };
 
-  const openChat = async () => {
-    const { data } = await api.post("/api/admin/channels", { batchId: id });
-    router.push(`/chat?c=${data.channel._id}`);
-  };
 
   return (
     <>
-      <Link href="/batches" className="md:hidden inline-flex items-center gap-1 text-sm text-stone hover:text-char mb-4"><ArrowLeft className="size-4" /> Batches</Link>
+      <Link href="/batches" className="md:hidden inline-flex items-center gap-1 text-sm text-stone hover:text-char mb-4"><ArrowLeft className="size-4" /> Classes</Link>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-semibold">{b.name}</h1>
           <p className="text-sm text-stone">{[b.code, b.year].filter(Boolean).join(" · ") || "—"} · {b.groups.length} groups · {b.studentCount} students</p>
         </div>
         <div className="flex gap-2">
-          {can("chat.use") && <Button variant="ghost" onClick={openChat}><MessageSquare className="size-4" /> Batch chat</Button>}
           {full && <Button variant="danger" onClick={del}><Trash2 className="size-4" /> Delete</Button>}
         </div>
       </div>
-      <div className="flex gap-6 border-b border-line mb-6 overflow-x-auto">
+      <div className="flex gap-6 border-b border-line mb-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {([["overview", "Overview"], ["students", `Students (${b.studentCount})`], ["performance", "Performance"], ["stream", "Stream"]] as const).map(([k, l]) => (
           <Link key={k} href={k === "overview" ? `/batches/${id}` : `/batches/${id}?tab=${k}`}
             className={`-mb-px pb-3 text-sm whitespace-nowrap border-b-2 transition ${tab === k ? "border-brand text-char font-medium" : "border-transparent text-stone hover:text-char"}`}>{l}</Link>
@@ -99,7 +94,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
 
           <Card className="p-5 space-y-3">
             <h2 className="font-label font-semibold">Faculty advisor</h2>
-            <p className="text-xs text-stone">Maintains this batch: its groups, students and batch chat.</p>
+            <p className="text-xs text-stone">Maintains this class: its groups, students and stream.</p>
             {full ? (
               <Select value={b.advisorId || ""} onChange={(e) => patch({ advisorId: e.target.value || null })}>
                 <option value="">— None —</option>
@@ -136,7 +131,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
               <h2 className="font-label font-semibold">Groups <span className="text-stone font-normal">({b.groups.length})</span></h2>
               {full && <Button onClick={() => { setPick([]); setPickOpen(true); }}><Plus className="size-4" /> Assign groups</Button>}
             </div>
-            {!b.groups.length ? <Empty>No groups assigned. Students join a batch only through groups.</Empty> : (
+            {!b.groups.length ? <Empty>No groups assigned. Students join a class only through groups.</Empty> : (
               <ul className="divide-y divide-line">
                 {b.groups.map((g) => (
                   <li key={g._id} className="flex items-center justify-between px-5 py-3 text-sm hover:bg-paper/50">
@@ -163,12 +158,22 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-line">
               <h2 className="font-label font-semibold">Students <span className="text-stone font-normal">({b.studentCount})</span></h2>
-              <div className="relative w-56">
-                <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone" />
-                <Input value={sq} onChange={(e) => setSq(e.target.value)} placeholder="Search" className="pl-9 py-1.5" />
+              <div className="flex items-center gap-2">
+                <div className="relative w-56">
+                  <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone" />
+                  <Input value={sq} onChange={(e) => setSq(e.target.value)} placeholder="Search" className="pl-9 py-1.5" />
+                </div>
+                {full && <Button onClick={() => { setPick([]); setPickOpen(true); }}><Plus className="size-4" /> Assign groups</Button>}
               </div>
             </div>
-            {!students.length ? <Empty>{b.studentCount ? "No students match." : "Assign groups to add students."}</Empty> : (
+            {!students.length ? (
+              b.studentCount ? <Empty>No students match.</Empty> : (
+                <Empty title="No students yet">
+                  Students join a batch through its groups.
+                  {full && <div className="mt-4"><Button onClick={() => { setPick([]); setPickOpen(true); }}><Plus className="size-4" /> Assign groups</Button></div>}
+                </Empty>
+              )
+            ) : (
               <ul className="divide-y divide-line max-h-[50vh] overflow-auto">
                 {students.map((s) => (
                   <li key={s.email} className="flex items-center justify-between gap-3 px-5 py-2.5 text-sm">
@@ -178,7 +183,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
                 ))}
               </ul>
             )}
-            <p className="px-5 py-3 border-t border-line text-xs text-stone">To add or remove students, edit their group.</p>
+            <p className="px-5 py-3 border-t border-line text-xs text-stone">Students come from this class&apos;s groups. To add or remove a student, <Link href="/students/groups" className="text-brand hover:underline">edit their group</Link>.</p>
           </Card>
         </div>
       )}

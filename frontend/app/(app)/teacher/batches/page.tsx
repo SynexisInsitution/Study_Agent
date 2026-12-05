@@ -17,14 +17,14 @@ export default function AssignedBatchesPage() {
 
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
-      <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Assigned batches" }]}
-        title="Assigned batches"
-        sub={data.institution ? `Batches ${data.institution.name} assigned you to. Open one to see results for the whole batch.` : "Batches come from your institution's admin panel."} />
+      <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Classrooms", href: "/teacher/classrooms" }, { label: "Assigned classes" }]}
+        title="Assigned classes"
+        sub={data.institution ? `Classes ${data.institution.name} assigned you to. Open one to see results for the whole class.` : "Classes come from your institution's admin panel."} />
 
       {!data.institution ? (
-        <Empty title="You're teaching independently">Join an institution with its code (on your home page) to get assigned to its batches.</Empty>
+        <Empty title="You're teaching independently">Join an institution with its code (on your home page) to get assigned to its classes.</Empty>
       ) : !data.batches.length ? (
-        <Empty title="No batches yet">Your institution hasn&apos;t assigned you to a batch. Ask an admin to add you from the batch&apos;s page.</Empty>
+        <Empty title="No classes yet">Your institution hasn&apos;t assigned you to a class. Ask an admin to add you from the class&apos;s page.</Empty>
       ) : (
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {data.batches.map((b) => (

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  LayoutDashboard, GraduationCap, Layers, Users, MessageSquare, Settings, LogOut, PanelLeftClose, Plus, Search, X, Menu,
+  LayoutDashboard, GraduationCap, Layers, Users, MessageSquare, Settings, LogOut, PanelLeftClose, Plus, Search, X, Menu, Sparkles, Pencil, Trash2, Check,
 } from "lucide-react";
 import api, { TOKEN_KEY } from "@/lib/api";
 import { useAdmin, type Permission } from "@/lib/admin";
@@ -16,12 +16,16 @@ export const ADMIN_DATA_CHANGED = "admin:data-changed";
 export const refreshPanel = () => window.dispatchEvent(new Event(ADMIN_DATA_CHANGED));
 
 type Item = { _id: string; name: string; meta?: string };
-type Dyn = { title: string; url: string; map: (data: Record<string, unknown>) => Item[]; href: (id: string) => string };
+type Dyn = {
+  title: string; url: string; map: (data: Record<string, unknown>) => Item[]; href: (id: string) => string; perm?: Permission; icon?: typeof Users;
+  /** Optional row actions (shown on hover) */
+  renameUrl?: (id: string) => string; deleteUrl?: (id: string) => string; afterDelete?: string;
+};
 type Link_ = { label: string; href: string; perm?: Permission };
 type Section = {
   id: string; label: string; Icon: typeof Users; base: string[]; perm?: Permission; anyPerm?: Permission[];
   action?: { label: string; href: string; perm: Permission };
-  links: Link_[]; dynamic?: Dyn;
+  links: Link_[]; dynamic?: Dyn[];
 };
 
 const asArr = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
@@ -38,42 +42,44 @@ const SECTIONS: Section[] = [
       { label: "Join requests", href: "/students/requests" },
       { label: "All groups", href: "/students/groups" },
     ],
-    dynamic: {
+    dynamic: [{
       title: "Groups", url: "/api/admin/groups", href: (id) => `/students/groups?g=${id}`,
       map: (d) => asArr(d.groups).map((g) => ({ _id: String(g._id), name: String(g.name), meta: String(asArr(g.members).length) })),
-    },
+    }],
   },
   {
-    id: "batches", label: "Batches", Icon: Layers, base: ["/batches"], perm: "batches.view",
-    action: { label: "New batch", href: "/batches?new=1", perm: "batches.manage" },
-    links: [{ label: "All batches", href: "/batches" }],
-    dynamic: {
-      title: "Your batches", url: "/api/admin/batches", href: (id) => `/batches/${id}`,
+    id: "batches", label: "Classes", Icon: Layers, base: ["/batches"], perm: "batches.view",
+    action: { label: "New class", href: "/batches?new=1", perm: "batches.manage" },
+    links: [{ label: "All classes", href: "/batches" }],
+    dynamic: [{
+      title: "Your classes", url: "/api/admin/batches", href: (id) => `/batches/${id}`,
       map: (d) => asArr(d.batches).map((b) => ({ _id: String(b._id), name: String(b.name), meta: String(b.studentCount ?? "") })),
-    },
+    }],
   },
   {
     id: "teachers", label: "Teachers", Icon: Users, base: ["/teachers"], perm: "teachers.view",
     action: { label: "Invite teachers", href: "/teachers?invite=1", perm: "teachers.manage" },
     links: [{ label: "All teachers", href: "/teachers" }],
-    dynamic: {
+    dynamic: [{
       title: "Faculty", url: "/api/admin/teachers", href: (id) => `/teachers/${id}`,
       map: (d) => asArr(d.teachers).map((t) => ({ _id: String(t.userId), name: String(t.name || t.email), meta: asArr(t.advises).length ? "Advisor" : undefined })),
-    },
+    }],
   },
   {
-    id: "chat", label: "Chat", Icon: MessageSquare, base: ["/chat"], perm: "chat.use",
-    action: { label: "New channel", href: "/chat?new=1", perm: "chat.use" },
-    links: [],
-    dynamic: {
-      title: "Channels", url: "/api/admin/channels", href: (id) => `/chat?c=${id}`,
-      map: (d) => asArr(d.channels).map((c) => ({ _id: String(c._id), name: String(c.name), meta: c.kind === "batch" ? "batch" : undefined })),
-    },
+    id: "chat", label: "Ask AI", Icon: Sparkles, base: ["/chat"], perm: "dashboard.view",
+    action: { label: "New question", href: "/chat/ai", perm: "dashboard.view" },
+    links: [{ label: "Ask Synexis", href: "/chat/ai" }],
+    dynamic: [{
+      title: "Recent questions", url: "/api/admin/ai/chats", href: (id) => `/chat/ai?c=${id}`, perm: "dashboard.view", icon: Sparkles,
+      renameUrl: (id) => `/api/admin/ai/chats/${id}`, deleteUrl: (id) => `/api/admin/ai/chats/${id}`, afterDelete: "/chat/ai",
+      map: (d) => asArr(d.chats).map((c) => ({ _id: String(c._id), name: String(c.title || "New question") })),
+    }],
   },
   {
-    id: "settings", label: "Settings", Icon: Settings, base: ["/roles", "/branding", "/email", "/integrations"],
-    anyPerm: ["roles.manage", "branding.manage", "email.manage", "integrations.manage"],
+    id: "settings", label: "Settings", Icon: Settings, base: ["/roles", "/branding", "/email", "/integrations", "/usage"],
+    anyPerm: ["roles.manage", "branding.manage", "email.manage", "integrations.manage", "dashboard.view"],
     links: [
+      { label: "Usage", href: "/usage", perm: "dashboard.view" },
       { label: "Roles & access", href: "/roles", perm: "roles.manage" },
       { label: "White label", href: "/branding", perm: "branding.manage" },
       { label: "Email & templates", href: "/email", perm: "email.manage" },
@@ -95,19 +101,22 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [panelOpen, setPanelOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [filter, setFilter] = useState("");
-  const [items, setItems] = useState<Item[] | null>(null);
+  const [items, setItems] = useState<(Item[] | null)[]>([]);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameVal, setRenameVal] = useState("");
 
   useEffect(() => { try { setPanelOpen(localStorage.getItem("adminPanel") !== "closed"); } catch {} }, []);
   const togglePanel = (v: boolean) => { setPanelOpen(v); try { localStorage.setItem("adminPanel", v ? "open" : "closed"); } catch {} };
   useEffect(() => { setMobileOpen(false); }, [pathname, search]);
   useEffect(() => { setFilter(""); }, [active?.id]);
 
+  const dyns = useMemo(() => (active?.dynamic || []).filter((d) => !d.perm || can(d.perm)), [active, can]);
   const loadItems = useCallback(async () => {
-    const dyn = active?.dynamic;
-    if (!dyn) return setItems(null);
-    try { const { data } = await api.get(dyn.url); setItems(dyn.map(data)); } catch { setItems([]); }
-  }, [active]);
-  useEffect(() => { setItems(null); loadItems(); }, [loadItems]);
+    if (!dyns.length) return setItems([]);
+    const lists = await Promise.all(dyns.map((d) => api.get(d.url).then((r) => d.map(r.data)).catch(() => [] as Item[])));
+    setItems(lists);
+  }, [dyns]);
+  useEffect(() => { setItems(dyns.map(() => null)); loadItems(); }, [loadItems, dyns]);
   useEffect(() => {
     const h = () => loadItems();
     window.addEventListener(ADMIN_DATA_CHANGED, h);
@@ -121,10 +130,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const activeHref = useMemo(() => {
     const q = links.find((l) => l.href.includes("?") && current.startsWith(l.href));
     if (q) return q.href;
-    if (search && active?.dynamic && current.includes("?")) return "";
+    if (search && dyns.length && current.includes("?") && !current.startsWith("/students?")) return "";
     return links.filter((l) => !l.href.includes("?") && (pathname === l.href || pathname.startsWith(l.href + "/")))
       .sort((a, b) => b.href.length - a.href.length)[0]?.href || "";
-  }, [links, current, pathname, search, active]);
+  }, [links, current, pathname, search, dyns]);
 
   const match = (s: string) => !filter.trim() || s.toLowerCase().includes(filter.trim().toLowerCase());
   const onRail = (s: Section) => {
@@ -195,7 +204,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </div>
       </div>
 
-      {(active.dynamic || links.length > 4) && (
+      {(dyns.length > 0 || links.length > 4) && (
         <div className="px-3 pt-3">
           <label className="flex items-center gap-2 border border-line bg-paper rounded-lg px-3 py-2 focus-within:border-brand">
             <Search size={14} className="text-stone" />
@@ -218,29 +227,73 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           </ul>
         )}
 
-        {active.dynamic && (
-          <div>
-            <p className="px-2 mb-1.5 font-label text-[11px] uppercase tracking-[0.18em] text-stone">{active.dynamic.title}</p>
-            <ul className="space-y-0.5">
-              {items === null && [0, 1, 2].map((i) => <li key={i} className="mx-2.5 my-2 h-4 bg-line/60 animate-pulse" />)}
-              {items?.length === 0 && <li className="px-2.5 py-2 text-xs text-stone">Nothing here yet.</li>}
-              {items?.filter((it) => match(it.name)).map((it) => {
-                const href = active.dynamic!.href(it._id);
-                const on = href.includes("?") ? current === href : pathname.startsWith(href);
-                return (
-                  <li key={it._id}>
-                    <Link href={href} title={it.name} className={`flex items-center gap-2 px-2.5 py-2 text-sm rounded-md transition-colors ${
-                      on ? "bg-brand/10 text-brand font-medium" : "text-char hover:bg-paper"}`}>
-                      {active.id === "chat" && <MessageSquare size={13} className="shrink-0 opacity-60" />}
-                      <span className="truncate flex-1">{it.name}</span>
-                      {it.meta && <span className="font-label text-[11px] text-stone">{it.meta}</span>}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
+        {dyns.map((dyn, di) => {
+          const list = items[di];
+          return (
+            <div key={dyn.title}>
+              <p className="px-2 mb-1.5 font-label text-[11px] uppercase tracking-[0.18em] text-stone">{dyn.title}</p>
+              <ul className="space-y-0.5">
+                {list == null && [0, 1, 2].map((i) => <li key={i} className="mx-2.5 my-2 h-4 bg-line/60 animate-pulse" />)}
+                {list?.length === 0 && <li className="px-2.5 py-2 text-xs text-stone">Nothing here yet.</li>}
+                {list?.filter((it) => match(it.name)).map((it) => {
+                  const href = dyn.href(it._id);
+                  const on = href.includes("?") ? current === href : pathname.startsWith(href);
+                  const Icon = dyn.icon || (active.id === "chat" ? MessageSquare : null);
+                  const submitRename = async () => {
+                    const t = renameVal.trim();
+                    setRenaming(null);
+                    if (!t || t === it.name || !dyn.renameUrl) return;
+                    setItems((all) => all.map((l, li) => (li === di && l ? l.map((x) => (x._id === it._id ? { ...x, name: t } : x)) : l)));
+                    try {
+                      await api.patch(dyn.renameUrl(it._id), { title: t });
+                      window.dispatchEvent(new CustomEvent("admin:item-renamed", { detail: { id: it._id, name: t } }));
+                    } catch { loadItems(); }
+                  };
+                  const remove = async () => {
+                    if (!dyn.deleteUrl || !confirm(`Delete “${it.name}”?`)) return;
+                    try {
+                      await api.delete(dyn.deleteUrl(it._id));
+                      setItems((all) => all.map((l, li) => (li === di && l ? l.filter((x) => x._id !== it._id) : l)));
+                      if (on && dyn.afterDelete) router.push(dyn.afterDelete);
+                    } catch { loadItems(); }
+                  };
+                  if (renaming === it._id) {
+                    return (
+                      <li key={it._id} className="flex items-center gap-1 px-1 py-0.5">
+                        <input autoFocus value={renameVal} onChange={(e) => setRenameVal(e.target.value)} maxLength={120}
+                          onBlur={submitRename}
+                          onKeyDown={(e) => { if (e.key === "Enter") submitRename(); if (e.key === "Escape") setRenaming(null); }}
+                          className="flex-1 min-w-0 px-2 py-1.5 text-sm bg-paper border border-brand rounded-md outline-none" />
+                        <button type="button" onMouseDown={(e) => { e.preventDefault(); submitRename(); }} className="p-1.5 text-brand cursor-pointer" aria-label="Save name"><Check size={13} /></button>
+                      </li>
+                    );
+                  }
+                  return (
+                    <li key={it._id} className={`group/item flex items-center rounded-md transition-colors ${on ? "bg-brand/10" : "hover:bg-paper"}`}>
+                      <Link href={href} title={it.name} className={`flex-1 min-w-0 flex items-center gap-2 px-2.5 py-2 text-sm ${on ? "text-brand font-medium" : "text-char"}`}>
+                        {Icon && <Icon size={13} className="shrink-0 opacity-60" />}
+                        <span className="truncate flex-1">{it.name}</span>
+                        {it.meta && <span className="font-label text-[11px] text-stone">{it.meta}</span>}
+                      </Link>
+                      {(dyn.renameUrl || dyn.deleteUrl) && (
+                        <span className="flex items-center pr-1 opacity-0 group-hover/item:opacity-100 focus-within:opacity-100 transition-opacity">
+                          {dyn.renameUrl && (
+                            <button type="button" onClick={() => { setRenaming(it._id); setRenameVal(it.name); }} title="Rename" aria-label="Rename"
+                              className="p-1.5 rounded text-stone hover:text-brand hover:bg-paper-2 cursor-pointer"><Pencil size={12} /></button>
+                          )}
+                          {dyn.deleteUrl && (
+                            <button type="button" onClick={remove} title="Delete" aria-label="Delete"
+                              className="p-1.5 rounded text-stone hover:text-red-700 hover:bg-paper-2 cursor-pointer"><Trash2 size={12} /></button>
+                          )}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
       </div>
 
       {!b?.hidePoweredBy && (

@@ -48,12 +48,12 @@ export default function TeacherBatchPage() {
 
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
-      <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Assigned batches", href: "/teacher/batches" }, { label: d.batch.name }]}
+      <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Classrooms", href: "/teacher/classrooms" }, { label: "Assigned classes", href: "/teacher/batches" }, { label: d.batch.name }]}
         title={d.batch.name}
-        sub={<>{[d.batch.code, d.batch.year].filter(Boolean).join(" · ")}{d.batch.isAdvisor && <span className="ml-2 inline-flex rounded-full bg-rust/12 text-rust px-2.5 py-0.5 text-[11px] font-medium">You advise this batch</span>}</>} />
+        sub={<>{[d.batch.code, d.batch.year].filter(Boolean).join(" · ")}{d.batch.isAdvisor && <span className="ml-2 inline-flex rounded-full bg-rust/12 text-rust px-2.5 py-0.5 text-[11px] font-medium">You advise this class</span>}</>} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Stat label="Batch average" value={<span className={tone(s.avg)}>{s.avg == null ? "—" : `${s.avg}%`}</span>} hint={`across ${s.vivas} vivas`} />
+        <Stat label="Class average" value={<span className={tone(s.avg)}>{s.avg == null ? "—" : `${s.avg}%`}</span>} hint={`across ${s.vivas} vivas`} />
         <Stat label="Students attempted" value={`${s.attempted}/${s.students}`} hint={notAttempted ? `${notAttempted} haven't tried a viva` : "everyone has tried"} />
         <Stat label="Need help" value={<span className={needHelp.length ? "text-rust" : ""}>{needHelp.length}</span>} hint="average below 50%" />
         <Stat label="Sections" value={d.groups.length} hint={d.groups.map((g) => g.name).join(", ") || "—"} />
@@ -69,7 +69,7 @@ export default function TeacherBatchPage() {
         <div className="grid lg:grid-cols-[1fr_340px] gap-4">
           <div className="card overflow-hidden">
             <h2 className="font-label font-semibold px-5 py-4 border-b border-line">Lowest scores first</h2>
-            {!d.students.some((x) => x.avg != null) ? <p className="px-5 py-8 text-sm text-stone text-center">No vivas completed in this batch yet.</p> : (
+            {!d.students.some((x) => x.avg != null) ? <p className="px-5 py-8 text-sm text-stone text-center">No vivas completed in this class yet.</p> : (
               <ul className="divide-y divide-line">
                 {[...d.students].filter((x) => x.avg != null).sort((a, b) => (a.avg ?? 0) - (b.avg ?? 0)).slice(0, 10).map((x) => (
                   <li key={x.email} className="px-5 py-3 flex items-center gap-4 text-sm">
@@ -155,7 +155,7 @@ export default function TeacherBatchPage() {
 
       {tab === "stream" && (
         <div className="max-w-3xl space-y-3">
-          {!d.announcements.length ? <Empty title="No announcements">Announcements posted from the admin panel for this batch show up here.</Empty> :
+          {!d.announcements.length ? <Empty title="No announcements">Announcements posted from the admin panel for this class show up here.</Empty> :
             d.announcements.map((a) => (
               <div key={a._id} className={`card p-5 ${a.pinned ? "border-rust/40" : ""}`}>
                 <div className="flex items-center gap-2 text-xs text-stone">

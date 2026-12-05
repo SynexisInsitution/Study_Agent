@@ -10,7 +10,7 @@ const jetbrainsMono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subset
 
 export const metadata: Metadata = {
   title: "Synexis for Institutions",
-  description: "Run your whole institution on Synexis — batches, teachers, roles and white-label.",
+  description: "Run your whole institution on Synexis — classes, teachers, roles and white-label.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

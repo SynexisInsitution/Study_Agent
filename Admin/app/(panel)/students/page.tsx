@@ -81,7 +81,7 @@ export default function StudentsPage() {
     <>
       <PageHeader
         title={filter === "ungrouped" ? "Not in a group" : "All students"}
-        sub="Every student in your institution. Put them into groups, then assign groups to batches."
+        sub="Every student in your institution. Put them into groups, then assign groups to classes."
         action={manage && <Button onClick={() => { setAddOpen(true); setMsg(null); }}><UserPlus className="size-4" /> Add students</Button>}
       />
       <ErrorNote>{error}</ErrorNote>
@@ -120,7 +120,7 @@ export default function StudentsPage() {
                   <th className="px-5 py-3 font-medium w-28">Roll no.</th>
                   <th className="px-5 py-3 font-medium w-28">Status</th>
                   <th className="px-5 py-3 font-medium">Groups</th>
-                  <th className="px-5 py-3 font-medium">Batches</th>
+                  <th className="px-5 py-3 font-medium">Classes</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">

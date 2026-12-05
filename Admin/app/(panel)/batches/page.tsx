@@ -45,12 +45,12 @@ export default function BatchesPage() {
   return (
     <>
       <PageHeader
-        title="All batches"
-        sub="A batch is made of student groups, with assigned teachers and a faculty advisor who maintains it."
-        action={can("batches.manage") && <Button onClick={() => setOpen(true)}><Plus className="size-4" /> New batch</Button>}
+        title="All classes"
+        sub="A class is made of student groups, with assigned teachers and a faculty advisor who maintains it."
+        action={can("batches.manage") && <Button onClick={() => setOpen(true)}><Plus className="size-4" /> New class</Button>}
       />
       <ErrorNote>{error}</ErrorNote>
-      {loading ? <Spinner /> : !data?.batches.length ? <Card><Empty>No batches yet.</Empty></Card> : (
+      {loading ? <Spinner /> : !data?.batches.length ? <Card><Empty>No classes yet.</Empty></Card> : (
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
           {data.batches.map((b) => (
             <Link key={b._id} href={`/batches/${b._id}`}>
@@ -70,7 +70,7 @@ export default function BatchesPage() {
         </div>
       )}
 
-      <Modal open={open} title="New batch" onClose={() => setOpen(false)}>
+      <Modal open={open} title="New class" onClose={() => setOpen(false)}>
         <div className="space-y-4">
           <Field label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="CSE 2026 – Section A" /></Field>
           <div className="grid grid-cols-2 gap-3">

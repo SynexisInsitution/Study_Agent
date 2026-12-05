@@ -12,9 +12,11 @@ import { invalidateUserCache, requireRole } from "../middleware/requireRole.js";
 import { hashToken, newToken, INVITE_TTL_DAYS } from "../services/inviteService.js";
 import { sendTeacherInviteEmail } from "../services/emailService.js";
 import { getTeacherPolicy, invalidateTeacherPolicy, seedTeacherRoles } from "../services/teacherPolicy.js";
+import { computeUsage, rangeFrom } from "../services/usageService.js";
 import EvaluationSession from "../evaluation/evaluationSession.js";
 import UserFile from "../models/userFile.js";
 import { model as aiModel } from "./chat/chatbotGraph.js";
+import { lfConfig } from "../services/langfuse.js";
 import { HumanMessage, AIMessage, SystemMessage } from "@langchain/core/messages";
 import VivaAssignment from "../evaluation/vivaAssignment.js";
 import { Homework, HomeworkSubmission } from "../models/homework.js";
@@ -1194,6 +1196,40 @@ router.patch("/admin/settings/:section", wrap(async (req, res) => {
   res.json({ success: true, [section]: s[section] });
 }));
 
+/* ---------------- Usage (institution-wide, by batch and by teacher) ---------------- */
+
+router.get("/admin/usage", can("dashboard.view"), wrap(async (req, res) => {
+  const { days, from, to } = rangeFrom(req.query.days);
+  const inst = req.admin.institution;
+  const batches = await Batch.find({ ...batchFilter(req), archived: false }).select("name code advisorId teacherIds groupIds").lean();
+  const teacherIds = req.admin.isAdvisorOnly ? [...new Set(batches.flatMap((b) => b.teacherIds))] : inst.teachers.map((t) => t.userId);
+  const [groups, classrooms] = await Promise.all([
+    StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) } }).select("members").lean(),
+    StudentGroup.find({ ownerId: { $in: teacherIds }, kind: { $ne: "group" }, archived: { $ne: true } }).select("ownerId members").lean(),
+  ]);
+  const gm = new Map(groups.map((g) => [String(g._id), g.members.map((m) => m.email)]));
+  const tName = new Map(inst.teachers.map((t) => [t.userId, t.name || t.email]));
+
+  const units = [
+    ...batches.map((b) => ({
+      id: String(b._id), name: b.name, kind: "batch", meta: tName.get(b.advisorId) || null,
+      emails: [...new Set(b.groupIds.flatMap((id) => gm.get(id) || []))],
+    })),
+    ...teacherIds.map((id) => ({
+      id, name: tName.get(id) || "Teacher", kind: "teacher", teacherIds: [id],
+      emails: [...new Set(classrooms.filter((c) => c.ownerId === id).flatMap((c) => c.members.map((m) => m.email)))],
+    })),
+  ];
+  const usage = await computeUsage({ units, from, to, days, teacherIds });
+  const aiQuestions = await AdminAiChat.aggregate([
+    { $match: { institutionId: req.admin.institutionId } },
+    { $unwind: "$messages" },
+    { $match: { "messages.role": "user", "messages.at": { $gte: from, $lte: to } } },
+    { $count: "n" },
+  ]);
+  res.json({ success: true, ...usage, aiQuestions: aiQuestions[0]?.n || 0 });
+}));
+
 /* ---------------- Ask Synexis (admin AI assistant) ---------------- */
 
 const aiCache = new Map(); // userId → { at, text }
@@ -1285,7 +1321,8 @@ const AI_RULES = `
 2. Answer only from the INSTITUTION data above: batches, groups, students, teachers, viva results and enrolment. Never invent names, numbers or results; if something isn't in the data, say so.
 3. Prefer short answers with clean Markdown tables for comparisons and rankings. Show percentages.
 4. When useful, end with one concrete suggestion (e.g. which batch or teacher needs attention).
-5. Politely decline questions unrelated to running the institution.`;
+5. If the data needed isn't there yet (e.g. no batches or no completed vivas), don't just apologise: say so in one line, then share what does exist (counts of students, groups, teachers, batches) and the exact next step in the admin panel (e.g. "Batches → New batch, then assign groups").
+6. Politely decline questions unrelated to running the institution.`;
 
 router.get("/admin/ai/chats", can("dashboard.view"), wrap(async (req, res) => {
   const chats = await AdminAiChat.find({ ...tenant(req), userId: String(req.dbUser._id) }).select("title updatedAt").sort({ updatedAt: -1 }).limit(50).lean();
@@ -1297,6 +1334,14 @@ router.get("/admin/ai/chats/:id", can("dashboard.view"), wrap(async (req, res) =
   const chat = await AdminAiChat.findOne({ _id: req.params.id, ...tenant(req), userId: String(req.dbUser._id) }).lean();
   if (!chat) return fail(res, 404, "Chat not found");
   res.json({ success: true, chat });
+}));
+
+router.patch("/admin/ai/chats/:id", can("dashboard.view"), wrap(async (req, res) => {
+  const title = String(req.body?.title || "").trim().slice(0, 120);
+  if (!isId(req.params.id) || !title) return fail(res, 400, "Enter a name");
+  const r = await AdminAiChat.updateOne({ _id: req.params.id, ...tenant(req), userId: String(req.dbUser._id) }, { title });
+  if (!r.matchedCount) return fail(res, 404, "Chat not found");
+  res.json({ success: true, title });
 }));
 
 router.delete("/admin/ai/chats/:id", can("dashboard.view"), wrap(async (req, res) => {
@@ -1332,7 +1377,7 @@ router.post("/admin/ai/chat", can("dashboard.view"), async (req, res) => {
     send({ type: "status", text: "Writing the answer" });
 
     let answer = "";
-    const stream = await aiModel.stream(msgs);
+    const stream = await aiModel.stream(msgs, { ...lfConfig({ admin_ai: true }), runName: "admin_ask_synexis" });
     for await (const chunk of stream) {
       const t = typeof chunk.content === "string" ? chunk.content : "";
       if (!t) continue;

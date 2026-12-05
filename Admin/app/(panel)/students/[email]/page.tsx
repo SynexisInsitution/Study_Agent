@@ -71,7 +71,7 @@ export default function StudentDetail({ params }: { params: Promise<{ email: str
         <div className="flex flex-wrap gap-1.5 mt-5 pt-5 border-t border-line">
           {data.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge tone="brand"><Layers className="size-3 mr-1" />{b.name}</Badge></Link>)}
           {data.groups.map((g) => <Link key={g._id} href={`/students/groups?g=${g._id}`}><Badge><UsersRound className="size-3 mr-1" />{g.name}</Badge></Link>)}
-          {!data.batches.length && !data.groups.length && <span className="text-xs text-stone">Not in any batch or group</span>}
+          {!data.batches.length && !data.groups.length && <span className="text-xs text-stone">Not in any class or group</span>}
         </div>
       </Card>
 
@@ -81,7 +81,7 @@ export default function StudentDetail({ params }: { params: Promise<{ email: str
         ))}
       </div>
 
-      <div className="flex gap-6 border-b border-line mb-5 overflow-x-auto">
+      <div className="flex gap-6 border-b border-line mb-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {([["overview", "Overview"], ["vivas", `Vivas (${data.vivas.length})`], ["homework", `Assignments (${data.homework.length})`], ["classes", `Classes (${data.classrooms.length})`]] as [Tab, string][]).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`-mb-px pb-3 text-sm whitespace-nowrap border-b-2 ${tab === k ? "border-brand text-char font-medium" : "border-transparent text-stone hover:text-char"}`}>{l}</button>
         ))}

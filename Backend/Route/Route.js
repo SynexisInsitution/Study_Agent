@@ -34,6 +34,7 @@ import adminRoutes from "./adminRoutes.js";
 import teacherStudentRoutes from "./teacherStudentRoutes.js";
 import teacherDocRoutes from "./teacherDocRoutes.js";
 import notificationRoutes from "./notificationRoutes.js";
+import accountRoutes from "./accountRoutes.js";
 import studentRoutes from "./studentRoutes.js";
 import evaluationRoutes from "../evaluation/evaluationRoutes.js";
 import assignmentRoutes from "../evaluation/assignmentRoutes.js";
@@ -78,6 +79,7 @@ router.use(teacherDocRoutes);
 
 // Notifications + student classroom views
 router.use(notificationRoutes);
+router.use(accountRoutes); // /me/profile, /me/notification-prefs, /teacher/usage
 router.use(studentRoutes);
 
 // Voice viva / AI evaluation (Deepgram STT+TTS, gpt-4o-mini grader)

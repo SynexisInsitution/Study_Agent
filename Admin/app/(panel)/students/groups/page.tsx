@@ -63,7 +63,7 @@ function GroupsInner() {
     <>
       <PageHeader
         title="Groups"
-        sub="Named sets of students. Assign groups to batches; a student can be in several groups."
+        sub="Named sets of students. Assign groups to classes; a student can be in several groups."
         action={manage && !isAdvisor && <Button onClick={() => setCreateOpen(true)}><Plus className="size-4" /> New group</Button>}
       />
       <div className="mb-4"><ErrorNote>{err || groups.error}</ErrorNote></div>
@@ -80,7 +80,7 @@ function GroupsInner() {
                   <span className={`text-sm font-medium truncate ${x._id === activeId ? "text-brand" : ""}`}>{x.name}</span>
                   <span className="text-xs text-stone tabular-nums">{x.members.length}</span>
                 </div>
-                <p className="text-xs text-stone mt-0.5 truncate">{x.batches.length ? x.batches.map((b) => b.name).join(", ") : "Not in a batch"}</p>
+                <p className="text-xs text-stone mt-0.5 truncate">{x.batches.length ? x.batches.map((b) => b.name).join(", ") : "Not in a class"}</p>
               </button>
             ))}
           </Card>
@@ -95,7 +95,7 @@ function GroupsInner() {
                   ) : <h2 className="text-lg font-semibold">{g.name}</h2>}
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs text-stone">
                     <UsersRound className="size-3.5" /> {g.members.length} students ·
-                    {g.batches.length ? g.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge tone="brand">{b.name}</Badge></Link>) : <Badge tone="warn">Not in a batch</Badge>}
+                    {g.batches.length ? g.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge tone="brand">{b.name}</Badge></Link>) : <Badge tone="warn">Not in a class</Badge>}
                   </div>
                 </div>
                 <div className="flex gap-2">

@@ -23,7 +23,7 @@ export default function Dashboard() {
   const tiles = [
     { label: "Students", value: s.students, icon: GraduationCap, href: "/students" },
     { label: "Groups", value: s.groups, icon: UsersRound, href: "/students/groups" },
-    { label: "Batches", value: s.batches, icon: Layers, href: "/batches" },
+    { label: "Classes", value: s.batches, icon: Layers, href: "/batches" },
     { label: "Teachers", value: s.teachers, icon: Users, href: "/teachers" },
     { label: "Pending invites", value: s.pendingInvites, icon: Mail, href: "/teachers" },
   ];
@@ -52,11 +52,11 @@ export default function Dashboard() {
 
       <Card>
         <div className="px-5 py-4 border-b border-line flex justify-between items-center">
-          <h2 className="font-label font-semibold">Recently updated batches</h2>
-          <Link href="/batches" className="text-sm text-brand">All batches</Link>
+          <h2 className="font-label font-semibold">Recently updated classes</h2>
+          <Link href="/batches" className="text-sm text-brand">All classes</Link>
         </div>
         {data.recentBatches.length === 0 ? (
-          <p className="text-sm text-stone p-5">No batches yet.</p>
+          <p className="text-sm text-stone p-5">No classes yet.</p>
         ) : (
           <ul className="divide-y divide-line">
             {data.recentBatches.map((b) => (

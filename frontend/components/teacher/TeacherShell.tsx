@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
-  LogOut, PanelLeftClose, Plus, Layers, Search, X, Menu, CalendarDays, Radio, MessageSquare, Trash2, Pencil, Check,
+  LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays, Radio, MessageSquare, Trash2, Pencil, Check,
 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { LogoMark } from "@/components/brand/Logo";
@@ -47,13 +47,9 @@ export const SECTIONS: Section[] = [
     id: "classrooms", label: "Classes", Icon: School, base: `${T}/classrooms`,
     action: { label: "New classroom", href: `${T}/classrooms/new` },
     groups: [
-      { links: [{ label: "All classrooms", href: `${T}/classrooms` }, { label: "Archived", href: `${T}/classrooms/archived` }] },
+      { links: [{ label: "All classrooms", href: `${T}/classrooms` }, { label: "Assigned classes", href: `${T}/batches` }, { label: "Archived", href: `${T}/classrooms/archived` }] },
       { title: "Your classrooms", links: [], dynamic: "classrooms" },
     ],
-  },
-  {
-    id: "batches", label: "Batches", Icon: Layers, base: `${T}/batches`,
-    groups: [{ links: [{ label: "Assigned batches", href: `${T}/batches` }] }],
   },
   {
     id: "docs", label: "Docs", Icon: FileText, base: `${T}/docs`,
@@ -105,7 +101,9 @@ export const SECTIONS: Section[] = [
     id: "settings", label: "Settings", Icon: Settings, base: `${T}/settings`,
     groups: [{ links: [
       { label: "Profile", href: `${T}/settings` },
+      { label: "Institution", href: `${T}/settings/institution` },
       { label: "Notifications", href: `${T}/settings/notifications` },
+      { label: "Usage", href: `${T}/settings/usage` },
       { label: "Viva defaults", href: `${T}/settings/viva` },
       { label: "Plan & billing", href: `${T}/settings/billing` },
       { label: "Data & account", href: `${T}/settings/account` },
@@ -117,6 +115,7 @@ export function sectionFor(pathname: string): Section {
   // Legacy doc pages live outside /teacher but belong to the Docs section
   if (pathname.startsWith("/access")) return SECTIONS.find((s) => s.id === "docs")!;
   if (pathname.startsWith("/teacher/vivas")) return SECTIONS.find((s) => s.id === "assignments")!;
+  if (pathname.startsWith("/teacher/batches")) return SECTIONS.find((s) => s.id === "classrooms")!;
   const matches = SECTIONS.filter((s) => s.id !== "home" && pathname.startsWith(s.base));
   return matches.sort((a, b) => b.base.length - a.base.length)[0] || SECTIONS[0];
 }
@@ -300,7 +299,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
           : <LogoMark size={28} />}
       </Link>
       <ul className="flex-1 w-full flex flex-col items-center overflow-y-auto [scrollbar-width:none]">
-        {SECTIONS.filter((s) => s.id !== "batches" || !policy.independent).map((s) => {
+        {SECTIONS.map((s) => {
           const on = s.id === active.id;
           return (
             <li key={s.id} className="w-full px-2">
@@ -458,7 +457,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
             <div key={gi}>
               {g.title && <p className="px-2 mb-1.5 font-label text-[11px] uppercase tracking-[0.18em] text-stone">{g.title}</p>}
               <ul className="space-y-0.5">
-                {g.links.filter((l) => match(l.label)).map((l) => (
+                {g.links.filter((l) => match(l.label) && (l.href !== `${T}/batches` || !policy.independent)).map((l) => (
                   <li key={l.href}>
                     <Link href={l.href} className={`flex items-center justify-between px-2.5 py-2 text-sm transition-colors ${
                       isActiveLink(l.href) ? "bg-rust/10 text-rust font-medium rounded-md" : "text-char hover:bg-paper rounded-md"

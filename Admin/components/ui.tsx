@@ -149,7 +149,7 @@ export function ErrorNote({ children }: { children: React.ReactNode }) {
 /** Underlined tab strip used on detail pages. */
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="flex gap-6 border-b border-line mb-5 overflow-x-auto">
+    <div className="flex gap-6 border-b border-line mb-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {tabs.map(([k, l]) => (
         <button key={k} onClick={() => onChange(k)}
           className={cx("-mb-px pb-3 text-sm whitespace-nowrap border-b-2 cursor-pointer transition-colors font-label", value === k ? "border-brand text-char font-semibold" : "border-transparent text-stone hover:text-char")}>

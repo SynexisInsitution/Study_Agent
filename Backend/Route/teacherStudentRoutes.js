@@ -12,6 +12,8 @@ import EvaluationSession from "../evaluation/evaluationSession.js";
 import VivaAssignment from "../evaluation/vivaAssignment.js";
 import { Homework, HomeworkSubmission } from "../models/homework.js";
 import { requireRole } from "../middleware/requireRole.js";
+import { Batch } from "../models/adminConfig.js";
+import { Institution } from "../models/institution.js";
 import Notification from "../models/notification.js";
 import { notify, actorName } from "../services/notify.js";
 import { askJSON } from "../evaluation/evaluation.js";
@@ -128,8 +130,27 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
       UserFile.find({ userId: teacherId, assignedTo: email }).select("fileName uploadedAt").lean(),
     ]);
 
-    // Only students linked to this teacher (by class or shared doc) are visible
-    if (!groups.length && !files.length) {
+    // Institution classes (batches) this teacher teaches or advises that contain this student
+    let assignedClasses = [];
+    if (req.dbUser.institutionId) {
+      const batches = await Batch.find({ institutionId: req.dbUser.institutionId, archived: false, $or: [{ teacherIds: teacherId }, { advisorId: teacherId }] })
+        .select("name code year groupIds advisorId").lean();
+      if (batches.length) {
+        const inGroups = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) }, "members.email": email }).select("_id name").lean();
+        const gName = new Map(inGroups.map((g) => [String(g._id), g.name]));
+        const inst = await Institution.findById(req.dbUser.institutionId).select("name").lean();
+        assignedClasses = batches
+          .filter((b) => b.groupIds.some((id) => gName.has(id)))
+          .map((b) => ({
+            _id: String(b._id), name: b.name, code: b.code || "", year: b.year || "",
+            institution: inst?.name || "", isAdvisor: b.advisorId === teacherId,
+            sections: b.groupIds.filter((id) => gName.has(id)).map((id) => gName.get(id)),
+          }));
+      }
+    }
+
+    // Only students linked to this teacher (by class, assigned institution class or shared doc) are visible
+    if (!groups.length && !files.length && !assignedClasses.length) {
       return res.status(404).json({ success: false, message: "Student not found in your classes" });
     }
 
@@ -389,6 +410,7 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
         joinedAt: student?.createdAt || null,
       },
       classrooms: groups.map((g) => ({ _id: String(g._id), name: g.name, archived: !!g.archived })),
+      assignedClasses,
       stats: {
         avgScore: avg(scores),
         vivasCompleted: vivas.length,

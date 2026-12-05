@@ -52,7 +52,7 @@ export function PerformanceTab({ batchId }: { batchId: string }) {
               ))}
             </div>
           </div>
-          {!rows.length ? <Empty>No students in this batch yet.</Empty> : (
+          {!rows.length ? <Empty>No students in this class yet.</Empty> : (
             <div className="overflow-x-auto max-h-[60vh]">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-paper-2">
@@ -140,7 +140,7 @@ export function StreamTab({ batchId }: { batchId: string }) {
         <Card className="p-5 space-y-3">
           <div className="flex items-center gap-2 text-sm font-medium"><Megaphone className="size-4 text-brand" /> New announcement</div>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />
-          <Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Share an update with every student in this batch…" className="font-sans" />
+          <Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Share an update with every student in this class…" className="font-sans" />
           <div className="flex items-center justify-between">
             <label className="flex items-center gap-2 text-sm text-stone"><input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} className="accent-[var(--color-brand)]" /> Pin to top</label>
             <Button onClick={post} loading={busy} disabled={!text.trim()}>Post</Button>

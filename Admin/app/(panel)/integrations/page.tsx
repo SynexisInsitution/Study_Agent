@@ -43,7 +43,7 @@ export default function IntegrationsPage() {
         <Card className="p-5 space-y-5">
           <h2 className="font-label font-semibold">Students</h2>
           <Toggle checked={s.studentSelfSignup} onChange={(v) => setS({ ...s, studentSelfSignup: v })}
-            label="Allow student self-signup" hint="Students with an allowed email domain join automatically instead of waiting to be added to a batch." />
+            label="Allow student self-signup" hint="Students with an allowed email domain join automatically instead of waiting to be added to a class." />
           <Field label="Allowed email domains" hint="Comma-separated, e.g. college.edu, students.college.edu">
             <Input value={domains} onChange={(e) => setDomains(e.target.value)} />
           </Field>
@@ -51,13 +51,13 @@ export default function IntegrationsPage() {
         <Card className="p-5 space-y-5">
           <h2 className="font-label font-semibold">Teachers</h2>
           <Toggle checked={s.allowIndependentTeachers} onChange={(v) => setS({ ...s, allowIndependentTeachers: v })}
-            label="Teachers keep independent classrooms" hint="Teachers can still run their own classrooms outside institution batches." />
+            label="Teachers keep independent classrooms" hint="Teachers can still run their own classrooms outside institution classes." />
           <Toggle checked={s.sharedContentLibrary} onChange={(v) => setS({ ...s, sharedContentLibrary: v })}
             label="Shared content library" hint="Documents uploaded by one institution teacher can be reused by others." />
         </Card>
         <Card className="p-5 space-y-3">
           <h2 className="font-label font-semibold">Webhook</h2>
-          <Field label="Webhook URL" hint="Receives events like student added, batch updated, viva completed (sending is wired on the backend later).">
+          <Field label="Webhook URL" hint="Receives events like student added, class updated, viva completed (sending is wired on the backend later).">
             <Input value={s.webhookUrl} onChange={(e) => setS({ ...s, webhookUrl: e.target.value })} placeholder="https://erp.college.edu/hooks/study-agent" />
           </Field>
         </Card>

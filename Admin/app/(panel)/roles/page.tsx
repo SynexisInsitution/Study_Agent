@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Plus, Trash2, Lock, ChevronDown, ShieldCheck, Users, Search, LayoutDashboard, MessageSquare, GraduationCap,
+  Plus, Trash2, Lock, ChevronDown, ShieldCheck, Users, Search, LayoutDashboard, GraduationCap,
   Layers, Palette, Mail, Plug, Check, Minus,
 } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
@@ -17,8 +17,8 @@ const ORDER: Record<string, number> = { owner: 0, admin: 1, faculty_advisor: 2, 
 const DEFAULT_DESC: Record<string, string> = {
   owner: "Full control of the institution, including roles and billing.",
   admin: "Runs day-to-day operations. Can't change roles.",
-  faculty_advisor: "Maintains the batches they advise: rosters, students and batch chat.",
-  viewer: "Read-only access to students, teachers and batches.",
+  faculty_advisor: "Maintains the classes they advise: rosters, students and stream.",
+  viewer: "Read-only access to students, teachers and classes.",
 };
 
 // One row per module; view / manage columns (null = not applicable)
@@ -26,8 +26,7 @@ const MODULES: { label: string; desc: string; icon: typeof Users; view: Permissi
   { label: "Dashboard", desc: "Institution overview and stats", icon: LayoutDashboard, view: "dashboard.view", manage: null },
   { label: "Students & groups", desc: "Student list, groups and group membership", icon: GraduationCap, view: "students.view", manage: "students.manage" },
   { label: "Teachers", desc: "Invite and remove teachers", icon: Users, view: "teachers.view", manage: "teachers.manage" },
-  { label: "Batches", desc: "Create batches, assign groups, teachers and advisor", icon: Layers, view: "batches.view", manage: "batches.manage" },
-  { label: "Chat", desc: "Staff and batch channels", icon: MessageSquare, view: "chat.use", manage: null },
+  { label: "Classes", desc: "Create classes, assign groups, teachers and advisor", icon: Layers, view: "batches.view", manage: "batches.manage" },
   { label: "Roles & access", desc: "Roles, permissions and admin users", icon: ShieldCheck, view: null, manage: "roles.manage" },
   { label: "White label", desc: "Name, logo, colours and domain", icon: Palette, view: null, manage: "branding.manage" },
   { label: "Email", desc: "Sender settings and templates", icon: Mail, view: null, manage: "email.manage" },
@@ -488,9 +487,9 @@ type Row = {
 
 const ADMIN_PERM_LABEL: Record<string, string> = {
   "dashboard.view": "Dashboard", "students.view": "View students", "students.manage": "Manage students",
-  "teachers.view": "View teachers", "teachers.manage": "Manage teachers", "batches.view": "View batches",
-  "batches.manage": "Manage batches", "roles.manage": "Roles & access", "branding.manage": "White label",
-  "email.manage": "Email", "integrations.manage": "Integrations", "chat.use": "Chat",
+  "teachers.view": "View teachers", "teachers.manage": "Manage teachers", "batches.view": "View classes",
+  "batches.manage": "Manage classes", "roles.manage": "Roles & access", "branding.manage": "White label",
+  "email.manage": "Email", "integrations.manage": "Integrations",
 };
 const TEACHER_PERM_LABEL: Record<string, string> = {
   "classrooms.create": "Create classrooms", "classrooms.delete": "Delete classrooms", "groups.manage": "Manage groups",
