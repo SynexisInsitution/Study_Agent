@@ -24,9 +24,9 @@ const DEFAULT_DESC: Record<string, string> = {
 // One row per module; view / manage columns (null = not applicable)
 const MODULES: { label: string; desc: string; icon: typeof Users; view: Permission | null; manage: Permission | null }[] = [
   { label: "Dashboard", desc: "Institution overview and stats", icon: LayoutDashboard, view: "dashboard.view", manage: null },
-  { label: "Students & groups", desc: "Student list, groups and group membership", icon: GraduationCap, view: "students.view", manage: "students.manage" },
+  { label: "Students & batches", desc: "Student list, batches and batch membership", icon: GraduationCap, view: "students.view", manage: "students.manage" },
   { label: "Teachers", desc: "Invite and remove teachers", icon: Users, view: "teachers.view", manage: "teachers.manage" },
-  { label: "Classes", desc: "Create classes, assign groups, teachers and advisor", icon: Layers, view: "batches.view", manage: "batches.manage" },
+  { label: "Classes", desc: "Create classes, assign batches, teachers and advisor", icon: Layers, view: "batches.view", manage: "batches.manage" },
   { label: "Roles & access", desc: "Roles, permissions and admin users", icon: ShieldCheck, view: null, manage: "roles.manage" },
   { label: "White label", desc: "Name, logo, colours and domain", icon: Palette, view: null, manage: "branding.manage" },
   { label: "Email", desc: "Sender settings and templates", icon: Mail, view: null, manage: "email.manage" },
@@ -471,8 +471,8 @@ function TeacherRoleDetail({ role, run, onDeleted }: { role: TRoleFull; run: (fn
 const TEACHER_PERMS: { p: string; label: string; desc: string }[] = [
   { p: "classrooms.create", label: "Create classrooms", desc: "Start new classrooms in the teacher app." },
   { p: "classrooms.delete", label: "Delete classrooms", desc: "Permanently delete their classrooms." },
-  { p: "groups.manage", label: "Manage groups", desc: "Create, edit and delete their own student groups." },
-  { p: "classrooms.direct", label: "Add students directly to classrooms", desc: "Off = students join classrooms only through linked groups." },
+  { p: "groups.manage", label: "Manage batches", desc: "Create, edit and delete their own student batches." },
+  { p: "classrooms.direct", label: "Add students directly to classrooms", desc: "Off = students join classrooms only through linked batches." },
   { p: "students.external", label: "Add students outside the institution list", desc: "Off = only students already in your Students list can be used." },
 ];
 
@@ -492,7 +492,7 @@ const ADMIN_PERM_LABEL: Record<string, string> = {
   "email.manage": "Email", "integrations.manage": "Integrations",
 };
 const TEACHER_PERM_LABEL: Record<string, string> = {
-  "classrooms.create": "Create classrooms", "classrooms.delete": "Delete classrooms", "groups.manage": "Manage groups",
+  "classrooms.create": "Create classrooms", "classrooms.delete": "Delete classrooms", "groups.manage": "Manage batches",
   "classrooms.direct": "Add students directly", "students.external": "Outside students",
 };
 

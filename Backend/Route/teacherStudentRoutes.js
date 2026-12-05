@@ -13,6 +13,7 @@ import VivaAssignment from "../evaluation/vivaAssignment.js";
 import { Homework, HomeworkSubmission } from "../models/homework.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { Batch } from "../models/adminConfig.js";
+import { syncAssignedClassrooms } from "../services/assignedClasses.js";
 import { Institution } from "../models/institution.js";
 import Notification from "../models/notification.js";
 import { notify, actorName } from "../services/notify.js";
@@ -457,6 +458,21 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
  */
 router.get("/teacher/overview", requireRole("teacher", "institution_admin"), (req, res) => overviewHandler(req, res));
 
+// Institution classes (Batch) this teacher teaches/advises, shaped like classrooms: members = union of its batches' students
+async function assignedRosters(ws, teacherId) {
+  if (!ws) return [];
+  const batches = await Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: teacherId }, { advisorId: teacherId }] })
+    .select("name groupIds updatedAt").lean();
+  if (!batches.length) return [];
+  const grps = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds || []) } }).select("members").lean();
+  const byId = new Map(grps.map((g) => [String(g._id), g.members || []]));
+  return batches.map((b) => {
+    const seen = new Map();
+    (b.groupIds || []).forEach((id) => (byId.get(String(id)) || []).forEach((m) => !seen.has(m.email) && seen.set(m.email, m)));
+    return { _id: b._id, name: b.name, description: "", members: [...seen.values()], updatedAt: b.updatedAt, archived: false, assigned: true };
+  });
+}
+
 async function overviewHandler(req, res) {
   try {
     const full = req.query.full === "1";
@@ -464,6 +480,8 @@ async function overviewHandler(req, res) {
     const DAY = 864e5;
     const now = Date.now();
 
+    // Institution-assigned classes are real classrooms (kept in sync) — see services/assignedClasses.js
+    if (req.workspace) await syncAssignedClassrooms(req.workspace, teacherId);
     const [groups, files, assignments] = await Promise.all([
       StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name description members updatedAt archived").lean(),
       UserFile.find({ userId: teacherId }).select("fileName assignedTo uploadedAt").lean(),

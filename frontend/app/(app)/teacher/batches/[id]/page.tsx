@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Search, Pin, Megaphone } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
@@ -29,6 +29,15 @@ export default function TeacherBatchPage() {
   const [q, setQ] = useState("");
   const [section, setSection] = useState("");
   const [sort, setSort] = useState<"avg" | "low" | "name">("avg");
+
+  // Assigned classes open as a full classroom (docs, vivas, homework, stream)
+  const router = useRouter();
+  useEffect(() => {
+    api.get("/api/teacher/batches").then((r) => {
+      const cid = (r.data.batches || []).find((b: { _id: string; classroomId?: string }) => b._id === id)?.classroomId;
+      if (cid) router.replace(`/teacher/classrooms/${cid}`);
+    }).catch(() => {});
+  }, [id, router]);
 
   useEffect(() => { api.get(`/api/teacher/batches/${id}`).then((r) => setD(r.data)).catch((e) => setError(e?.response?.data?.message || "Couldn't load batch")); }, [id]);
 

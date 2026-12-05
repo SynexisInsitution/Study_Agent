@@ -34,16 +34,15 @@ const SECTIONS: Section[] = [
   { id: "home", label: "Home", Icon: LayoutDashboard, base: ["/dashboard"], perm: "dashboard.view", links: [{ label: "Overview", href: "/dashboard" }] },
   {
     id: "students", label: "Students", Icon: GraduationCap, base: ["/students"], perm: "students.view",
-    action: { label: "New group", href: "/students/groups?new=1", perm: "students.manage" },
+    action: { label: "New batch", href: "/students/groups?new=1", perm: "students.manage" },
     links: [
       { label: "All students", href: "/students" },
-      { label: "Not in a group", href: "/students?view=ungrouped" },
+      { label: "Not in a batch", href: "/students?view=ungrouped" },
       { label: "Invitations", href: "/students/invitations" },
-      { label: "Join requests", href: "/students/requests" },
-      { label: "All groups", href: "/students/groups" },
+      { label: "All batches", href: "/students/groups" },
     ],
     dynamic: [{
-      title: "Groups", url: "/api/admin/groups", href: (id) => `/students/groups?g=${id}`,
+      title: "Batches", url: "/api/admin/groups", href: (id) => `/students/groups?g=${id}`,
       map: (d) => asArr(d.groups).map((g) => ({ _id: String(g._id), name: String(g.name), meta: String(asArr(g.members).length) })),
     }],
   },
@@ -76,14 +75,15 @@ const SECTIONS: Section[] = [
     }],
   },
   {
-    id: "settings", label: "Settings", Icon: Settings, base: ["/roles", "/branding", "/email", "/integrations", "/usage"],
-    anyPerm: ["roles.manage", "branding.manage", "email.manage", "integrations.manage", "dashboard.view"],
+    id: "settings", label: "Settings", Icon: Settings, base: ["/roles", "/branding", "/email", "/integrations", "/usage", "/join-code"],
+    anyPerm: ["roles.manage", "branding.manage", "email.manage", "integrations.manage", "dashboard.view", "students.view"],
     links: [
       { label: "Usage", href: "/usage", perm: "dashboard.view" },
       { label: "Roles & access", href: "/roles", perm: "roles.manage" },
       { label: "White label", href: "/branding", perm: "branding.manage" },
       { label: "Email & templates", href: "/email", perm: "email.manage" },
       { label: "Integrations", href: "/integrations", perm: "integrations.manage" },
+      { label: "Join code & requests", href: "/join-code", perm: "students.view" },
     ],
   },
 ];

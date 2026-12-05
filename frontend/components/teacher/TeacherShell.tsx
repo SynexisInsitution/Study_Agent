@@ -70,7 +70,6 @@ export const SECTIONS: Section[] = [
         { label: "Inactive", href: `${T}/students/inactive` },
         { label: "My batches", href: `${T}/students/groups` },
         { label: "Join requests", href: `${T}/students/requests` },
-        { label: "Compare", href: `${T}/students/compare` },
       ] },
       { title: "By classroom", links: [], dynamic: "classrooms" },
     ],
@@ -273,7 +272,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
     if (brand?.appName) document.title = brand.appName;
     return () => { root.removeProperty("--color-rust"); root.removeProperty("--color-rust-dark"); };
   }, [brand?.primaryColor, brand?.appName]);
-  const sectionAction = (s: Section) => (s.id === "classrooms" && !policy.can("classrooms.create") ? undefined : s.action);
+  const sectionAction = (s: Section) => (s.id === "classrooms" && !policy.can("classrooms.create")) || (s.action?.href === `${T}/students/invite` && !policy.independent) ? undefined : s.action;
 
   const activeHref = useMemo(() => {
     const hrefs = active.groups.flatMap((g) => g.links.map((l) => l.href));
@@ -459,7 +458,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
             <div key={gi}>
               {g.title && <p className="px-2 mb-1.5 font-label text-[11px] uppercase tracking-[0.18em] text-stone">{g.title}</p>}
               <ul className="space-y-0.5">
-                {g.links.filter((l) => match(l.label) && (l.href !== `${T}/batches` || !policy.independent)).map((l) => (
+                {g.links.filter((l) => match(l.label) && (l.href !== `${T}/batches` || !policy.independent) && ((l.href !== `${T}/students/requests` && l.href !== `${T}/students/groups`) || policy.independent)).map((l) => (
                   <li key={l.href}>
                     <Link href={l.href} className={`flex items-center justify-between px-2.5 py-2 text-sm transition-colors ${
                       isActiveLink(l.href) ? "bg-rust/10 text-rust font-medium rounded-md" : "text-char hover:bg-paper rounded-md"

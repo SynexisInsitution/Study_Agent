@@ -62,14 +62,14 @@ function GroupsInner() {
   return (
     <>
       <PageHeader
-        title="Groups"
-        sub="Named sets of students. Assign groups to classes; a student can be in several groups."
-        action={manage && !isAdvisor && <Button onClick={() => setCreateOpen(true)}><Plus className="size-4" /> New group</Button>}
+        title="Batches"
+        sub="Named sets of students. Assign batches to classes; a student can be in several batches."
+        action={manage && !isAdvisor && <Button onClick={() => setCreateOpen(true)}><Plus className="size-4" /> New batch</Button>}
       />
       <div className="mb-4"><ErrorNote>{err || groups.error}</ErrorNote></div>
 
       {!list.length ? (
-        <Card><Empty>No groups yet. Create one, or select students on the <Link href="/students" className="text-brand underline">Students</Link> page and add them to a new group.</Empty></Card>
+        <Card><Empty>No batches yet. Create one, or select students on the <Link href="/students" className="text-brand underline">Students</Link> page and add them to a new batch.</Empty></Card>
       ) : (
         <div className="grid lg:grid-cols-[280px_1fr] gap-6">
           <Card className="divide-y divide-line h-fit">
@@ -101,7 +101,7 @@ function GroupsInner() {
                 <div className="flex gap-2">
                   {manage && <Button onClick={() => { setPick(new Set()); setPq(""); setPickOpen(true); }}><Plus className="size-4" /> Add students</Button>}
                   {manage && !isAdvisor && (
-                    <Button variant="danger" onClick={() => confirm(`Delete group "${g.name}"? It will be removed from its batches; students stay in the institution.`) && run(async () => { await api.delete(`/api/admin/groups/${g._id}`); router.push("/students/groups"); })}>
+                    <Button variant="danger" onClick={() => confirm(`Delete batch "${g.name}"? It will be removed from its classes; students stay in the institution.`) && run(async () => { await api.delete(`/api/admin/groups/${g._id}`); router.push("/students/groups"); })}>
                       <Trash2 className="size-4" />
                     </Button>
                   )}
@@ -115,7 +115,7 @@ function GroupsInner() {
                 </div>
               </div>
 
-              {!g.members.length ? <Empty>No students in this group yet.</Empty> : (
+              {!g.members.length ? <Empty>No students in this batch yet.</Empty> : (
                 <ul className="divide-y divide-line max-h-[60vh] overflow-auto">
                   {shown.map((m) => (
                     <li key={m.email} className="flex items-center justify-between px-6 py-2.5 text-sm hover:bg-paper/50">
@@ -125,7 +125,7 @@ function GroupsInner() {
                       </span>
                       {manage && (
                         <button onClick={() => run(() => api.patch(`/api/admin/groups/${g._id}`, { removeEmails: [m.email] }))}
-                          className="text-stone hover:text-red-700" aria-label="Remove from group"><X className="size-4" /></button>
+                          className="text-stone hover:text-red-700" aria-label="Remove from batch"><X className="size-4" /></button>
                       )}
                     </li>
                   ))}
@@ -136,8 +136,8 @@ function GroupsInner() {
         </div>
       )}
 
-      <Modal open={createOpen} title="New group" onClose={() => { setCreateOpen(false); if (params.get("new")) router.replace("/students/groups"); }}>
-        <Field label="Group name"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. CSE A – Lab 1" /></Field>
+      <Modal open={createOpen} title="New batch" onClose={() => { setCreateOpen(false); if (params.get("new")) router.replace("/students/groups"); }}>
+        <Field label="Batch name"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. CSE A – Lab 1" /></Field>
         <div className="flex justify-end gap-2 mt-4">
           <Button variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button>
           <Button onClick={create} disabled={!name.trim()}>Create</Button>
@@ -150,13 +150,13 @@ function GroupsInner() {
           <Input autoFocus value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Search the student list" className="pl-9" />
         </div>
         <div className="border border-line max-h-[50vh] overflow-auto divide-y divide-line">
-          {!candidates.length ? <Empty>{dir.data?.students.length ? "Everyone matching is already in this group." : <>No students yet — <Link href="/students" className="text-brand underline">add students</Link> first.</>}</Empty> :
+          {!candidates.length ? <Empty>{dir.data?.students.length ? "Everyone matching is already in this batch." : <>No students yet — <Link href="/students" className="text-brand underline">add students</Link> first.</>}</Empty> :
             candidates.map((s) => (
               <label key={s.email} className="flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer hover:bg-paper/50">
                 <input type="checkbox" checked={pick.has(s.email)} className="accent-[var(--color-brand)]"
                   onChange={() => setPick((p) => { const n = new Set(p); if (n.has(s.email)) n.delete(s.email); else n.add(s.email); return n; })} />
                 <span className="flex-1 min-w-0"><span className="font-medium">{s.name || s.email.split("@")[0]}</span> <span className="text-stone">{s.email}</span></span>
-                {!s.groups.length && <Badge tone="warn">No group</Badge>}
+                {!s.groups.length && <Badge tone="warn">No batch</Badge>}
               </label>
             ))}
         </div>

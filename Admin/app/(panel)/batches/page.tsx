@@ -46,7 +46,7 @@ export default function BatchesPage() {
     <>
       <PageHeader
         title="All classes"
-        sub="A class is made of student groups, with assigned teachers and a faculty advisor who maintains it."
+        sub="A class is made of student batches, with assigned teachers and a faculty advisor who maintains it."
         action={can("batches.manage") && <Button onClick={() => setOpen(true)}><Plus className="size-4" /> New class</Button>}
       />
       <ErrorNote>{error}</ErrorNote>
@@ -83,9 +83,9 @@ export default function BatchesPage() {
               {teachers.map((t) => <option key={t.userId} value={t.userId}>{t.name || t.email}</option>)}
             </Select>
           </Field>
-          <Field label="Student groups" hint="You can add or remove groups later.">
+          <Field label="Student batches" hint="You can add or remove batches later.">
             <div className="border border-line max-h-40 overflow-auto divide-y divide-line">
-              {!groups.data?.groups.length ? <p className="text-sm text-stone px-3 py-2.5">No groups yet — create them under Groups.</p> :
+              {!groups.data?.groups.length ? <p className="text-sm text-stone px-3 py-2.5">No batches yet — create them under Batches.</p> :
                 groups.data.groups.map((g) => (
                   <label key={g._id} className="flex items-center gap-2.5 px-3 py-2 text-sm cursor-pointer">
                     <input type="checkbox" className="accent-[var(--color-brand)]" checked={pickedGroups.includes(g._id)}

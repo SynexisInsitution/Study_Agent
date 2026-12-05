@@ -71,6 +71,8 @@ router.get("/groups", async (req, res) => {
     // Rounds OFF → Round 2+ classes are hidden everywhere (cards, sidebar, pickers).
     else if (!ROUNDS_ENABLED && match.kind !== "group") Object.assign(match, { $or: [{ round: { $lte: 1 } }, { round: { $exists: false } }, { round: null }] });
     else if (ROUNDS_ENABLED && req.query.page && req.query.includeRounds !== "true" && match.kind !== "group") Object.assign(match, { $or: [{ round: { $lte: 1 } }, { round: { $exists: false } }, { round: null }] });
+    // Paged classroom cards: institution-assigned classes are shown in their own section
+    if (req.query.page && match.kind !== "group") match.batchId = null;
     const q = String(req.query.q || "").trim();
     const project = {
       $project: {

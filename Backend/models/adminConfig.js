@@ -207,6 +207,7 @@ const joinRequestSchema = new mongoose.Schema(
     role: { type: String, enum: ["student", "teacher"], default: "student" },
     institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", default: null, index: true },
     teacherId: { type: String, default: null, index: true },
+    classId: { type: String, default: null }, // class code → the class asked for
     userId: { type: String, required: true },
     name: { type: String, default: "" },
     email: { type: String, required: true, lowercase: true, trim: true },

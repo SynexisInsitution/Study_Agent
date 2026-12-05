@@ -7,7 +7,7 @@ import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty } from "@/components/teacher/classrooms";
 
-type B = { _id: string; name: string; code: string; year: string; isAdvisor: boolean; advisor: string | null; groups: { _id: string; name: string; members: number }[]; studentCount: number; teachers: string[] };
+type B = { _id: string; classroomId?: string | null; name: string; code: string; year: string; isAdvisor: boolean; advisor: string | null; groups: { _id: string; name: string; members: number }[]; studentCount: number; teachers: string[] };
 
 // Institution batches the admin assigned this teacher to (teachers can't create these)
 export default function AssignedBatchesPage() {
@@ -28,7 +28,7 @@ export default function AssignedBatchesPage() {
       ) : (
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {data.batches.map((b) => (
-            <Link key={b._id} href={`/teacher/batches/${b._id}`} className="group card p-5 hover:border-rust transition-colors">
+            <Link key={b._id} href={b.classroomId ? `/teacher/classrooms/${b.classroomId}` : `/teacher/batches/${b._id}`} className="group card p-5 hover:border-rust transition-colors">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-label font-bold text-lg truncate group-hover:text-rust">{b.name}</p>

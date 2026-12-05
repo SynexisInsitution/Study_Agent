@@ -21,7 +21,7 @@ type Detail = {
 };
 
 const PERM_LABEL: Record<string, string> = {
-  "classrooms.create": "Create classrooms", "classrooms.delete": "Delete classrooms", "groups.manage": "Manage groups",
+  "classrooms.create": "Create classrooms", "classrooms.delete": "Delete classrooms", "groups.manage": "Manage batches",
   "classrooms.direct": "Add students directly", "students.external": "Students outside the list",
 };
 const d = (x: string | null) => (x ? new Date(x).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -113,7 +113,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
       {tab === "batches" && (
         <Card>
           {!data.batches.length ? <Empty>Not assigned to any class yet.{canAssign && <> <button onClick={openAssign} className="text-brand underline cursor-pointer">Assign to classes</button></>}</Empty> : (
-            <Table head={["Class", "Role in class", "Groups", "Students"]}>
+            <Table head={["Class", "Role in class", "Batches", "Students"]}>
               {data.batches.map((b) => (
                 <tr key={b._id} className="hover:bg-paper/50">
                   <td className="px-5 py-3"><Link href={`/batches/${b._id}`} className="font-medium hover:text-brand">{b.name}</Link><p className="text-xs text-stone">{[b.code, b.year].filter(Boolean).join(" · ")}</p></td>
@@ -144,8 +144,8 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
             )}
           </Card>
           <Card>
-            <h3 className="font-label font-semibold px-5 py-4 border-b border-line flex items-center gap-2"><UsersRound className="size-4 text-stone" />Groups</h3>
-            {!data.groups.length ? <Empty>No groups.</Empty> : (
+            <h3 className="font-label font-semibold px-5 py-4 border-b border-line flex items-center gap-2"><UsersRound className="size-4 text-stone" />Batches</h3>
+            {!data.groups.length ? <Empty>No batches.</Empty> : (
               <ul className="divide-y divide-line">
                 {data.groups.map((g) => (
                   <li key={g._id} className="px-5 py-3 text-sm">

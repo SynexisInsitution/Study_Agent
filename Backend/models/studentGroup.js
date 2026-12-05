@@ -35,6 +35,10 @@ const studentGroupSchema = new mongoose.Schema(
     pipelineId: { type: String, default: null, index: true },
     round: { type: Number, default: 1 },
     archivedAt: { type: Date, default: null },
+    // Per-batch join code (kind "group") — students enter it to request to join this batch
+    joinCode: { type: String, default: undefined },
+    // Set on a classroom that mirrors an institution class (Batch) assigned to this teacher
+    batchId: { type: String, default: null, index: true },
   },
   { timestamps: true }
 );
@@ -63,6 +67,7 @@ if (!ROUNDS_ENABLED) {
 }
 // "Which classrooms is this student in?" — queried on almost every student request
 studentGroupSchema.index({ "members.email": 1 });
+studentGroupSchema.index({ joinCode: 1 }, { unique: true, sparse: true });
 // Linked-group propagation looks classrooms up by linkedGroups
 studentGroupSchema.index({ ownerId: 1, linkedGroups: 1 });
 

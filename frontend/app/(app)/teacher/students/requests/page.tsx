@@ -8,6 +8,7 @@ import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, Empty, errMsg } from "@/components/teacher/classrooms";
 import CodeRequests from "@/components/teacher/CodeRequests";
+import { useTeacherPolicy } from "@/lib/teacherPolicy";
 
 type Status = "pending" | "accepted" | "declined";
 type Invite = { email: string; name: string; classId: string; className: string; archived: boolean; status: Status; sentAt: string; respondedAt: string | null; hasAccount: boolean };
@@ -23,6 +24,13 @@ const ago = (d: string) => {
 };
 
 export default function JoinRequestsPage() {
+  const policy = useTeacherPolicy();
+  if (!policy.loading && !policy.independent)
+    return <div className="w-full px-5 lg:px-7 py-5"><Empty title="Not available here">Join requests are handled by your institution. Switch to your Personal workspace to manage your own requests.</Empty></div>;
+  return <JoinRequestsInner />;
+}
+
+function JoinRequestsInner() {
   const [rows, setRows] = useState<Invite[] | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useUrlState<Status | "all">("status", "pending");

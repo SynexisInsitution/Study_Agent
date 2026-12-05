@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { School, Link2, Trash2, Save, UsersRound, Search, Plus } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
+import BatchJoinCode from "@/components/teacher/BatchJoinCode";
 import { classroomApi, type Classroom, type ClassroomSummary, PageHeader, btn, input, errMsg, notifyClassroomsChanged } from "@/components/teacher/classrooms";
 import StudentPicker, { isBlocked, type PickedStudent } from "@/components/teacher/StudentPicker";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
@@ -93,6 +94,8 @@ export default function GroupDetailPage() {
       <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Students", href: "/teacher/students" }, { label: "My batches", href: "/teacher/students/groups" }, { label: g.name }]}
         title={g.name} sub={`${g.members.length} students · linked into ${links.length} classroom${links.length === 1 ? "" : "s"}`}
         actions={<button onClick={del} className={btn.danger}><Trash2 size={15} /> Delete</button>} />
+
+      <BatchJoinCode classId={g._id} />
 
       <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
         <div className="card overflow-hidden">

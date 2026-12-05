@@ -9,6 +9,7 @@ import { PageHeader, Empty, errMsg, btn } from "./classrooms";
 import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
 import { useUrlState } from "./useUrlState";
 import AddStudentsModal from "./AddStudentsModal";
+import { useTeacherPolicy } from "@/lib/teacherPolicy";
 
 type Row = { status?: Status; rank?: number | null; email: string; name: string; classes: string[]; groups?: { _id: string; name: string }[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null; integrityFlags?: number };
 type Status = "on_track" | "struggling" | "inactive" | "never_active" | "not_tested";
@@ -39,6 +40,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
   title: string; sub?: string; crumb: string;
   preset?: { status?: "needs" | Status; classId?: string };
 }) {
+  const policy = useTeacherPolicy();
   const [rows, setRows] = useState<(Row & { status: Status })[] | null>(null);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState<PageMeta | null>(null);
@@ -149,8 +151,8 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
         title={title}
         sub={sub || `${counts.all ?? 0} students${cls === "all" ? ` across ${classes.length} classrooms` : ` in ${cls}`}${classAvg != null ? ` · class average ${classAvg}%` : ""}`}
         actions={<>
-          <Link href="/teacher/students/groups" className={btn.ghost}>Batches</Link>
-          <button onClick={() => setAdding(true)} className={btn.primary}><UserPlus size={15} /> Add students</button>
+          {policy.independent && <Link href="/teacher/students/groups" className={btn.ghost}>Batches</Link>}
+          {policy.independent && <button onClick={() => setAdding(true)} className={btn.primary}><UserPlus size={15} /> Add students</button>}
         </>}
       />
       <AddStudentsModal open={adding} onClose={() => setAdding(false)} onDone={(m) => { setNote(m); setTick((t) => t + 1); }} />

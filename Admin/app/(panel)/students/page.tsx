@@ -80,8 +80,8 @@ export default function StudentsPage() {
   return (
     <>
       <PageHeader
-        title={filter === "ungrouped" ? "Not in a group" : "All students"}
-        sub="Every student in your institution. Put them into groups, then assign groups to classes."
+        title={filter === "ungrouped" ? "Not in a batch" : "All students"}
+        sub="Every student in your institution. Put them into batches, then assign batches to classes."
         action={manage && <Button onClick={() => { setAddOpen(true); setMsg(null); }}><UserPlus className="size-4" /> Add students</Button>}
       />
       <ErrorNote>{error}</ErrorNote>
@@ -92,7 +92,7 @@ export default function StudentsPage() {
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email or roll no." className="pl-9" />
         </div>
         <div className="flex border border-line text-sm">
-          {([["all", `All (${data?.total ?? 0})`], ["ungrouped", `Not in a group (${ungrouped})`]] as const).map(([k, l]) => (
+          {([["all", `All (${data?.total ?? 0})`], ["ungrouped", `Not in a batch (${ungrouped})`]] as const).map(([k, l]) => (
             <button key={k} onClick={() => setFilter(k)} className={`px-3 py-2 ${filter === k ? "bg-brand/10 text-brand" : "text-stone hover:text-char"}`}>{l}</button>
           ))}
         </div>
@@ -100,7 +100,7 @@ export default function StudentsPage() {
           <div className="flex items-center gap-2 ml-auto">
             <span className="text-sm text-stone">{sel.size} selected</span>
             <Button variant="ghost" onClick={() => { setTarget(groups.data?.groups[0]?._id || "__new"); setGroupOpen(true); setMsg(null); }}>
-              <UsersRound className="size-4" /> Add to group
+              <UsersRound className="size-4" /> Add to batch
             </Button>
             <Button variant="danger" onClick={remove}><Trash2 className="size-4" /></Button>
           </div>
@@ -119,7 +119,7 @@ export default function StudentsPage() {
                   <th className="px-5 py-3 font-medium">Student</th>
                   <th className="px-5 py-3 font-medium w-28">Roll no.</th>
                   <th className="px-5 py-3 font-medium w-28">Status</th>
-                  <th className="px-5 py-3 font-medium">Groups</th>
+                  <th className="px-5 py-3 font-medium">Batches</th>
                   <th className="px-5 py-3 font-medium">Classes</th>
                 </tr>
               </thead>
@@ -140,7 +140,7 @@ export default function StudentsPage() {
                     </td>
                     <td className="px-5 py-3">
                       <div className="flex flex-wrap gap-1">
-                        {s.groups.length ? s.groups.map((g) => <Link key={g._id} href={`/students/groups?g=${g._id}`}><Badge tone="brand">{g.name}</Badge></Link>) : <Badge tone="warn">No group</Badge>}
+                        {s.groups.length ? s.groups.map((g) => <Link key={g._id} href={`/students/groups?g=${g._id}`}><Badge tone="brand">{g.name}</Badge></Link>) : <Badge tone="warn">No batch</Badge>}
                       </div>
                     </td>
                     <td className="px-5 py-3">
@@ -173,13 +173,13 @@ export default function StudentsPage() {
 
       <Modal open={groupOpen} title={`Add ${sel.size} student(s) to a group`} onClose={() => setGroupOpen(false)}>
         <div className="space-y-4">
-          <Field label="Group">
+          <Field label="Batch">
             <Select value={target} onChange={(e) => setTarget(e.target.value)}>
               {groups.data?.groups.map((g) => <option key={g._id} value={g._id}>{g.name} ({g.members.length})</option>)}
-              <option value="__new">+ New group…</option>
+              <option value="__new">+ New batch…</option>
             </Select>
           </Field>
-          {target === "__new" && <Field label="New group name"><Input autoFocus value={newGroup} onChange={(e) => setNewGroup(e.target.value)} placeholder="e.g. CSE A – Lab 1" /></Field>}
+          {target === "__new" && <Field label="New batch name"><Input autoFocus value={newGroup} onChange={(e) => setNewGroup(e.target.value)} placeholder="e.g. CSE A – Lab 1" /></Field>}
           {msg && <ErrorNote>{msg}</ErrorNote>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setGroupOpen(false)}>Cancel</Button>

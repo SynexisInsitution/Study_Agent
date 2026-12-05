@@ -71,7 +71,7 @@ export default function StudentDetail({ params }: { params: Promise<{ email: str
         <div className="flex flex-wrap gap-1.5 mt-5 pt-5 border-t border-line">
           {data.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge tone="brand"><Layers className="size-3 mr-1" />{b.name}</Badge></Link>)}
           {data.groups.map((g) => <Link key={g._id} href={`/students/groups?g=${g._id}`}><Badge><UsersRound className="size-3 mr-1" />{g.name}</Badge></Link>)}
-          {!data.batches.length && !data.groups.length && <span className="text-xs text-stone">Not in any class or group</span>}
+          {!data.batches.length && !data.groups.length && <span className="text-xs text-stone">Not in any class or batch</span>}
         </div>
       </Card>
 

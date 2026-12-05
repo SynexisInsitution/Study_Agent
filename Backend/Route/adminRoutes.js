@@ -14,6 +14,7 @@ import { sendTeacherInviteEmail } from "../services/emailService.js";
 import { getTeacherPolicy, invalidateTeacherPolicy, seedTeacherRoles } from "../services/teacherPolicy.js";
 import { computeUsage, rangeFrom } from "../services/usageService.js";
 import { currentWorkspace, invalidateWorkspaceCache } from "../services/workspaceContext.js";
+import { syncAssignedClassrooms } from "../services/assignedClasses.js";
 import EvaluationSession from "../evaluation/evaluationSession.js";
 import UserFile from "../models/userFile.js";
 import { model as aiModel } from "./chat/chatbotGraph.js";
@@ -135,11 +136,19 @@ router.get("/teacher/policy", wrap(async (req, res) => {
 const codeOf = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, "");
 const randomCode = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 
+// Token may outlive its user (e.g. after a DB reset) — fall back to the email in the token.
+async function joinUser(req) {
+  const f = "name email role institutionId";
+  return (isId(req.user?.userId) && await User.findById(req.user.userId).select(f).lean())
+    || (req.user?.email && await User.findOne({ email: String(req.user.email).toLowerCase() }).select(f).lean()) || null;
+}
+const STALE = "Your session is out of date. Please sign out and sign in again.";
+
 router.post("/join", wrap(async (req, res) => {
   const code = codeOf(req.body?.code);
   if (!code) return fail(res, 400, "Enter a code");
-  const user = await User.findById(req.user.userId).select("name email role institutionId").lean();
-  if (!user) return fail(res, 401, "User not found");
+  const user = await joinUser(req);
+  if (!user) return fail(res, 401, STALE);
   const role = user.role === "teacher" ? "teacher" : user.role === "student" ? "student" : null;
   if (!role) return fail(res, 400, "Choose whether you're a student or a teacher first");
   const message = String(req.body?.message || "").slice(0, 500);
@@ -159,6 +168,18 @@ router.post("/join", wrap(async (req, res) => {
     return res.status(pending ? 200 : 201).json({ success: true, status: "pending", kind: "institution", role, name: inst.name });
   }
 
+  // Batch code (each batch has its own)
+  const cls = await StudentGroup.findOne({ joinCode: code, kind: "group", archived: { $ne: true } }).select("ownerId name members.email").lean();
+  if (cls) {
+    if (role !== "student") return fail(res, 400, "Batch codes are for students. Use an institution code to join an institution.");
+    if (cls.ownerId === String(user._id)) return fail(res, 400, "That's your own batch");
+    if ((cls.members || []).some((m) => m.email === user.email)) return res.json({ success: true, status: "member", kind: "batch", name: cls.name });
+    const pending = await JoinRequest.findOne({ kind: "teacher", classId: String(cls._id), email: user.email, status: "pending" }).lean();
+    if (!pending) await JoinRequest.create({ kind: "teacher", role: "student", teacherId: cls.ownerId, classId: String(cls._id), userId: String(user._id), name: user.name, email: user.email, message });
+    return res.status(pending ? 200 : 201).json({ success: true, status: "pending", kind: "batch", name: cls.name });
+  }
+
+  // Legacy teacher-wide code
   const tc = await TeacherCode.findOne({ code }).lean();
   if (tc) {
     if (role !== "student") return fail(res, 400, "Teacher codes are for students. Use an institution code to join an institution.");
@@ -170,12 +191,14 @@ router.post("/join", wrap(async (req, res) => {
     if (!pending) await JoinRequest.create({ kind: "teacher", role: "student", teacherId: tc.userId, userId: String(user._id), name: user.name, email: user.email, message });
     return res.status(pending ? 200 : 201).json({ success: true, status: "pending", kind: "teacher", name: teacher?.name || "Teacher" });
   }
-  fail(res, 404, "That code doesn't match any institution or teacher");
+  fail(res, 404, "That code doesn't match any institution or batch");
 }));
 
 // GET /api/join/mine — my requests (and what they're for)
 router.get("/join/mine", wrap(async (req, res) => {
-  const reqs = await JoinRequest.find({ userId: String(req.user.userId) }).sort({ createdAt: -1 }).limit(20).lean();
+  const me = await joinUser(req);
+  if (!me) return res.json({ success: true, requests: [] });
+  const reqs = await JoinRequest.find({ userId: String(me._id) }).sort({ createdAt: -1 }).limit(20).lean();
   const [insts, teachers] = await Promise.all([
     Institution.find({ _id: { $in: reqs.map((r) => r.institutionId).filter(Boolean) } }).select("name").lean(),
     User.find({ _id: { $in: reqs.map((r) => r.teacherId).filter(isId) } }).select("name").lean(),
@@ -201,36 +224,71 @@ router.post("/teacher/join-code/regenerate", isTeacherUser, wrap(async (req, res
   res.json({ success: true, joinCode: tc?.code || null });
 }));
 
-router.get("/teacher/join-requests", isTeacherUser, wrap(async (req, res) => {
+// Per-batch join code
+async function myClass(req) {
+  if (!isId(req.params.id)) return null;
+  return StudentGroup.findOne({ _id: req.params.id, ownerId: String(req.dbUser._id), kind: "group" });
+}
+async function setClassCode(cls) {
+  for (let i = 0; i < 6; i++) {
+    try { cls.joinCode = randomCode(); await cls.save(); return cls.joinCode; } catch (e) { if (e?.code !== 11000) throw e; }
+  }
+  return null;
+}
+router.get("/teacher/groups/:id/join-code", isTeacherUser, wrap(async (req, res) => {
+  const cls = await myClass(req);
+  if (!cls) return fail(res, 404, "Batch not found");
+  res.json({ success: true, joinCode: cls.joinCode || await setClassCode(cls) });
+}));
+router.post("/teacher/groups/:id/join-code/regenerate", isTeacherUser, wrap(async (req, res) => {
+  const cls = await myClass(req);
+  if (!cls) return fail(res, 404, "Batch not found");
+  res.json({ success: true, joinCode: await setClassCode(cls) });
+}));
+
+// Join requests belong to the teacher's own (Personal) batches — hidden inside an institution workspace
+const personalOnly = (req, res, next) => (currentWorkspace() ? fail(res, 403, "Join requests are only available in your Personal workspace") : next());
+
+router.get("/teacher/join-requests", isTeacherUser, personalOnly, wrap(async (req, res) => {
   const status = ["pending", "approved", "rejected"].includes(req.query.status) ? req.query.status : "pending";
   const teacherId = String(req.dbUser._id);
   const [requests, counts] = await Promise.all([
     JoinRequest.find({ kind: "teacher", teacherId, status }).sort({ createdAt: -1 }).limit(500).lean(),
     JoinRequest.aggregate([{ $match: { kind: "teacher", teacherId } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
   ]);
-  res.json({ success: true, requests, counts: Object.fromEntries(counts.map((c) => [c._id, c.n])) });
+  const classIds = [...new Set(requests.map((r) => r.classId).filter(isId))];
+  const cls = classIds.length ? await StudentGroup.find({ _id: { $in: classIds } }).select("name").lean() : [];
+  const cn = new Map(cls.map((c) => [String(c._id), c.name]));
+  res.json({ success: true, requests: requests.map((r) => ({ ...r, className: cn.get(String(r.classId)) || "" })), counts: Object.fromEntries(counts.map((c) => [c._id, c.n])) });
 }));
 
 // body: { ids, decision: "approve"|"reject", targetId } — targetId = one of my classrooms or groups
-router.post("/teacher/join-requests/decide", isTeacherUser, wrap(async (req, res) => {
+router.post("/teacher/join-requests/decide", isTeacherUser, personalOnly, wrap(async (req, res) => {
   const teacherId = String(req.dbUser._id);
   const { ids = [], decision, targetId } = req.body || {};
   if (!["approve", "reject"].includes(decision)) return fail(res, 400, "Bad decision");
   const reqs = await JoinRequest.find({ _id: { $in: ids.filter(isId) }, kind: "teacher", teacherId, status: "pending" });
   if (!reqs.length) return fail(res, 404, "No pending requests");
   if (decision === "approve") {
-    if (!isId(targetId)) return fail(res, 400, "Pick a classroom or group to add them to");
-    const target = await StudentGroup.findOne({ _id: targetId, ownerId: teacherId });
-    if (!target) return fail(res, 404, "Classroom or group not found");
-    // Institution teachers follow their teacher role
+    // targetId overrides; otherwise each request goes to the class whose code it used
+    const byTarget = new Map();
+    for (const r of reqs) {
+      const t = isId(targetId) ? targetId : r.classId;
+      if (!isId(t)) return fail(res, 400, "Pick a classroom or group to add them to");
+      byTarget.set(t, [...(byTarget.get(t) || []), r]);
+    }
     const policy = await getTeacherPolicy(teacherId);
-    const need = target.kind === "group" ? "groups.manage" : "classrooms.direct";
-    if (!policy.independent && !policy.permissions.includes(need))
-      return fail(res, 403, target.kind === "group" ? "Your institution doesn't allow you to manage groups" : "Add them to a group, then link the group to the classroom");
-    const have = new Set(target.members.map((m) => m.email));
-    const now = new Date();
-    reqs.forEach((r) => !have.has(r.email) && target.members.push({ name: r.name, email: r.email, joinedAt: now }));
-    await target.save();
+    for (const [t, list] of byTarget) {
+      const target = await StudentGroup.findOne({ _id: t, ownerId: teacherId });
+      if (!target) return fail(res, 404, "Classroom or group not found");
+      const need = target.kind === "group" ? "groups.manage" : "classrooms.direct";
+      if (!policy.independent && !policy.permissions.includes(need))
+        return fail(res, 403, target.kind === "group" ? "Your institution doesn't allow you to manage groups" : "Add them to a group, then link the group to the classroom");
+      const have = new Set(target.members.map((m) => m.email));
+      const now = new Date();
+      list.forEach((r) => !have.has(r.email) && (have.add(r.email), target.members.push({ name: r.name, email: r.email, joinedAt: now })));
+      await target.save();
+    }
   }
   await JoinRequest.updateMany({ _id: { $in: reqs.map((r) => r._id) } }, {
     status: decision === "approve" ? "approved" : "rejected", decidedBy: teacherId, decidedAt: new Date(),
@@ -261,6 +319,7 @@ router.get("/teacher/batches", wrap(async (req, res) => {
   const q = await teacherBatchQuery(req);
   if (!q) return res.json({ success: true, batches: [], institution: null });
   const batches = await Batch.find(q).select("-students").sort({ name: 1 }).lean();
+  const classroomOf = await syncAssignedClassrooms(q.institutionId, req.user.userId);
   const groups = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) } }).select("name members").lean();
   const byId = new Map(groups.map((g) => [String(g._id), g]));
   const inst = await Institution.findById(q.institutionId).select("name teachers").lean();
@@ -271,7 +330,7 @@ router.get("/teacher/batches", wrap(async (req, res) => {
     batches: batches.map((b) => {
       const gs = b.groupIds.map((id) => byId.get(id)).filter(Boolean);
       return {
-        _id: b._id, name: b.name, code: b.code, year: b.year, isAdvisor: b.advisorId === String(req.user.userId),
+        _id: b._id, classroomId: classroomOf.get(String(b._id)) || null, name: b.name, code: b.code, year: b.year, isAdvisor: b.advisorId === String(req.user.userId),
         advisor: tName.get(b.advisorId) || null, groups: gs.map((g) => ({ _id: g._id, name: g.name, members: g.members.length })),
         studentCount: new Set(gs.flatMap((g) => g.members.map((m) => m.email))).size,
         teachers: b.teacherIds.map((id) => tName.get(id)).filter(Boolean),

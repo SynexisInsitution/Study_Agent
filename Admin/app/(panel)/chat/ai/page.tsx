@@ -16,7 +16,7 @@ const SUGGESTIONS = [
   "Compare all classes in a table",
   "Which teachers have raised the most vivas?",
   "What are the most common weak topics across classes?",
-  "How many students are still invited or not in a group?",
+  "How many students are still invited or not in a batch?",
 ];
 
 function AskInner() {

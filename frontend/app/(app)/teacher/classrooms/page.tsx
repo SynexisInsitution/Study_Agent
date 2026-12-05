@@ -43,13 +43,14 @@ export default function ClassroomsPage() {
   };
 
   const shown = list || [];
+  const [assigned, setAssigned] = useState(0);
   return (
     <div className="w-full px-5 lg:px-7 py-5 space-y-5">
       {dialog}
       <PageHeader
         crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Classrooms" }]}
         title="All classrooms"
-        sub={totals ? `${totals.classrooms} classrooms · ${totals.students} students` : undefined}
+        sub={totals ? `${totals.classrooms + assigned} classrooms${assigned ? ` (${assigned} assigned)` : ""} · ${totals.students} students in your own` : undefined}
         actions={<>
           <Link href="/teacher/classrooms/archived" className={btn.ghost}><Archive size={15} /> Archived</Link>
           {can("classrooms.create") && <Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link>}
@@ -60,12 +61,14 @@ export default function ClassroomsPage() {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search classrooms…" className={`${input} max-w-sm`} />
       )}
 
-      <AssignedBatches q={qDebounced} />
+      <AssignedBatches q={qDebounced} onCount={setAssigned} />
 
       {list === null ? (
         <div className="py-20 flex justify-center"><Loader size={44} /></div>
       ) : error ? (
         <p role="alert" className="border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>
+      ) : totals?.classrooms === 0 && assigned > 0 ? (
+        can("classrooms.create") ? <p className="text-sm text-stone">You haven&apos;t created any classrooms of your own yet.</p> : null
       ) : totals?.classrooms === 0 ? (
         <Empty title="No classrooms yet">
           Create your first classroom and add students by email.

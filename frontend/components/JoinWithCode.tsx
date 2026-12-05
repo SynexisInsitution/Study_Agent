@@ -5,7 +5,7 @@ import { Building2, GraduationCap, KeyRound, Loader2, Clock, CheckCircle2, XCirc
 import api from "@/lib/axios/api";
 
 type Mine = { _id: string; kind: "institution" | "teacher"; role: string; status: "pending" | "approved" | "rejected"; name: string; createdAt: string };
-type Result = { status: "pending" | "member"; kind: "institution" | "teacher"; name: string };
+type Result = { status: "pending" | "member"; kind: "institution" | "teacher" | "batch"; name: string };
 
 const errMsg = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message || "Something went wrong";
 
@@ -47,7 +47,7 @@ export default function JoinWithCode({ role, compact, onDone }: { role: "student
             <h3 className={`${mono} font-semibold`}>Join with a code</h3>
             <p className="text-sm text-stone mt-0.5">
               {role === "student"
-                ? "Got a code from your institution or a teacher? Enter it to ask to join."
+                ? "Got a code from your institution or a batch? Enter it to ask to join."
                 : "Working with an institution? Enter its code to ask to join as a teacher."}
             </p>
           </div>
@@ -59,7 +59,7 @@ export default function JoinWithCode({ role, compact, onDone }: { role: "student
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s+/g, ""))}
           maxLength={12}
-          placeholder={role === "student" ? "Institution or teacher code" : "Institution code"}
+          placeholder={role === "student" ? "Institution or batch code" : "Institution code"}
           className={`${mono} flex-1 min-w-0 bg-paper border border-line rounded-lg px-4 py-2.5 text-base tracking-[0.3em] uppercase outline-none focus:border-rust placeholder:tracking-normal placeholder:text-sm`}
         />
         <button disabled={!code.trim() || busy}

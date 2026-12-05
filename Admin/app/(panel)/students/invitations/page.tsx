@@ -35,7 +35,7 @@ export default function InvitationsPage() {
         const { data } = await api.post("/api/admin/students/resend", { emails });
         setMsg(`Re-sent ${data.resent} invitation(s)`);
       } else {
-        if (!confirm(`Revoke ${emails.length} invitation(s)? They'll be removed from the institution and its groups.`)) return;
+        if (!confirm(`Revoke ${emails.length} invitation(s)? They'll be removed from the institution and its batches.`)) return;
         await api.post("/api/admin/students/remove", { emails });
       }
       setSel(new Set()); reload();
@@ -69,7 +69,7 @@ export default function InvitationsPage() {
               <tr className="font-label text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
                 {manage && <th className="pl-5 py-3 w-10"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((r) => r.email)))} className="accent-[var(--color-brand)]" /></th>}
                 <th className="px-5 py-3 font-medium">Student</th>
-                <th className="px-5 py-3 font-medium">Groups</th>
+                <th className="px-5 py-3 font-medium">Batches</th>
                 <th className="px-5 py-3 font-medium w-36">Invited</th>
                 {manage && <th className="px-5 py-3 w-40" />}
               </tr>
