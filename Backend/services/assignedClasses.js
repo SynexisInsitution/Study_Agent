@@ -12,7 +12,7 @@ export async function syncAssignedClassrooms(ws, teacherId) {
   if (!ws || !teacherId) return out;
   const uid = String(teacherId), wsId = String(ws);
   const batches = await Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }] })
-    .select("name code year groupIds").lean();
+    .select("name code year groupIds subjects").lean();
   const groups = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds || []) } }).select("members").lean();
   const byId = new Map(groups.map((g) => [String(g._id), g.members || []]));
   const existing = await StudentGroup.find({ ownerId: uid, workspaceId: wsId, batchId: { $ne: null } }).select("batchId members name").lean();
@@ -27,7 +27,10 @@ export async function syncAssignedClassrooms(ws, teacherId) {
       if (!roster.has(m.email)) roster.set(m.email, { name: m.name || "", email: m.email, joinedAt: joined.get(m.email) || new Date() });
     }));
     const set = {
-      description: [b.code, b.year].filter(Boolean).join(" · "),
+      description: [
+        (b.subjects || []).filter((x) => x.teacherId === uid).map((x) => [x.subject, x.credits != null ? `${x.credits} cr` : ""].filter(Boolean).join(" · ")).join(", "),
+        b.code, b.year,
+      ].filter(Boolean).join(" · "),
       members: [...roster.values()], linkedGroups: (b.groupIds || []).map(String), archived: false, archivedAt: null,
     };
     const filter = { ownerId: uid, workspaceId: wsId, batchId: bid };

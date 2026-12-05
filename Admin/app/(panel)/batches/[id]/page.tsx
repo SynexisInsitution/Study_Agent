@@ -3,7 +3,7 @@
 import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { PerformanceTab, StreamTab } from "./tabs";
+import { PerformanceTab, StreamTab, TeachersTab } from "./tabs";
 import { ArrowLeft, Trash2, Plus, X, Search, UsersRound } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
@@ -15,7 +15,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const router = useRouter();
   const params2 = useSearchParams();
-  const tab = (["overview", "students", "performance", "stream"].includes(params2.get("tab") || "") ? params2.get("tab") : "overview") as "overview" | "students" | "performance" | "stream";
+  const tab = (["overview", "teachers", "students", "performance", "stream"].includes(params2.get("tab") || "") ? params2.get("tab") : "overview") as "overview" | "teachers" | "students" | "performance" | "stream";
   const { can } = useAdmin();
   const full = can("batches.manage");
   const { data, error, loading, reload } = useGet<{ batch: Batch; students: BatchStudent[] }>(`/api/admin/batches/${id}`);
@@ -69,7 +69,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
         </div>
       </div>
       <div className="flex gap-6 border-b border-line mb-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {([["overview", "Overview"], ["students", `Students (${b.studentCount})`], ["performance", "Performance"], ["stream", "Stream"]] as const).map(([k, l]) => (
+        {([["overview", "Overview"], ["teachers", `Teachers (${b.teacherIds.length})`], ["students", `Students (${b.studentCount})`], ["performance", "Performance"], ["stream", "Stream"]] as const).map(([k, l]) => (
           <Link key={k} href={k === "overview" ? `/batches/${id}` : `/batches/${id}?tab=${k}`}
             className={`-mb-px pb-3 text-sm whitespace-nowrap border-b-2 transition ${tab === k ? "border-brand text-char font-medium" : "border-transparent text-stone hover:text-char"}`}>{l}</Link>
         ))}
@@ -78,6 +78,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
 
       {tab === "performance" && <PerformanceTab batchId={id} />}
       {tab === "stream" && <StreamTab batchId={id} />}
+      {tab === "teachers" && <TeachersTab b={b} teachers={teachers} full={full} patch={patch} />}
       {tab === "overview" && (
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="space-y-4">
@@ -103,26 +104,6 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
             ) : <p className="text-sm font-medium">{b.advisorId ? nameOf(b.advisorId) : "None"}</p>}
           </Card>
 
-          <Card className="p-5">
-            <h2 className="font-label font-semibold mb-3">Assigned teachers</h2>
-            {teachers.length === 0 && <p className="text-sm text-stone">No teachers in the institution yet.</p>}
-            <ul className="space-y-1.5">
-              {teachers.map((t) => {
-                const on = b.teacherIds.includes(t.userId);
-                if (!full && !on) return null;
-                return (
-                  <li key={t.userId}>
-                    <label className="flex items-center gap-2 text-sm">
-                      {full && <input type="checkbox" checked={on} onChange={() => toggleTeacher(t.userId)} className="accent-[var(--color-brand)]" />}
-                      <span className="flex-1">{t.name || t.email}</span>
-                      {b.advisorId === t.userId && <Badge tone="brand">Advisor</Badge>}
-                      <Link href={`/teachers/${t.userId}`} className="text-xs text-stone hover:text-brand">View</Link>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
         </div>
 
         <div className="lg:col-span-2 space-y-4">

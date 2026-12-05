@@ -62,7 +62,7 @@ export default function WorkspaceSwitcher({ mode = "teacher" }: { mode?: "teache
         <Badge ws={active} />
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold truncate">{active.name}</span>
-          <span className="block text-[11px] text-stone truncate">{mode === "student" ? active.role : active.kind === "personal" ? "Personal workspace" : `${active.role}${active.advises ? " · advisor" : ""}`}</span>
+          <span className="block text-[11px] text-stone truncate">{mode === "student" ? active.role : active.kind === "personal" ? "Personal workspace" : `Teacher${active.advises ? " · advisor" : ""}`}</span>
         </span>
         <ChevronsUpDown size={14} className="text-stone shrink-0" />
       </button>
@@ -79,7 +79,7 @@ export default function WorkspaceSwitcher({ mode = "teacher" }: { mode?: "teache
                 <span className="min-w-0 flex-1">
                   <span className={`block text-sm truncate ${on ? "text-rust font-medium" : ""}`}>{w.name}</span>
                   <span className="block text-[11px] text-stone truncate">
-                    {mode === "student" ? (w.kind === "all" ? w.role : `${w.classes || 0} class${w.classes === 1 ? "" : "es"}`) : w.kind === "personal" ? "Your own classes" : `${w.role} · ${w.classes || 0} class${w.classes === 1 ? "" : "es"}`}
+                    {mode === "student" ? (w.kind === "all" ? w.role : `${w.classes || 0} class${w.classes === 1 ? "" : "es"}`) : w.kind === "personal" ? "Your own classes" : `Teacher · ${w.classes || 0} class${w.classes === 1 ? "" : "es"}`}
                     {w.advises ? <span className="inline-flex items-center gap-0.5 ml-1 text-[#2f6f6a]"><Star size={9} /> advisor</span> : null}
                   </span>
                 </span>

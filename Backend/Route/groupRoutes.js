@@ -195,6 +195,9 @@ router.patch("/groups/:groupId", async (req, res) => {
     const { groupId } = req.params;
     if (!isId(groupId)) return res.status(400).json({ success: false, message: "Invalid group id" });
 
+    const mirror = await StudentGroup.findOne({ _id: groupId, ownerId: String(req.user.userId) }).select("batchId").lean();
+    if (mirror?.batchId && (req.body?.name !== undefined || req.body?.members !== undefined || req.body?.archived !== undefined || req.body?.linkedGroups !== undefined))
+      return res.status(403).json({ success: false, message: "This class is managed by your institution" });
     const update = {};
     if (req.body?.name !== undefined) {
       const name = String(req.body.name).trim();
@@ -254,8 +257,9 @@ router.delete("/groups/:groupId", async (req, res) => {
   try {
     const { groupId } = req.params;
     if (!isId(groupId)) return res.status(400).json({ success: false, message: "Invalid group id" });
-    const target = await StudentGroup.findOne({ _id: groupId, ownerId: String(req.user.userId) }).select("kind").lean();
+    const target = await StudentGroup.findOne({ _id: groupId, ownerId: String(req.user.userId) }).select("kind batchId").lean();
     if (!target) return res.status(404).json({ success: false, message: "Group not found" });
+    if (target.batchId) return res.status(403).json({ success: false, message: "This class is managed by your institution" });
     if (!(await policyCheck(req, res, [target.kind === "group" ? "groups.manage" : "classrooms.delete"]))) return;
     const deleted = await StudentGroup.findOneAndDelete({ _id: groupId, ownerId: String(req.user.userId) });
     if (!deleted) return res.status(404).json({ success: false, message: "Group not found" });

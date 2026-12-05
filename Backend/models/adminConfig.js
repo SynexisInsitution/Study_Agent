@@ -88,6 +88,19 @@ const batchSchema = new mongoose.Schema(
     description: { type: String, default: "", maxlength: 500 },
     teacherIds: { type: [String], default: [] }, // institution teachers assigned to this batch
     advisorId: { type: String, default: null }, // faculty advisor (a teacher) who maintains the batch
+    // Teaching assignments: which teacher teaches which subject, its credits and duration
+    subjects: {
+      type: [{
+        teacherId: { type: String, required: true },
+        subject: { type: String, required: true, trim: true, maxlength: 120 },
+        subjectCode: { type: String, trim: true, default: "", maxlength: 40 },
+        credits: { type: Number, default: null, min: 0, max: 50 },
+        hoursPerWeek: { type: Number, default: null, min: 0, max: 80 },
+        startDate: { type: Date, default: null },
+        endDate: { type: Date, default: null },
+      }],
+      default: [],
+    },
     // Students join a batch only through groups (StudentGroup owned by the institution)
     groupIds: { type: [String], default: [] },
     // Legacy: direct roster from the first version; no longer written

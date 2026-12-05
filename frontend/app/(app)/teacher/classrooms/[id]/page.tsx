@@ -105,7 +105,7 @@ export default function ClassroomPage() {
         title={c.name}
         sub={c.description || undefined}
         actions={
-          tab === "Students" ? (
+          tab === "Students" && !c.batchId ? (
             <button onClick={() => window.dispatchEvent(new Event("open-class-groups"))} className={btn.primary}><UsersRound size={16} /> Edit batches</button>
           ) : tab === "Docs" ? (
             <button onClick={() => window.dispatchEvent(new Event("open-class-docs"))} className={btn.primary}><FileText size={16} /> Add docs</button>
@@ -126,7 +126,7 @@ export default function ClassroomPage() {
       {ROUNDS_ENABLED && pipeline && <PipelineStrip p={pipeline} />}
 
       <div role="tablist" className="mt-5 flex gap-1 border-b border-line overflow-x-auto overflow-y-hidden pb-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !(c.batchId && t === "Settings")).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
             className={`font-label text-sm px-4 py-3 -mb-px border-b-2 whitespace-nowrap cursor-pointer transition-colors ${
               tab === t ? "border-rust text-rust" : "border-transparent text-stone hover:text-char"

@@ -708,6 +708,23 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
     if (b.advisorId && !batch.teacherIds.includes(b.advisorId)) batch.teacherIds.push(b.advisorId);
   }
   if ("groupIds" in b) batch.groupIds = await validGroupIds(req, b.groupIds || []);
+  if ("subjects" in b) {
+    const num = (v) => (v === "" || v == null || isNaN(+v) ? null : +v);
+    const day = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null);
+    const rows = [];
+    for (const r of Array.isArray(b.subjects) ? b.subjects.slice(0, 100) : []) {
+      if (!valid.has(r?.teacherId)) return fail(res, 400, "Each subject needs a teacher from this institution");
+      const subject = String(r.subject || "").trim();
+      if (!subject) return fail(res, 400, "Subject name is required");
+      const row = { teacherId: r.teacherId, subject, subjectCode: String(r.subjectCode || "").trim(), credits: num(r.credits), hoursPerWeek: num(r.hoursPerWeek), startDate: day(r.startDate), endDate: day(r.endDate) };
+      if (row.startDate && row.endDate && row.endDate < row.startDate) return fail(res, 400, `"${subject}": end date is before start date`);
+      rows.push(row);
+    }
+    batch.subjects = rows;
+    // A teacher with a subject is assigned to the class
+    rows.forEach((r) => !batch.teacherIds.includes(r.teacherId) && batch.teacherIds.push(r.teacherId));
+  }
+  if ("teacherIds" in b && !("subjects" in b)) batch.subjects = (batch.subjects || []).filter((r) => batch.teacherIds.includes(r.teacherId));
   await batch.save();
   const [out] = await withGroups([batch.toObject()]);
   delete out.students;

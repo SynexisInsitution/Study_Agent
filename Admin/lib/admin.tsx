@@ -28,9 +28,12 @@ export type Teacher = {
 
 export type Student = { name: string; email: string };
 
+export type Subject = { _id?: string; teacherId: string; subject: string; subjectCode: string; credits: number | null; hoursPerWeek: number | null; startDate: string | null; endDate: string | null };
+
 export type Batch = {
   _id: string; name: string; code: string; year: string; description: string;
   teacherIds: string[]; advisorId: string | null; groupIds: string[]; archived: boolean; updatedAt: string;
+  subjects?: Subject[];
   groups: { _id: string; name: string; members: number }[]; studentCount: number;
 };
 

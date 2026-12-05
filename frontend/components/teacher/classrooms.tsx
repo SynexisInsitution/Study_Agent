@@ -13,7 +13,7 @@ export type ClassroomSummary = { _id: string; name: string; description?: string
   parent?: { _id: string; name: string; round: number } | null;
   /** later rounds formed from this class (hidden from the list, shown as badges) */
   nextRounds?: { _id: string; name: string; round: number; students: number }[] };
-export type Classroom = { _id: string; name: string; description?: string; members: Member[]; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null; kind?: "classroom" | "group"; linkedGroups?: string[] };
+export type Classroom = { _id: string; name: string; description?: string; members: Member[]; updatedAt?: string; createdAt?: string; archived?: boolean; archivedAt?: string | null; kind?: "classroom" | "group"; linkedGroups?: string[]; batchId?: string | null };
 export type Doc = { _id: string; fileName: string; assignedTo?: string[]; uploadedAt?: string };
 
 export const CLASSROOMS_CHANGED = "synexis:classrooms-changed";

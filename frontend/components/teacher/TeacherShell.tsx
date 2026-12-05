@@ -292,7 +292,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
 
   const rail = (
     <nav aria-label="Main" className="w-[76px] shrink-0 h-full flex flex-col items-center bg-paper border-r border-line py-3">
-      <Link href={T} aria-label={brand?.appName || "Synexis home"} title={policy.institution ? `${policy.institution.name}${policy.role ? ` · ${policy.role.name}` : ""}` : undefined} className="mb-3 text-char">
+      <Link href={T} aria-label={brand?.appName || "Synexis home"} title={policy.institution ? `${policy.institution.name}` : undefined} className="mb-3 text-char">
         {brand?.logoUrl
           // eslint-disable-next-line @next/next/no-img-element
           ? <img src={brand.logoUrl} alt="" className="w-7 h-7 object-contain" />
