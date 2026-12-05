@@ -9,8 +9,9 @@ type EmailCfg = { provider: "default" | "ses"; fromName: string; fromEmail: stri
 type Template = { key: string; name: string; subject: string; html: string; enabled: boolean };
 
 const SAMPLE: Record<string, string> = {
-  inviterName: "Dr. Sharma", institutionName: "Your Institution", appName: "Study Agent", link: "#",
+  inviterName: "Dr. Sharma", institutionName: "Your Institution", appName: "Synexis", link: "#",
   studentName: "Priya", batchName: "CSE 2026 – A", teacherName: "Prof. Rao", title: "Chapter 3 viva",
+  date: "12 Dec, 10:00 AM", score: "8.5 / 10", message: "Mid-sem vivas start next Monday. Check your schedule.",
 };
 const fill = (s: string, vars: Record<string, string>) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`);
 
@@ -30,7 +31,7 @@ export default function EmailPage() {
   }, [data]);
 
   const vars = useMemo(
-    () => ({ ...SAMPLE, institutionName: me.institution.name, appName: me.branding?.appName || "Study Agent" }),
+    () => ({ ...SAMPLE, institutionName: me.institution.name, appName: me.branding?.appName || "Synexis" }),
     [me]
   );
 
@@ -99,7 +100,7 @@ export default function EmailPage() {
               <p className="text-sm"><span className="text-stone">Subject:</span> {fill(t.subject, vars)}</p>
               <div className="mt-3 rounded-lg border border-line bg-white overflow-hidden">
                 <div className="px-4 py-2 text-white text-sm font-semibold" style={{ background: me.branding?.primaryColor || "#c4622d" }}>
-                  {me.branding?.appName || "Study Agent"}
+                  {me.branding?.appName || "Synexis"}
                 </div>
                 <iframe title="preview" sandbox="" className="w-full h-72" srcDoc={`<div style="font-family:system-ui;font-size:14px;padding:12px">${fill(t.html, vars)}</div>`} />
               </div>

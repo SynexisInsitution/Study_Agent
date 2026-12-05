@@ -30,7 +30,18 @@ export type Student = { name: string; email: string };
 
 export type Batch = {
   _id: string; name: string; code: string; year: string; description: string;
-  teacherIds: string[]; advisorId: string | null; students: Student[]; archived: boolean; updatedAt: string;
+  teacherIds: string[]; advisorId: string | null; groupIds: string[]; archived: boolean; updatedAt: string;
+  groups: { _id: string; name: string; members: number }[]; studentCount: number;
+};
+
+export type Group = {
+  _id: string; name: string; description: string; members: Student[]; updatedAt: string;
+  batches: { _id: string; name: string }[];
+};
+
+export type DirStudent = {
+  _id: string; name: string; email: string; rollNo: string; createdAt: string;
+  groups: { _id: string; name: string }[]; batches: { _id: string; name: string }[];
 };
 
 type Ctx = { me: Me; can: (p: Permission) => boolean; refresh: () => Promise<void> };

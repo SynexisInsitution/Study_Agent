@@ -1,64 +1,181 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
-import { useGet } from "@/lib/admin";
-import { Card, PageHeader, Input, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
+import { Search, UserPlus, Trash2, UsersRound, Upload } from "lucide-react";
+import api, { errMsg } from "@/lib/api";
+import { useAdmin, useGet, type DirStudent, type Group } from "@/lib/admin";
+import { Card, PageHeader, Button, Input, Select, Field, Textarea, Modal, Spinner, ErrorNote, Empty, Badge, parseEmails } from "@/components/ui";
 
-type Row = { email: string; name: string; batches: { _id: string; name: string }[]; classrooms: { _id: string; name: string }[] };
-
-// Every student in the institution: batch rosters + classrooms run by institution teachers.
-// Students are added through batches (and teachers' own classrooms).
+// Institution student directory → put students into groups → groups go into batches.
 export default function StudentsPage() {
+  const { can, me } = useAdmin();
+  const manage = can("students.manage") && me.role.key !== "faculty_advisor";
+  const { data, error, loading, reload } = useGet<{ students: DirStudent[]; total: number }>("/api/admin/students");
+  const groups = useGet<{ groups: Group[] }>("/api/admin/groups");
   const [q, setQ] = useState("");
-  const [search, setSearch] = useState("");
-  const { data, error, loading } = useGet<{ students: Row[]; total: number }>(
-    `/api/admin/students${search ? `?search=${encodeURIComponent(search)}` : ""}`
-  );
+  const [filter, setFilter] = useState<"all" | "ungrouped">("all");
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [addOpen, setAddOpen] = useState(false);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [target, setTarget] = useState("");
+  const [newGroup, setNewGroup] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const rows = useMemo(() => {
+    const s = q.toLowerCase().trim();
+    return (data?.students || [])
+      .filter((x) => filter === "all" || !x.groups.length)
+      .filter((x) => !s || x.email.includes(s) || x.name.toLowerCase().includes(s) || x.rollNo.toLowerCase().includes(s));
+  }, [data, q, filter]);
+
+  const allSel = rows.length > 0 && rows.every((r) => sel.has(r.email));
+  const toggle = (e: string) => setSel((p) => { const n = new Set(p); if (n.has(e)) n.delete(e); else n.add(e); return n; });
+  const ungrouped = (data?.students || []).filter((s) => !s.groups.length).length;
+
+  // Accepts "email", "Name <email>" or CSV rows "name,email[,roll]"
+  const parsed = useMemo(() => text.split(/\n+/).flatMap((line) => {
+    const cols = line.split(",").map((c) => c.trim());
+    if (cols.length >= 2 && cols.some((c) => c.includes("@"))) {
+      const ei = cols.findIndex((c) => c.includes("@"));
+      const rest = cols.filter((_, i) => i !== ei);
+      return [{ email: cols[ei].toLowerCase(), name: rest[0] || "", rollNo: rest[1] || "" }];
+    }
+    return parseEmails(line).map((p) => ({ ...p, rollNo: "" }));
+  }).filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.email)), [text]);
+
+  const onFile = async (f: File) => setText(await f.text());
+
+  const add = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const { data } = await api.post("/api/admin/students", { students: parsed });
+      setMsg(`${data.added} added${data.skipped ? `, ${data.skipped} already in the list` : ""}`);
+      setText(""); reload();
+    } catch (e) { setMsg(errMsg(e)); } finally { setBusy(false); }
+  };
+
+  const remove = async () => {
+    if (!confirm(`Remove ${sel.size} student(s) from the institution and all its groups?`)) return;
+    await api.post("/api/admin/students/remove", { emails: [...sel] }).catch((e) => alert(errMsg(e)));
+    setSel(new Set()); reload(); groups.reload();
+  };
+
+  const addToGroup = async () => {
+    setBusy(true); setMsg(null);
+    const members = (data?.students || []).filter((s) => sel.has(s.email)).map(({ name, email }) => ({ name, email }));
+    try {
+      if (target === "__new") await api.post("/api/admin/groups", { name: newGroup, members });
+      else await api.patch(`/api/admin/groups/${target}`, { addMembers: members });
+      setGroupOpen(false); setSel(new Set()); setNewGroup(""); reload(); groups.reload();
+    } catch (e) { setMsg(errMsg(e)); } finally { setBusy(false); }
+  };
 
   return (
     <>
-      <PageHeader title="Students" sub="Everyone enrolled in your batches and your teachers' classrooms." />
-      <form onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }} className="relative mb-4 max-w-sm">
-        <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or email" className="pl-9" />
-      </form>
+      <PageHeader
+        title="Students"
+        sub="Every student in your institution. Put them into groups, then assign groups to batches."
+        action={manage && <Button onClick={() => { setAddOpen(true); setMsg(null); }}><UserPlus className="size-4" /> Add students</Button>}
+      />
       <ErrorNote>{error}</ErrorNote>
+
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="relative w-full max-w-xs">
+          <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email or roll no." className="pl-9" />
+        </div>
+        <div className="flex border border-line text-sm">
+          {([["all", `All (${data?.total ?? 0})`], ["ungrouped", `Not in a group (${ungrouped})`]] as const).map(([k, l]) => (
+            <button key={k} onClick={() => setFilter(k)} className={`px-3 py-2 ${filter === k ? "bg-brand/10 text-brand" : "text-stone hover:text-char"}`}>{l}</button>
+          ))}
+        </div>
+        {manage && sel.size > 0 && (
+          <div className="flex items-center gap-2 ml-auto">
+            <span className="text-sm text-stone">{sel.size} selected</span>
+            <Button variant="ghost" onClick={() => { setTarget(groups.data?.groups[0]?._id || "__new"); setGroupOpen(true); setMsg(null); }}>
+              <UsersRound className="size-4" /> Add to group
+            </Button>
+            <Button variant="danger" onClick={remove}><Trash2 className="size-4" /></Button>
+          </div>
+        )}
+      </div>
+
       <Card>
-        {loading ? <Spinner /> : !data?.students.length ? (
-          <Empty>No students yet. Add them from a <Link href="/batches" className="text-brand underline">batch</Link>.</Empty>
+        {loading ? <Spinner /> : !rows.length ? (
+          <Empty>{data?.total ? "No students match." : "No students yet. Add them by email or upload a CSV."}</Empty>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-stone uppercase tracking-wide">
-              <tr className="border-b border-line">
-                <th className="px-5 py-3 font-medium">Student</th>
-                <th className="px-5 py-3 font-medium">Batches</th>
-                <th className="px-5 py-3 font-medium">Teacher classrooms</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {data.students.map((s) => (
-                <tr key={s.email}>
-                  <td className="px-5 py-3">
-                    <p className="font-medium">{s.name || "—"}</p>
-                    <p className="text-xs text-stone">{s.email}</p>
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {s.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge tone="brand">{b.name}</Badge></Link>)}
-                    </div>
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="flex flex-wrap gap-1">{s.classrooms.map((c) => <Badge key={c._id}>{c.name}</Badge>)}</div>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-stone uppercase tracking-wide border-b border-line bg-paper/60 text-left">
+                  {manage && <th className="pl-5 py-3 w-10"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((r) => r.email)))} className="accent-[var(--color-brand)]" /></th>}
+                  <th className="px-5 py-3 font-medium">Student</th>
+                  <th className="px-5 py-3 font-medium w-28">Roll no.</th>
+                  <th className="px-5 py-3 font-medium">Groups</th>
+                  <th className="px-5 py-3 font-medium">Batches</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {rows.map((s) => (
+                  <tr key={s.email} className="hover:bg-paper/50">
+                    {manage && <td className="pl-5 py-3"><input type="checkbox" checked={sel.has(s.email)} onChange={() => toggle(s.email)} className="accent-[var(--color-brand)]" /></td>}
+                    <td className="px-5 py-3">
+                      <p className="font-medium">{s.name || s.email.split("@")[0]}</p>
+                      <p className="text-xs text-stone">{s.email}</p>
+                    </td>
+                    <td className="px-5 py-3 text-stone">{s.rollNo || "—"}</td>
+                    <td className="px-5 py-3">
+                      <div className="flex flex-wrap gap-1">
+                        {s.groups.length ? s.groups.map((g) => <Link key={g._id} href={`/groups?g=${g._id}`}><Badge tone="brand">{g.name}</Badge></Link>) : <Badge tone="warn">No group</Badge>}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex flex-wrap gap-1">{s.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge>{b.name}</Badge></Link>)}</div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
-      {data && <p className="text-xs text-stone mt-3">{data.total} students</p>}
+
+      <Modal open={addOpen} title="Add students" onClose={() => setAddOpen(false)}>
+        <p className="text-sm text-stone mb-3">One per line: <code>email</code>, <code>Name &lt;email&gt;</code> or CSV <code>name, email, roll no.</code></p>
+        <Textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Priya Das, priya@college.edu, 22CS041\nrahul@college.edu"} />
+        <div className="flex items-center justify-between mt-2">
+          <label className="text-xs text-brand cursor-pointer inline-flex items-center gap-1 hover:underline">
+            <Upload className="size-3.5" /> Upload .csv
+            <input type="file" accept=".csv,.txt" className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+          </label>
+          <span className="text-xs text-stone">{parsed.length} valid</span>
+        </div>
+        {msg && <p className="text-sm mt-3">{msg}</p>}
+        <div className="flex justify-end gap-2 mt-4">
+          <Button variant="ghost" onClick={() => setAddOpen(false)}>Close</Button>
+          <Button onClick={add} loading={busy} disabled={!parsed.length}>Add {parsed.length || ""}</Button>
+        </div>
+      </Modal>
+
+      <Modal open={groupOpen} title={`Add ${sel.size} student(s) to a group`} onClose={() => setGroupOpen(false)}>
+        <div className="space-y-4">
+          <Field label="Group">
+            <Select value={target} onChange={(e) => setTarget(e.target.value)}>
+              {groups.data?.groups.map((g) => <option key={g._id} value={g._id}>{g.name} ({g.members.length})</option>)}
+              <option value="__new">+ New group…</option>
+            </Select>
+          </Field>
+          {target === "__new" && <Field label="New group name"><Input autoFocus value={newGroup} onChange={(e) => setNewGroup(e.target.value)} placeholder="e.g. CSE A – Lab 1" /></Field>}
+          {msg && <ErrorNote>{msg}</ErrorNote>}
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setGroupOpen(false)}>Cancel</Button>
+            <Button onClick={addToGroup} loading={busy} disabled={target === "__new" && !newGroup.trim()}>Add</Button>
+          </div>
+        </div>
+      </Modal>
     </>
   );
 }

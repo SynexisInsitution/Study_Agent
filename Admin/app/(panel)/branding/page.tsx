@@ -50,7 +50,7 @@ export default function BrandingPage() {
             <Field label="Support email"><Input value={b.supportEmail} onChange={(e) => set("supportEmail", e.target.value)} /></Field>
             <Field label="Custom domain" hint="DNS setup comes later."><Input value={b.customDomain} onChange={(e) => set("customDomain", e.target.value)} placeholder="learn.yourcollege.edu" /></Field>
           </div>
-          <Toggle checked={b.hidePoweredBy} onChange={(v) => set("hidePoweredBy", v)} label='Hide "Powered by Study Agent"' />
+          <Toggle checked={b.hidePoweredBy} onChange={(v) => set("hidePoweredBy", v)} label='Hide "Powered by Synexis"' />
         </Card>
 
         <Card className="p-5 h-fit">
@@ -69,7 +69,7 @@ export default function BrandingPage() {
               <button className="mt-2 rounded-md px-3 py-1.5 text-xs text-white" style={{ background: b.accentColor }}>Start studying</button>
             </div>
           </div>
-          {!b.hidePoweredBy && <p className="text-[11px] text-stone text-center mt-2">Powered by Study Agent</p>}
+          {!b.hidePoweredBy && <p className="text-[11px] text-stone text-center mt-2">Powered by Synexis</p>}
         </Card>
       </div>
     </>

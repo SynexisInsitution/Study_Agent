@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Users, GraduationCap, Layers, Mail, ShieldCheck, AlertTriangle } from "lucide-react";
+import { Users, GraduationCap, Layers, Mail, AlertTriangle, UsersRound } from "lucide-react";
 import { useAdmin, useGet, useTeachers } from "@/lib/admin";
 import { Card, PageHeader, Spinner, ErrorNote, Badge } from "@/components/ui";
 
 type Overview = {
-  stats: { teachers: number; students: number; batches: number; classrooms: number; pendingInvites: number; admins: number; batchesWithoutAdvisor: number };
-  recentBatches: { _id: string; name: string; students: number; teachers: number; advisorId: string | null }[];
+  stats: { teachers: number; students: number; groups: number; batches: number; pendingInvites: number; admins: number; batchesWithoutAdvisor: number };
+  recentBatches: { _id: string; name: string; groups: number; teachers: number; advisorId: string | null }[];
 };
 
 export default function Dashboard() {
@@ -22,10 +22,10 @@ export default function Dashboard() {
 
   const tiles = [
     { label: "Students", value: s.students, icon: GraduationCap, href: "/students" },
-    { label: "Teachers", value: s.teachers, icon: Users, href: "/teachers" },
+    { label: "Groups", value: s.groups, icon: UsersRound, href: "/groups" },
     { label: "Batches", value: s.batches, icon: Layers, href: "/batches" },
+    { label: "Teachers", value: s.teachers, icon: Users, href: "/teachers" },
     { label: "Pending invites", value: s.pendingInvites, icon: Mail, href: "/teachers" },
-    { label: "Admin users", value: s.admins, icon: ShieldCheck, href: "/roles" },
   ];
 
   return (
@@ -68,7 +68,7 @@ export default function Dashboard() {
                 <Link href={`/batches/${b._id}`} className="flex items-center justify-between px-5 py-3 hover:bg-paper">
                   <span className="font-medium text-sm">{b.name}</span>
                   <span className="flex items-center gap-2 text-xs text-stone">
-                    {b.students} students · {b.teachers} teachers ·{" "}
+                    {b.groups} groups · {b.teachers} teachers ·{" "}
                     {b.advisorId ? <>Advisor: {nameOf(b.advisorId)}</> : <Badge tone="warn">No advisor</Badge>}
                   </span>
                 </Link>

@@ -68,6 +68,9 @@ const batchSchema = new mongoose.Schema(
     description: { type: String, default: "", maxlength: 500 },
     teacherIds: { type: [String], default: [] }, // institution teachers assigned to this batch
     advisorId: { type: String, default: null }, // faculty advisor (a teacher) who maintains the batch
+    // Students join a batch only through groups (StudentGroup owned by the institution)
+    groupIds: { type: [String], default: [] },
+    // Legacy: direct roster from the first version; no longer written
     students: {
       type: [{ _id: false, name: { type: String, default: "" }, email: { type: String, required: true, lowercase: true, trim: true } }],
       default: [],
@@ -77,7 +80,20 @@ const batchSchema = new mongoose.Schema(
   { timestamps: true }
 );
 batchSchema.index({ institutionId: 1, name: 1 }, { unique: true });
-batchSchema.index({ "students.email": 1 });
+batchSchema.index({ groupIds: 1 });
+
+// Institution student directory — any number of students; grouped via StudentGroup
+const institutionStudentSchema = new mongoose.Schema(
+  {
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    name: { type: String, trim: true, default: "" },
+    email: { type: String, required: true, lowercase: true, trim: true },
+    rollNo: { type: String, trim: true, default: "" },
+    addedBy: { type: String, default: null },
+  },
+  { timestamps: true }
+);
+institutionStudentSchema.index({ institutionId: 1, email: 1 }, { unique: true });
 
 const templateSchema = new mongoose.Schema(
   {
@@ -94,7 +110,7 @@ const settingsSchema = new mongoose.Schema(
   {
     institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, unique: true },
     branding: {
-      appName: { type: String, default: "Study Agent" },
+      appName: { type: String, default: "Synexis" },
       logoUrl: { type: String, default: "" },
       faviconUrl: { type: String, default: "" },
       primaryColor: { type: String, default: "#c4622d" },
@@ -149,9 +165,13 @@ const m = (name, schema) => mongoose.models[name] || mongoose.model(name, schema
 export const AdminRole = m("AdminRole", adminRoleSchema);
 export const AdminMember = m("AdminMember", adminMemberSchema);
 export const Batch = m("Batch", batchSchema);
+export const InstitutionStudent = m("InstitutionStudent", institutionStudentSchema);
 export const InstitutionSettings = m("InstitutionSettings", settingsSchema);
 export const AdminChannel = m("AdminChannel", channelSchema);
 export const AdminMessage = m("AdminMessage", messageSchema);
+
+/** StudentGroup.ownerId for groups owned by an institution (teachers use their userId). */
+export const instOwner = (institutionId) => `inst:${institutionId}`;
 
 export const DEFAULT_TEMPLATES = [
   {
@@ -171,5 +191,29 @@ export const DEFAULT_TEMPLATES = [
     name: "New assignment",
     subject: "New assignment: {{title}}",
     html: "<p>Hi {{studentName}},</p><p>{{teacherName}} shared <b>{{title}}</b> with you.</p><p><a href=\"{{link}}\">View</a></p>",
+  },
+  {
+    key: "viva_scheduled",
+    name: "Viva scheduled",
+    subject: "Viva scheduled: {{title}} on {{date}}",
+    html: "<p>Hi {{studentName}},</p><p>{{teacherName}} scheduled a viva on <b>{{title}}</b> for <b>{{date}}</b>.</p><p>Revise the sections shared with you and join from {{appName}} on time.</p><p><a href=\"{{link}}\">Open viva</a></p>",
+  },
+  {
+    key: "viva_result",
+    name: "Viva result",
+    subject: "Your viva result: {{title}}",
+    html: "<p>Hi {{studentName}},</p><p>Your viva on <b>{{title}}</b> has been evaluated. Score: <b>{{score}}</b>.</p><p><a href=\"{{link}}\">See the full report</a></p>",
+  },
+  {
+    key: "announcement",
+    name: "Announcement",
+    subject: "{{batchName}}: {{title}}",
+    html: "<p>Hi {{studentName}},</p><p><b>{{title}}</b></p><p>{{message}}</p><p>— {{teacherName}}, {{institutionName}}</p><p><a href=\"{{link}}\">Open in {{appName}}</a></p>",
+  },
+  {
+    key: "notification",
+    name: "General notification",
+    subject: "{{title}}",
+    html: "<p>Hi {{studentName}},</p><p>{{message}}</p><p><a href=\"{{link}}\">Open {{appName}}</a></p>",
   },
 ];

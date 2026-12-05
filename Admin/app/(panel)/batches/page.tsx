@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
-import { useAdmin, useGet, useTeachers, type Batch } from "@/lib/admin";
+import { useAdmin, useGet, useTeachers, type Batch, type Group } from "@/lib/admin";
 import { Card, PageHeader, Button, Modal, Input, Select, Field, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
 
 export default function BatchesPage() {
@@ -13,6 +13,8 @@ export default function BatchesPage() {
   const router = useRouter();
   const { data, error, loading } = useGet<{ batches: Batch[] }>("/api/admin/batches");
   const { teachers, nameOf } = useTeachers();
+  const groups = useGet<{ groups: Group[] }>(can("batches.manage") ? "/api/admin/groups" : null);
+  const [pickedGroups, setPickedGroups] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", code: "", year: "", advisorId: "" });
   const [busy, setBusy] = useState(false);
@@ -26,6 +28,7 @@ export default function BatchesPage() {
         ...form,
         advisorId: form.advisorId || null,
         teacherIds: form.advisorId ? [form.advisorId] : [],
+        groupIds: pickedGroups,
       });
       router.push(`/batches/${data.batch._id}`);
     } catch (e) {
@@ -38,7 +41,7 @@ export default function BatchesPage() {
     <>
       <PageHeader
         title="Batches"
-        sub="Cohorts of students with assigned teachers and a faculty advisor who maintains them."
+        sub="A batch is made of student groups, with assigned teachers and a faculty advisor who maintains it."
         action={can("batches.manage") && <Button onClick={() => setOpen(true)}><Plus className="size-4" /> New batch</Button>}
       />
       <ErrorNote>{error}</ErrorNote>
@@ -52,7 +55,7 @@ export default function BatchesPage() {
                   {b.code && <Badge>{b.code}</Badge>}
                 </div>
                 {b.year && <p className="text-xs text-stone mt-0.5">{b.year}</p>}
-                <p className="text-sm text-stone mt-3">{b.students.length} students · {b.teacherIds.length} teachers</p>
+                <p className="text-sm text-stone mt-3">{b.groups.length} groups · {b.studentCount} students · {b.teacherIds.length} teachers</p>
                 <p className="text-xs mt-2">
                   {b.advisorId ? <>Advisor: <span className="font-medium">{nameOf(b.advisorId)}</span></> : <Badge tone="warn">No advisor</Badge>}
                 </p>
@@ -74,6 +77,18 @@ export default function BatchesPage() {
               <option value="">— None —</option>
               {teachers.map((t) => <option key={t.userId} value={t.userId}>{t.name || t.email}</option>)}
             </Select>
+          </Field>
+          <Field label="Student groups" hint="You can add or remove groups later.">
+            <div className="border border-line max-h-40 overflow-auto divide-y divide-line">
+              {!groups.data?.groups.length ? <p className="text-sm text-stone px-3 py-2.5">No groups yet — create them under Groups.</p> :
+                groups.data.groups.map((g) => (
+                  <label key={g._id} className="flex items-center gap-2.5 px-3 py-2 text-sm cursor-pointer">
+                    <input type="checkbox" className="accent-[var(--color-brand)]" checked={pickedGroups.includes(g._id)}
+                      onChange={() => setPickedGroups((p) => p.includes(g._id) ? p.filter((x) => x !== g._id) : [...p, g._id])} />
+                    <span className="flex-1">{g.name}</span><span className="text-xs text-stone">{g.members.length}</span>
+                  </label>
+                ))}
+            </div>
           </Field>
           <ErrorNote>{err}</ErrorNote>
           <div className="flex justify-end gap-2">

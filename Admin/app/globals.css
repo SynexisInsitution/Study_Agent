@@ -165,3 +165,10 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointe
   --color-brand: #c4622d;
   --color-brand-2: #f0a447;
 }
+
+/* Follow the app palette (and data-theme) instead of the OS dark-mode
+   --background/--foreground, which left white text on light cards. */
+body {
+  background: var(--color-paper);
+  color: var(--color-char);
+}
