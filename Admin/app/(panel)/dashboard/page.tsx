@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Users, GraduationCap, Layers, Mail, AlertTriangle, UsersRound } from "lucide-react";
 import { useAdmin, useGet, useTeachers } from "@/lib/admin";
-import { Card, PageHeader, Spinner, ErrorNote, Badge } from "@/components/ui";
+import { Card, PageHeader, Spinner, ErrorNote, Badge, Stat } from "@/components/ui";
 
 type Overview = {
   stats: { teachers: number; students: number; groups: number; batches: number; pendingInvites: number; admins: number; batchesWithoutAdvisor: number };
@@ -30,16 +30,12 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHeader title={me.institution.name} sub={`Signed in as ${me.role.name}`} />
+      <PageHeader title={me.institution.name} sub={`Signed in as ${me.role.name}`} crumbs={[{ label: "Admin" }, { label: "Overview" }]} />
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mb-6">
         {tiles.map(({ label, value, icon: Icon, href }) => (
           <Link key={label} href={href}>
-            <Card className="p-4 hover:border-brand/40 transition">
-              <Icon className="size-4 text-stone" />
-              <p className="text-2xl font-semibold mt-2 tabular-nums">{value}</p>
-              <p className="text-xs text-stone">{label}</p>
-            </Card>
+            <div className="hover:[&>.card]:border-brand/50"><Stat label={label} value={value} icon={Icon} /></div>
           </Link>
         ))}
       </div>
@@ -56,7 +52,7 @@ export default function Dashboard() {
 
       <Card>
         <div className="px-5 py-4 border-b border-line flex justify-between items-center">
-          <h2 className="font-medium">Recently updated batches</h2>
+          <h2 className="font-label font-semibold">Recently updated batches</h2>
           <Link href="/batches" className="text-sm text-brand">All batches</Link>
         </div>
         {data.recentBatches.length === 0 ? (

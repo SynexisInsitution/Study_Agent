@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Trash2, Search, UsersRound, X } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useGet, type DirStudent, type Group } from "@/lib/admin";
+import { refreshPanel } from "@/components/AdminShell";
 import { Card, PageHeader, Button, Input, Field, Modal, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
 
 // Groups are named lists of students. Only groups are assigned to batches.
@@ -30,6 +31,7 @@ function GroupsInner() {
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => { setMq(""); }, [activeId]);
+  useEffect(() => { if (params.get("new") === "1") setCreateOpen(true); }, [params]);
 
   const memberSet = useMemo(() => new Set(g?.members.map((m) => m.email)), [g]);
   const candidates = useMemo(() => {
@@ -39,7 +41,7 @@ function GroupsInner() {
 
   const run = async (fn: () => Promise<unknown>) => {
     setErr(null);
-    try { await fn(); await groups.reload(); dir.reload(); return true; } catch (e) { setErr(errMsg(e)); return false; }
+    try { await fn(); await groups.reload(); dir.reload(); refreshPanel(); return true; } catch (e) { setErr(errMsg(e)); return false; }
   };
 
   const create = () => run(async () => {
@@ -134,7 +136,7 @@ function GroupsInner() {
         </div>
       )}
 
-      <Modal open={createOpen} title="New group" onClose={() => setCreateOpen(false)}>
+      <Modal open={createOpen} title="New group" onClose={() => { setCreateOpen(false); if (params.get("new")) router.replace("/students/groups"); }}>
         <Field label="Group name"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. CSE A – Lab 1" /></Field>
         <div className="flex justify-end gap-2 mt-4">
           <Button variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button>

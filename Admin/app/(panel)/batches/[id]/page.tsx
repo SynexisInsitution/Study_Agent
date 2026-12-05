@@ -88,7 +88,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
         <div className="space-y-4">
           {full && (
             <Card className="p-5 space-y-3">
-              <h2 className="font-medium">Details</h2>
+              <h2 className="font-label font-semibold">Details</h2>
               <Field label="Name"><Input defaultValue={b.name} onBlur={(e) => e.target.value !== b.name && patch({ name: e.target.value })} /></Field>
               <div className="grid grid-cols-2 gap-2">
                 <Field label="Code"><Input defaultValue={b.code} onBlur={(e) => e.target.value !== b.code && patch({ code: e.target.value })} /></Field>
@@ -98,7 +98,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
           )}
 
           <Card className="p-5 space-y-3">
-            <h2 className="font-medium">Faculty advisor</h2>
+            <h2 className="font-label font-semibold">Faculty advisor</h2>
             <p className="text-xs text-stone">Maintains this batch: its groups, students and batch chat.</p>
             {full ? (
               <Select value={b.advisorId || ""} onChange={(e) => patch({ advisorId: e.target.value || null })}>
@@ -109,7 +109,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
           </Card>
 
           <Card className="p-5">
-            <h2 className="font-medium mb-3">Assigned teachers</h2>
+            <h2 className="font-label font-semibold mb-3">Assigned teachers</h2>
             {teachers.length === 0 && <p className="text-sm text-stone">No teachers in the institution yet.</p>}
             <ul className="space-y-1.5">
               {teachers.map((t) => {
@@ -133,7 +133,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
         <div className="lg:col-span-2 space-y-4">
           <Card>
             <div className="flex items-center justify-between px-5 py-4 border-b border-line">
-              <h2 className="font-medium">Groups <span className="text-stone font-normal">({b.groups.length})</span></h2>
+              <h2 className="font-label font-semibold">Groups <span className="text-stone font-normal">({b.groups.length})</span></h2>
               {full && <Button onClick={() => { setPick([]); setPickOpen(true); }}><Plus className="size-4" /> Assign groups</Button>}
             </div>
             {!b.groups.length ? <Empty>No groups assigned. Students join a batch only through groups.</Empty> : (
@@ -162,7 +162,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
         <div>
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-line">
-              <h2 className="font-medium">Students <span className="text-stone font-normal">({b.studentCount})</span></h2>
+              <h2 className="font-label font-semibold">Students <span className="text-stone font-normal">({b.studentCount})</span></h2>
               <div className="relative w-56">
                 <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone" />
                 <Input value={sq} onChange={(e) => setSq(e.target.value)} placeholder="Search" className="pl-9 py-1.5" />

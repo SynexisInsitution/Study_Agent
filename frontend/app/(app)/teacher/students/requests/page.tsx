@@ -7,6 +7,7 @@ import { Search, Send, Clock, CheckCircle2, XCircle, UserX } from "lucide-react"
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, Empty, errMsg } from "@/components/teacher/classrooms";
+import CodeRequests from "@/components/teacher/CodeRequests";
 
 type Status = "pending" | "accepted" | "declined";
 type Invite = { email: string; name: string; classId: string; className: string; archived: boolean; status: Status; sentAt: string; respondedAt: string | null; hasAccount: boolean };
@@ -64,8 +65,12 @@ export default function JoinRequestsPage() {
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Students", href: "/teacher/students" }, { label: "Join requests" }]}
-        title="Join requests" sub="Invitation status per student, per classroom. A student in several classes shows each class separately." />
+        title="Join requests" sub="Students asking to join you with your code, and the status of the invitations you've sent." />
       {error && <p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>}
+
+      <CodeRequests />
+
+      <h2 className="font-label font-semibold pt-2">Invitations you sent</h2>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Pending" value={count("pending")} />

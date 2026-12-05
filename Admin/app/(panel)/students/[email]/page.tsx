@@ -4,7 +4,7 @@ import { use, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Mail, Layers, UsersRound, School, Mic, ClipboardList, TrendingUp, TrendingDown, CalendarClock } from "lucide-react";
 import { useGet } from "@/lib/admin";
-import { Card, Spinner, ErrorNote, Empty, Badge, Table } from "@/components/ui";
+import { Card, Spinner, ErrorNote, Empty, Badge, Table, Stat } from "@/components/ui";
 
 type Detail = {
   student: { email: string; name: string; profilePicture: string | null; hasAccount: boolean; accountSince: string | null; rollNo: string; status: "invited" | "active"; inDirectory: boolean; invitedAt: string | null; joinedAt: string | null; source: string | null };
@@ -77,7 +77,7 @@ export default function StudentDetail({ params }: { params: Promise<{ email: str
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         {tiles.map(({ label, value, icon: I, cls }) => (
-          <Card key={label} className="p-4"><I className="size-4 text-stone" /><p className={`text-2xl font-semibold mt-2 tabular-nums ${cls || ""}`}>{value}</p><p className="text-xs text-stone">{label}</p></Card>
+          <Stat key={label} label={label} value={value} icon={I} className={cls} />
         ))}
       </div>
 
@@ -92,7 +92,7 @@ export default function StudentDetail({ params }: { params: Promise<{ email: str
           <TopicCard title="Needs work" icon={TrendingDown} rows={data.topics.weakest} empty="No viva answers yet." />
           <TopicCard title="Strongest topics" icon={TrendingUp} rows={data.topics.strongest} empty="No viva answers yet." />
           <Card className="lg:col-span-2">
-            <h3 className="font-medium px-5 py-4 border-b border-line">Recent activity</h3>
+            <h3 className="font-label font-semibold px-5 py-4 border-b border-line">Recent activity</h3>
             {(() => {
               const items = [
                 ...data.vivas.filter((v) => v.completedAt).map((v) => ({ at: v.completedAt!, text: `Completed viva “${v.title}”`, score: v.score })),
@@ -181,7 +181,7 @@ function Back() {
 function TopicCard({ title, icon: I, rows, empty }: { title: string; icon: typeof School; rows: { topic: string; score: number; attempts: number }[]; empty: string }) {
   return (
     <Card className="p-5">
-      <h3 className="font-medium mb-4 flex items-center gap-2"><I className="size-4 text-stone" />{title}</h3>
+      <h3 className="font-label font-semibold mb-4 flex items-center gap-2"><I className="size-4 text-stone" />{title}</h3>
       {!rows.length ? <p className="text-sm text-stone">{empty}</p> : (
         <ul className="space-y-3">
           {rows.map((r) => (

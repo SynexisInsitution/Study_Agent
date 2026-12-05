@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { UserPlus, Trash2 } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
@@ -21,7 +22,11 @@ export default function TeachersPage() {
     await api.patch(`/api/admin/teachers/${userId}/role`, { roleId: roleId === defaultRole ? null : roleId }).catch((e) => alert(errMsg(e)));
     reload();
   };
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const params = useSearchParams();
+  const router = useRouter();
+  useEffect(() => { if (params.get("invite") === "1") setOpenState(true); }, [params]);
+  const setOpen = (v: boolean) => { setOpenState(v); if (!v && params.get("invite")) router.replace("/teachers"); };
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -57,7 +62,7 @@ export default function TeachersPage() {
   return (
     <>
       <PageHeader
-        title="Teachers"
+        title="All teachers"
         sub="Teachers working under your institution. Their teacher role decides what they can do in the teacher app (Roles & access → Teacher roles)."
         action={manage && <Button onClick={() => { setOpen(true); setMsg(null); }}><UserPlus className="size-4" /> Invite teachers</Button>}
       />

@@ -114,7 +114,7 @@ export default function StudentsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-xs text-stone uppercase tracking-wide border-b border-line bg-paper/60 text-left">
+                <tr className="font-label text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
                   {manage && <th className="pl-5 py-3 w-10"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((r) => r.email)))} className="accent-[var(--color-brand)]" /></th>}
                   <th className="px-5 py-3 font-medium">Student</th>
                   <th className="px-5 py-3 font-medium w-28">Roll no.</th>

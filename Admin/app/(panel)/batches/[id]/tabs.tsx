@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Pin, PinOff, Trash2, Megaphone, TrendingUp, Users, Activity, Award } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useGet } from "@/lib/admin";
-import { Card, Button, Input, Textarea, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
+import { Card, Button, Input, Textarea, Spinner, ErrorNote, Empty, Badge, Stat } from "@/components/ui";
 
 /* ───────────── Performance (viva results) ───────────── */
 
@@ -38,14 +38,14 @@ export function PerformanceTab({ batchId }: { batchId: string }) {
     <div className="space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {tiles.map(({ label, value, icon: I }) => (
-          <Card key={label} className="p-4"><I className="size-4 text-stone" /><p className="text-2xl font-semibold mt-2 tabular-nums">{value}</p><p className="text-xs text-stone">{label}</p></Card>
+          <Stat key={label} label={label} value={value} icon={I} />
         ))}
       </div>
 
       <div className="grid lg:grid-cols-[1fr_320px] gap-4">
         <Card>
           <div className="flex items-center justify-between px-5 py-4 border-b border-line">
-            <h3 className="font-medium">Results by student</h3>
+            <h3 className="font-label font-semibold">Results by student</h3>
             <div className="flex border border-line text-xs">
               {(["avg", "vivas", "name"] as const).map((k) => (
                 <button key={k} onClick={() => setSort(k)} className={`px-2.5 py-1.5 ${sort === k ? "bg-brand/10 text-brand" : "text-stone"}`}>{k === "avg" ? "Score" : k === "vivas" ? "Vivas" : "Name"}</button>
@@ -56,7 +56,7 @@ export function PerformanceTab({ batchId }: { batchId: string }) {
             <div className="overflow-x-auto max-h-[60vh]">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-paper-2">
-                  <tr className="text-xs text-stone uppercase tracking-wide border-b border-line text-left">
+                  <tr className="font-label text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line text-left">
                     <th className="px-5 py-2.5 font-medium">Student</th>
                     <th className="px-3 py-2.5 font-medium text-right">Vivas</th>
                     <th className="px-3 py-2.5 font-medium text-right">Avg</th>
@@ -82,7 +82,7 @@ export function PerformanceTab({ batchId }: { batchId: string }) {
 
         <div className="space-y-4">
           <Card className="p-5">
-            <h3 className="font-medium mb-4">Score distribution</h3>
+            <h3 className="font-label font-semibold mb-4">Score distribution</h3>
             <div className="space-y-3">
               {Object.entries(s.bands).map(([band, n]) => (
                 <div key={band}>
@@ -93,7 +93,7 @@ export function PerformanceTab({ batchId }: { batchId: string }) {
             </div>
           </Card>
           <Card>
-            <h3 className="font-medium px-5 py-4 border-b border-line">Recent vivas</h3>
+            <h3 className="font-label font-semibold px-5 py-4 border-b border-line">Recent vivas</h3>
             {!data.recent.length ? <p className="text-sm text-stone px-5 py-4">No vivas completed yet.</p> : (
               <ul className="divide-y divide-line">
                 {data.recent.map((v) => (

@@ -1,5 +1,6 @@
 "use client";
 
+import JoinWithCode from "@/components/JoinWithCode";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -108,6 +109,8 @@ export default function StudentOverviewPage() {
         <h1 className="font-label font-bold text-3xl tracking-tight mt-1">Hi{name ? ` ${name}` : ""}.</h1>
         <p className="text-stone text-sm mt-1">Your classes, assignments, assigned docs, and marks in one place.</p>
       </div>
+
+      <JoinWithCode role="student" />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

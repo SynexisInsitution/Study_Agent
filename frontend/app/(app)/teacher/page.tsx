@@ -9,6 +9,7 @@ import { errMsg } from "@/components/teacher/classrooms";
 import { bandParts, type Band } from "@/components/teacher/bandParts";
 import { LineChart, BarChart, Donut, PALETTE } from "@/components/teacher/charts";
 import { useTeacherPolicy } from "@/lib/teacherPolicy";
+import JoinWithCode from "@/components/JoinWithCode";
 
 type Student = { email: string; name: string; classes: string[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null; reasons?: string[] };
 type Overview = {
@@ -145,7 +146,7 @@ function StudentLine({ s, right }: { s: Student; right: React.ReactNode }) {
 }
 
 export default function TeacherHome() {
-  const { can } = useTeacherPolicy();
+  const { can, independent, loading: policyLoading } = useTeacherPolicy();
   const [d, setD] = useState<Overview | null>(null);
   const [allStudents, setAllStudents] = useState<{ email: string; name: string; classes: string[] }[] | null>(null);
   const [error, setError] = useState("");
@@ -171,6 +172,7 @@ export default function TeacherHome() {
 
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
+      {!policyLoading && independent && <JoinWithCode role="teacher" />}
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

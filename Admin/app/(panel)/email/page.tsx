@@ -27,7 +27,8 @@ export default function EmailPage() {
   useEffect(() => {
     if (!data) return;
     setCfg(data.settings.email);
-    setTpls(data.settings.templates || []);
+    const seen = new Set<string>();
+    setTpls((data.settings.templates || []).filter((t) => !seen.has(t.key) && !!seen.add(t.key)));
   }, [data]);
 
   const vars = useMemo(
@@ -55,7 +56,7 @@ export default function EmailPage() {
 
       <Card className="p-5 mb-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="font-medium">Sender</h2>
+          <h2 className="font-label font-semibold">Sender</h2>
           <Badge tone={cfg.provider === "ses" ? "brand" : "neutral"}>{cfg.provider === "ses" ? "Amazon SES" : "Default mailer"}</Badge>
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -79,7 +80,7 @@ export default function EmailPage() {
       <div className="grid lg:grid-cols-[220px_1fr] gap-4">
         <Card className="p-2 h-fit">
           {tpls.map((x, i) => (
-            <button key={x.key} onClick={() => setActive(i)} className={`w-full text-left rounded-lg px-3 py-2 text-sm flex justify-between ${i === active ? "bg-brand/10 text-brand" : "hover:bg-paper"}`}>
+            <button key={`${x.key}-${i}`} onClick={() => setActive(i)} className={`w-full text-left rounded-lg px-3 py-2 text-sm flex justify-between ${i === active ? "bg-brand/10 text-brand" : "hover:bg-paper"}`}>
               {x.name}
               {!x.enabled && <span className="text-xs text-stone">off</span>}
             </button>

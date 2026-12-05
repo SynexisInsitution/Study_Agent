@@ -201,7 +201,12 @@ export const AdminMessage = m("AdminMessage", messageSchema);
 // A student asking to join an institution (by join code)
 const joinRequestSchema = new mongoose.Schema(
   {
-    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    // "institution": asking to join an institution (as a student or a teacher)
+    // "teacher":     a student asking to join an individual teacher
+    kind: { type: String, enum: ["institution", "teacher"], default: "institution", index: true },
+    role: { type: String, enum: ["student", "teacher"], default: "student" },
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", default: null, index: true },
+    teacherId: { type: String, default: null, index: true },
     userId: { type: String, required: true },
     name: { type: String, default: "" },
     email: { type: String, required: true, lowercase: true, trim: true },
@@ -228,7 +233,14 @@ const batchAnnouncementSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Personal code a teacher shares so students can ask to join them
+const teacherCodeSchema = new mongoose.Schema(
+  { userId: { type: String, required: true, unique: true }, code: { type: String, required: true, unique: true } },
+  { timestamps: true }
+);
+
 export const JoinRequest = m("JoinRequest", joinRequestSchema);
+export const TeacherCode = m("TeacherCode", teacherCodeSchema);
 export const BatchAnnouncement = m("BatchAnnouncement", batchAnnouncementSchema);
 
 export const instOwner = (institutionId) => `inst:${institutionId}`;

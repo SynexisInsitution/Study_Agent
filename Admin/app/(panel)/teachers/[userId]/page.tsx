@@ -4,7 +4,7 @@ import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Mail, Layers, School, UsersRound, GraduationCap, Mic, ClipboardList, FileText, ShieldCheck, Search, Check, X } from "lucide-react";
 import { useGet } from "@/lib/admin";
-import { Card, Spinner, ErrorNote, Empty, Badge, Table, Input } from "@/components/ui";
+import { Card, Spinner, ErrorNote, Empty, Badge, Table, Input, Stat } from "@/components/ui";
 
 type Detail = {
   teacher: { userId: string; name: string; email: string; profilePicture: string | null; joinedAt: string; role: { name: string; permissions: string[] } | null };
@@ -84,7 +84,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-6">
         {tiles.map(({ label, value, icon: I, cls }) => (
-          <Card key={label} className="p-4"><I className="size-4 text-stone" /><p className={`text-2xl font-semibold mt-2 tabular-nums ${cls || ""}`}>{value}</p><p className="text-xs text-stone">{label}</p></Card>
+          <Stat key={label} label={label} value={value} icon={I} className={cls} />
         ))}
       </div>
 
@@ -114,7 +114,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
       {tab === "classes" && (
         <div className="grid lg:grid-cols-2 gap-4">
           <Card>
-            <h3 className="font-medium px-5 py-4 border-b border-line flex items-center gap-2"><School className="size-4 text-stone" />Classrooms</h3>
+            <h3 className="font-label font-semibold px-5 py-4 border-b border-line flex items-center gap-2"><School className="size-4 text-stone" />Classrooms</h3>
             {!data.classrooms.length ? <Empty>No classrooms.</Empty> : (
               <ul className="divide-y divide-line">
                 {data.classrooms.map((c) => (
@@ -128,7 +128,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
             )}
           </Card>
           <Card>
-            <h3 className="font-medium px-5 py-4 border-b border-line flex items-center gap-2"><UsersRound className="size-4 text-stone" />Groups</h3>
+            <h3 className="font-label font-semibold px-5 py-4 border-b border-line flex items-center gap-2"><UsersRound className="size-4 text-stone" />Groups</h3>
             {!data.groups.length ? <Empty>No groups.</Empty> : (
               <ul className="divide-y divide-line">
                 {data.groups.map((g) => (

@@ -1,27 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import api, { TOKEN_KEY } from "@/lib/api";
 import { AdminProvider, type Me } from "@/lib/admin";
-import Sidebar from "@/components/Sidebar";
-import { Spinner } from "@/components/ui";
-import { Menu } from "lucide-react";
-import { LogoMark } from "@/components/brand/Logo";
+import AdminShell from "@/components/AdminShell";
+import { PageLoader } from "@/components/brand/Logo";
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
-  const [expanded, setExpandedState] = useState(true);
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => {
-    try { if (localStorage.getItem("adminSidebar") === "collapsed") setExpandedState(false); } catch {}
-  }, []);
-  const setExpanded = (v: boolean) => {
-    setExpandedState(v);
-    try { localStorage.setItem("adminSidebar", v ? "open" : "collapsed"); } catch {}
-  };
 
   const load = useCallback(async () => {
     if (!localStorage.getItem(TOKEN_KEY)) return router.replace("/login");
@@ -43,32 +31,29 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
     document.documentElement.dataset.theme = saved === "dark" ? "dark" : "light";
   }, []);
 
-  // White label: drive the brand colours from institution settings
+  // White label: brand colour drives buttons, active states and highlights
   useEffect(() => {
     const b = me?.branding;
     if (!b) return;
     const root = document.documentElement.style;
-    if (b.primaryColor) root.setProperty("--color-brand", b.primaryColor);
+    if (b.primaryColor) {
+      root.setProperty("--color-brand", b.primaryColor);
+      root.setProperty("--color-rust", b.primaryColor);
+      root.setProperty("--color-rust-dark", `color-mix(in srgb, ${b.primaryColor} 82%, black)`);
+    }
     if (b.accentColor) root.setProperty("--color-brand-2", b.accentColor);
     document.title = `${b.appName || "Synexis"} · Admin`;
   }, [me?.branding]);
 
-  if (!me) return <div className="min-h-screen grid place-items-center"><Spinner /></div>;
+  if (!me) return <div className="h-[100dvh] grid place-items-center bg-paper"><PageLoader label="Loading admin" /></div>;
 
   return (
     <AdminProvider me={me} refresh={load}>
-      <div className="app-surface flex min-h-screen bg-paper text-char">
-        <Sidebar expanded={expanded} setExpanded={setExpanded} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
-        <div className="flex-1 min-w-0">
-          {/* Mobile top bar */}
-          <header className="md:hidden sticky top-0 z-30 h-14 px-4 flex items-center gap-3 border-b border-line bg-paper-2">
-            <button onClick={() => setMobileOpen(true)} aria-label="Open menu" className="text-char"><Menu className="size-5" /></button>
-            <LogoMark size={22} className="text-char" />
-            <span className="text-sm font-semibold truncate">{me.institution.name}</span>
-          </header>
-          <main className="p-4 sm:p-8 max-w-6xl">{children}</main>
-        </div>
-      </div>
+      <Suspense fallback={<PageLoader />}>
+        <AdminShell>
+          <div className="w-full max-w-[1400px] px-5 lg:px-8 py-6">{children}</div>
+        </AdminShell>
+      </Suspense>
     </AdminProvider>
   );
 }

@@ -8,9 +8,10 @@ import { Loader, Logo } from "@/components/brand/Logo";
 import GoogleLoginButton from "@/components/auth/GoogleLoginButton";
 import ThemeToggle from "@/components/landing/ThemeToggle";
 import api from "@/lib/axios/api";
+import JoinWithCode from "@/components/JoinWithCode";
 
 type Role = "student" | "teacher" | "institution";
-type Step = "signin" | "role";
+type Step = "signin" | "role" | "join";
 
 const ROLES: { id: Role; title: string; desc: string; Icon: typeof BookOpen }[] = [
   { id: "student", title: "Student", desc: "Study with an AI tutor and practise vivas.", Icon: BookOpen },
@@ -18,7 +19,7 @@ const ROLES: { id: Role; title: string; desc: string; Icon: typeof BookOpen }[] 
   { id: "institution", title: "Institution", desc: "Invite teachers and see every class at once.", Icon: Building2 },
 ];
 
-const FLOW = ["Sign in with Google", "Choose your role", "Start studying or teaching"];
+const FLOW = ["Sign in with Google", "Choose your role", "Join your institution (optional)", "Start studying or teaching"];
 
 type AuthData = { success: boolean; token: string; user: unknown; needsRole: boolean; isNewUser?: boolean; inviteError?: string | null };
 
@@ -44,6 +45,7 @@ export default function LoginPage() {
   const [institutionName, setInstitutionName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [nextHref, setNextHref] = useState("/student");
 
   // Already signed in → app (or role step if it was never finished). Also read ?invite=
   useEffect(() => {
@@ -96,7 +98,10 @@ export default function LoginPage() {
         institutionName: role === "institution" ? institutionName : undefined,
       });
       saveSession(data);
-      router.push(homeFor(data.user));
+      if (role === "institution") return router.push(homeFor(data.user));
+      setNextHref(homeFor(data.user));
+      setBusy(false);
+      setStep("join");
     } catch (e) {
       setError(errMsg(e, "Couldn't save your role. Please try again."));
       setBusy(false);
@@ -120,7 +125,7 @@ export default function LoginPage() {
         {/* Left: pitch + flow */}
         <section className="hidden lg:block">
           <p className={`${mono} text-rust text-sm tracking-[0.25em] uppercase`}>
-            {step === "signin" ? "01 · Sign in" : "02 · Your role"}
+            {step === "signin" ? "01 · Sign in" : step === "role" ? "02 · Your role" : "03 · Your institution"}
           </p>
           <h1 className={`${mono} font-bold text-4xl xl:text-5xl leading-[1.1] tracking-tight mt-4 max-w-xl`}>
             {invite ? (
@@ -131,8 +136,9 @@ export default function LoginPage() {
           </h1>
           <ol className="mt-8 border-l border-line pl-6 space-y-4 max-w-sm">
             {FLOW.map((f, i) => {
-              const active = (step === "signin" && i === 0) || (step === "role" && i === 1);
-              const done = step === "role" && i === 0;
+              const idx = step === "signin" ? 0 : step === "role" ? 1 : 2;
+              const active = i === idx;
+              const done = i < idx;
               return (
                 <li key={f} className="relative">
                   <span className={`absolute -left-[29px] top-1.5 w-2 h-2 ${active || done ? "bg-rust" : "bg-line"}`} aria-hidden />
@@ -166,6 +172,20 @@ export default function LoginPage() {
                   </div>
                 )}
               </div>
+            </>
+          ) : step === "join" ? (
+            <>
+              <h2 className={`${mono} font-bold text-2xl tracking-tight`}>Do you have a code?</h2>
+              <p className="mt-2 text-stone text-sm">
+                {role === "teacher"
+                  ? "If you teach at an institution on Synexis, enter its code to ask to join it. Otherwise you'll work independently — you can join later."
+                  : "Enter a code from your institution or your teacher to ask to join. No code? Skip — you can join later from your home page."}
+              </p>
+              <div className="mt-5"><JoinWithCode role={role === "teacher" ? "teacher" : "student"} compact /></div>
+              <button type="button" onClick={() => router.push(nextHref)}
+                className={`${mono} mt-5 w-full inline-flex items-center justify-center gap-2 border border-line px-6 py-3 hover:border-rust hover:text-rust transition-colors cursor-pointer`}>
+                Continue to Synexis →
+              </button>
             </>
           ) : (
             <>
