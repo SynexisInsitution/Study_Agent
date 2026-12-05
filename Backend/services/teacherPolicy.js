@@ -1,6 +1,7 @@
 import User from "../models/user.js";
 import { Institution } from "../models/institution.js";
 import { AdminRole, InstitutionSettings, InstitutionStudent, TEACHER_ROLES } from "../models/adminConfig.js";
+import { currentWorkspace } from "./workspaceContext.js";
 
 /**
  * Teacher policy: institution teachers are limited by their teacher role;
@@ -9,7 +10,10 @@ import { AdminRole, InstitutionSettings, InstitutionStudent, TEACHER_ROLES } fro
  */
 const cache = new Map();
 const TTL = 60_000;
-export const invalidateTeacherPolicy = (userId) => (userId ? cache.delete(String(userId)) : cache.clear());
+export const invalidateTeacherPolicy = (userId) => {
+  if (!userId) return cache.clear();
+  for (const k of cache.keys()) if (k.startsWith(`${userId}|`)) cache.delete(k);
+};
 
 export async function seedTeacherRoles(institutionId) {
   const have = await AdminRole.find({ institutionId, scope: "teacher" }).select("key").lean();
@@ -19,17 +23,20 @@ export async function seedTeacherRoles(institutionId) {
     await AdminRole.insertMany(missing.map((r) => ({ ...r, institutionId, system: true, scope: "teacher" })), { ordered: false }).catch(() => {});
 }
 
-export async function getTeacherPolicy(userId) {
-  const key = String(userId);
+/**
+ * Policy for the teacher in a workspace (defaults to the request's current workspace).
+ * Personal workspace → independent (everything allowed, Synexis branding).
+ */
+export async function getTeacherPolicy(userId, ws = currentWorkspace()) {
+  const uid = String(userId);
+  const key = `${uid}|${ws || "personal"}`;
   const hit = cache.get(key);
   if (hit && hit.at > Date.now() - TTL) return hit.value;
 
-  const user = await User.findById(userId).select("role institutionId").lean();
-  let value = { independent: true, institution: null, role: null, permissions: null, branding: null };
-
-  if (user?.role === "teacher" && user.institutionId) {
-    const inst = await Institution.findById(user.institutionId).select("name teachers").lean();
-    const member = inst?.teachers.find((t) => t.userId === key);
+  let value = { independent: true, workspace: "personal", institution: null, role: null, permissions: null, branding: null };
+  if (ws) {
+    const inst = await Institution.findById(ws).select("name teachers admins").lean();
+    const member = inst?.teachers.find((t) => t.userId === uid);
     if (inst && member) {
       await seedTeacherRoles(inst._id);
       const role =
@@ -38,11 +45,16 @@ export async function getTeacherPolicy(userId) {
       const settings = await InstitutionSettings.findOne({ institutionId: inst._id }).select("branding").lean();
       value = {
         independent: false,
+        workspace: String(inst._id),
         institution: { _id: String(inst._id), name: inst.name },
         role: role ? { _id: String(role._id), name: role.name } : null,
         permissions: role?.permissions || [],
         branding: settings?.branding || null,
       };
+    } else if (inst && inst.admins.includes(uid)) {
+      // institution owners/admins using the teacher app inside their own institution: full access
+      const settings = await InstitutionSettings.findOne({ institutionId: inst._id }).select("branding").lean();
+      value = { independent: true, workspace: String(inst._id), institution: { _id: String(inst._id), name: inst.name }, role: { _id: "owner", name: "Owner" }, permissions: null, branding: settings?.branding || null };
     }
   }
   cache.set(key, { at: Date.now(), value });

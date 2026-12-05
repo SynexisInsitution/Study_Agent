@@ -3,6 +3,7 @@
  * Group members are expanded to emails at creation time (snapshot).
  */
 import mongoose from "mongoose";
+import { workspaceScope } from "../services/workspaceContext.js";
 
 const vivaAssignmentSchema = new mongoose.Schema(
   {
@@ -31,5 +32,9 @@ const vivaAssignmentSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Personal vs institution workspace (see services/workspaceContext.js)
+vivaAssignmentSchema.plugin(workspaceScope, { ownerField: "ownerId" });
+
 
 export default mongoose.models.VivaAssignment || mongoose.model("VivaAssignment", vivaAssignmentSchema);

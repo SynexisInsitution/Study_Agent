@@ -1,4 +1,5 @@
 import axios from "axios";
+import { getWorkspace } from "@/lib/workspace";
 
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL,
@@ -14,6 +15,7 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  config.headers["X-Workspace"] = getWorkspace(); // personal | institution id
 
   return config;
 });

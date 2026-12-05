@@ -1,4 +1,5 @@
 import express from "express";
+import { studentClassFilter } from "../services/workspaceContext.js";
 import mongoose from "mongoose";
 import Notification from "../models/notification.js";
 import StudentGroup from "../models/studentGroup.js";
@@ -11,6 +12,12 @@ import { syncDocAccess } from "./teacherDocRoutes.js";
 import { ROUNDS_ENABLED, roundsVisibleFilter } from "../services/features.js";
 
 const router = express.Router();
+
+// Teachers see the bell for their current workspace; students can narrow to one institution
+const wsFilter = (req) =>
+  req.user?.role === "student"
+    ? (req.studentWorkspace ? { workspaceId: req.studentWorkspace === "personal" ? null : req.studentWorkspace } : {})
+    : { workspaceId: req.workspace ?? null };
 const meEmail = (req) => String(req.user?.email || "").toLowerCase();
 
 // GET /api/notifications — latest 100 + unread count
@@ -26,8 +33,8 @@ router.get("/notifications", paginate("items"), async (req, res) => {
       if (dead.length) await Notification.deleteMany({ _id: { $in: dead } });
     }
     const [items, unread] = await Promise.all([
-      Notification.find({ email }).sort({ createdAt: -1 }).limit(100).lean(),
-      Notification.countDocuments({ email, read: false }),
+      Notification.find({ email, ...wsFilter(req) }).sort({ createdAt: -1 }).limit(100).lean(),
+      Notification.countDocuments({ email, read: false, ...wsFilter(req) }),
     ]);
     res.json({ success: true, items, unread });
   } catch (err) {
@@ -37,7 +44,7 @@ router.get("/notifications", paginate("items"), async (req, res) => {
 });
 
 router.post("/notifications/read-all", async (req, res) => {
-  await Notification.updateMany({ email: meEmail(req), read: false }, { read: true });
+  await Notification.updateMany({ email: meEmail(req), read: false, ...wsFilter(req) }, { read: true });
   res.json({ success: true });
 });
 
@@ -84,7 +91,7 @@ router.get("/student/classrooms", paginate("classrooms"), async (req, res) => {
   try {
     const email = meEmail(req);
     const [groups, pending] = await Promise.all([
-      StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true }, ...roundsVisibleFilter() }).lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true }, ...roundsVisibleFilter(), ...studentClassFilter() }).lean(),
       Notification.find({ email, type: "class_invite", status: "pending" }).select("data").lean(),
     ]);
     const pendingIds = new Set(pending.map((p) => String(p.data?.groupId)));

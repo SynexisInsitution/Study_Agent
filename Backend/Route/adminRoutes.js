@@ -13,6 +13,7 @@ import { hashToken, newToken, INVITE_TTL_DAYS } from "../services/inviteService.
 import { sendTeacherInviteEmail } from "../services/emailService.js";
 import { getTeacherPolicy, invalidateTeacherPolicy, seedTeacherRoles } from "../services/teacherPolicy.js";
 import { computeUsage, rangeFrom } from "../services/usageService.js";
+import { currentWorkspace, invalidateWorkspaceCache } from "../services/workspaceContext.js";
 import EvaluationSession from "../evaluation/evaluationSession.js";
 import UserFile from "../models/userFile.js";
 import { model as aiModel } from "./chat/chatbotGraph.js";
@@ -150,7 +151,6 @@ router.post("/join", wrap(async (req, res) => {
     if (!inst) return fail(res, 404, "Institution not found");
     if (role === "teacher") {
       if (inst.teachers.some((t) => t.userId === String(user._id))) return res.json({ success: true, status: "member", kind: "institution", name: inst.name });
-      if (user.institutionId) return fail(res, 400, "You already work under an institution. Ask its admin to remove you first.");
     } else if (await InstitutionStudent.exists({ institutionId: iid, email: user.email })) {
       return res.json({ success: true, status: "member", kind: "institution", name: inst.name });
     }
@@ -251,10 +251,10 @@ router.get("/student/institution-announcements", wrap(async (req, res) => {
 
 // ── Institution batches a teacher is assigned to (teacher app) ────────────
 async function teacherBatchQuery(req) {
-  const u = await User.findById(req.user.userId).select("role institutionId").lean();
-  if (!u || u.role !== "teacher" || !u.institutionId) return null;
+  const ws = currentWorkspace();
+  if (!ws) return null; // Personal workspace has no institution classes
   const uid = String(req.user.userId);
-  return { institutionId: u.institutionId, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }] };
+  return { institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }] };
 }
 
 router.get("/teacher/batches", wrap(async (req, res) => {
@@ -403,8 +403,11 @@ router.delete("/admin/teachers/:userId", can("teachers.manage"), wrap(async (req
   await Institution.updateOne({ _id: iid }, { $pull: { teachers: { userId } } });
   await Batch.updateMany({ institutionId: iid }, { $pull: { teacherIds: userId } });
   await Batch.updateMany({ institutionId: iid, advisorId: userId }, { advisorId: null });
-  await User.updateOne({ _id: userId, institutionId: iid, role: "teacher" }, { institutionId: null });
+  const other = await Institution.findOne({ _id: { $ne: iid }, "teachers.userId": userId }).select("_id").lean();
+  await User.updateOne({ _id: userId, institutionId: iid, role: "teacher" }, { institutionId: other?._id || null });
   invalidateUserCache(userId);
+  invalidateTeacherPolicy(userId);
+  invalidateWorkspaceCache(userId);
   res.json({ success: true });
 }));
 
@@ -677,7 +680,7 @@ router.get("/admin/students/:email/detail", can("students.view"), wrap(async (re
     User.findOne({ email }).select("name email profilePicture role createdAt").lean(),
     InstitutionStudent.findOne({ ...tenant(req), email }).lean(),
     StudentGroup.find({ ownerId: instOwner(iid), kind: "group", "members.email": email }).select("name members").lean(),
-    StudentGroup.find({ ownerId: { $in: teacherIds }, kind: { $ne: "group" }, "members.email": email }).select("name ownerId archived members").lean(),
+    StudentGroup.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds }, kind: { $ne: "group" }, "members.email": email }).select("name ownerId archived members").lean(),
   ]);
   const gIds = instGroups.map((g) => String(g._id));
   const batches = await Batch.find({ ...batchFilter(req), groupIds: { $in: gIds } }).select("name code advisorId groupIds").lean();
@@ -685,11 +688,11 @@ router.get("/admin/students/:email/detail", can("students.view"), wrap(async (re
   const studentId = user ? String(user._id) : null;
 
   const [vivas, homework] = await Promise.all([
-    VivaAssignment.find({ ownerId: { $in: teacherIds }, $or: [{ studentEmails: email }, { groupIds: { $in: classIds } }] })
+    VivaAssignment.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds }, $or: [{ studentEmails: email }, { groupIds: { $in: classIds } }] })
       .select("title ownerId fileId sectionTitle difficulty dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
-    Homework.find({ ownerId: { $in: teacherIds }, studentEmails: email }).select("title ownerId maxMarks dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
+    Homework.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds }, studentEmails: email }).select("title ownerId maxMarks dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
   ]);
-  const teacherFiles = await UserFile.find({ userId: { $in: teacherIds } }).select("_id fileName").lean();
+  const teacherFiles = await UserFile.find({ workspaceId: String(req.admin.institutionId), userId: { $in: teacherIds } }).select("_id fileName").lean();
   const fileName = new Map(teacherFiles.map((f) => [String(f._id), f.fileName]));
   const [sessions, subs] = await Promise.all([
     EvaluationSession.find({
@@ -757,10 +760,10 @@ router.get("/admin/teachers/:userId/detail", can("teachers.view"), wrap(async (r
   const [user, batches, groupsAll, files, vivas, homework] = await Promise.all([
     User.findById(uid).select("name email profilePicture createdAt").lean(),
     Batch.find({ ...batchFilter(req), $or: [{ teacherIds: uid }, { advisorId: uid }] }).select("name code year advisorId groupIds").lean(),
-    StudentGroup.find({ ownerId: uid }).select("name kind archived members linkedGroups updatedAt").lean(),
-    UserFile.find({ userId: uid }).select("fileName uploadedAt").lean(),
-    VivaAssignment.find({ ownerId: uid }).select("title fileId sectionTitle difficulty studentEmails groupIds dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
-    Homework.find({ ownerId: uid }).select("title studentEmails maxMarks dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
+    StudentGroup.find({ workspaceId: String(req.admin.institutionId), ownerId: uid }).select("name kind archived members linkedGroups updatedAt").lean(),
+    UserFile.find({ workspaceId: String(req.admin.institutionId), userId: uid }).select("fileName uploadedAt").lean(),
+    VivaAssignment.find({ workspaceId: String(req.admin.institutionId), ownerId: uid }).select("title fileId sectionTitle difficulty studentEmails groupIds dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
+    Homework.find({ workspaceId: String(req.admin.institutionId), ownerId: uid }).select("title studentEmails maxMarks dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
   ]);
   await seedTeacherRoles(req.admin.institutionId);
   const role = member.roleId
@@ -910,17 +913,17 @@ router.post("/admin/join-requests/decide", can("students.manage"), wrap(async (r
   if (decision === "approve" && teacherReqs.length) {
     if (!req.admin.perms.has("teachers.manage")) return fail(res, 403, "Your role can't add teachers");
     for (const r of teacherReqs) {
-      const u = await User.findOneAndUpdate(
-        { _id: r.userId, role: "teacher", $or: [{ institutionId: null }, { institutionId: req.admin.institutionId }] },
-        { institutionId: req.admin.institutionId }, { returnDocument: "after" }
-      ).lean();
-      if (!u) { r.status = "rejected"; r.decidedAt = now; r.decidedBy = String(req.dbUser._id); await r.save(); continue; } // joined elsewhere meanwhile
+      const u = await User.findOne({ _id: r.userId, role: "teacher" }).lean();
+      if (!u) { r.status = "rejected"; r.decidedAt = now; r.decidedBy = String(req.dbUser._id); await r.save(); continue; }
+      // first institution becomes the default; teachers can belong to several (workspaces)
+      if (!u.institutionId) await User.updateOne({ _id: u._id }, { institutionId: req.admin.institutionId });
       await Institution.updateOne(
         { _id: req.admin.institutionId, "teachers.userId": { $ne: String(u._id) } },
         { $push: { teachers: { userId: String(u._id), name: u.name, email: u.email, joinedAt: now } } }
       );
       invalidateUserCache(String(u._id));
       invalidateTeacherPolicy(String(u._id));
+      invalidateWorkspaceCache(String(u._id));
     }
   }
   if (decision === "approve" && reqs.length) {
@@ -1205,7 +1208,7 @@ router.get("/admin/usage", can("dashboard.view"), wrap(async (req, res) => {
   const teacherIds = req.admin.isAdvisorOnly ? [...new Set(batches.flatMap((b) => b.teacherIds))] : inst.teachers.map((t) => t.userId);
   const [groups, classrooms] = await Promise.all([
     StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) } }).select("members").lean(),
-    StudentGroup.find({ ownerId: { $in: teacherIds }, kind: { $ne: "group" }, archived: { $ne: true } }).select("ownerId members").lean(),
+    StudentGroup.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds }, kind: { $ne: "group" }, archived: { $ne: true } }).select("ownerId members").lean(),
   ]);
   const gm = new Map(groups.map((g) => [String(g._id), g.members.map((m) => m.email)]));
   const tName = new Map(inst.teachers.map((t) => [t.userId, t.name || t.email]));
@@ -1220,7 +1223,7 @@ router.get("/admin/usage", can("dashboard.view"), wrap(async (req, res) => {
       emails: [...new Set(classrooms.filter((c) => c.ownerId === id).flatMap((c) => c.members.map((m) => m.email)))],
     })),
   ];
-  const usage = await computeUsage({ units, from, to, days, teacherIds });
+  const usage = await computeUsage({ units, from, to, days, teacherIds, workspaceId: String(req.admin.institutionId) });
   const aiQuestions = await AdminAiChat.aggregate([
     { $match: { institutionId: req.admin.institutionId } },
     { $unwind: "$messages" },
@@ -1276,9 +1279,9 @@ async function buildAdminContext(req) {
   // Teachers
   const teacherIds = req.admin.isAdvisorOnly ? [...new Set(batches.flatMap((b) => b.teacherIds))] : inst.teachers.map((t) => t.userId);
   const [classrooms, vivas, hws] = await Promise.all([
-    StudentGroup.find({ ownerId: { $in: teacherIds }, kind: { $ne: "group" }, archived: { $ne: true } }).select("ownerId members").lean(),
-    VivaAssignment.find({ ownerId: { $in: teacherIds } }).select("ownerId").lean(),
-    Homework.find({ ownerId: { $in: teacherIds } }).select("ownerId").lean(),
+    StudentGroup.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds }, kind: { $ne: "group" }, archived: { $ne: true } }).select("ownerId members").lean(),
+    VivaAssignment.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds } }).select("ownerId").lean(),
+    Homework.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds } }).select("ownerId").lean(),
   ]);
   const sessions = await EvaluationSession.find({ assignmentId: { $in: vivas.map((v) => String(v._id)) }, status: "completed", maxScore: { $gt: 0 } })
     .select("assignmentId totalScore maxScore").lean();

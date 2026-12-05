@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { workspaceScope } from "../services/workspaceContext.js";
 
 const chatSessionSchema = new mongoose.Schema(
   {
@@ -55,6 +56,10 @@ const chatSessionSchema = new mongoose.Schema(
     timestamps: true, // createdAt + updatedAt (updatedAt tracks last message)
   }
 );
+
+// Personal vs institution workspace (see services/workspaceContext.js)
+chatSessionSchema.plugin(workspaceScope, { ownerField: "userId" });
+
 
 // Index for fast "list all chats for user sorted by recent"
 chatSessionSchema.index({ userId: 1, updatedAt: -1 });

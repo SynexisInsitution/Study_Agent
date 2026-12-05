@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { workspaceScope } from "../services/workspaceContext.js";
 
 const userFileSchema = new mongoose.Schema(
   {
@@ -12,6 +13,10 @@ const userFileSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Personal vs institution workspace (see services/workspaceContext.js)
+userFileSchema.plugin(workspaceScope, { ownerField: "userId" });
+
 
 // Files shared with a student are looked up by email in assignedTo
 userFileSchema.index({ assignedTo: 1 });

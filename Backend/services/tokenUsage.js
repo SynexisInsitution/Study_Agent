@@ -15,8 +15,8 @@ const cache = new Map(); // `${email}|${from}|${to}` → { at, rows }
 
 export const tokenUsageConfigured = () => !!(process.env.LANGFUSE_PUBLIC_KEY && process.env.LANGFUSE_SECRET_KEY);
 
-async function queryUser(email, from, to) {
-  const key = `${email}|${from.toISOString().slice(0, 10)}|${to.toISOString().slice(0, 13)}`;
+async function queryUser(email, from, to, wsTag = null) {
+  const key = `${email}|${wsTag || "*"}|${from.toISOString().slice(0, 10)}|${to.toISOString().slice(0, 13)}`;
   const hit = cache.get(key);
   if (hit && hit.at > Date.now() - CACHE_MS) return hit.rows;
 
@@ -30,7 +30,10 @@ async function queryUser(email, from, to) {
     ],
     dimensions: [],
     timeDimension: { granularity: "day" },
-    filters: [{ column: "userId", operator: "=", value: email, type: "string" }],
+    filters: [
+      { column: "userId", operator: "=", value: email, type: "string" },
+      ...(wsTag ? [{ column: "tags", operator: "any of", value: [wsTag], type: "arrayOptions" }] : []),
+    ],
     fromTimestamp: from.toISOString(),
     toTimestamp: to.toISOString(),
   };
@@ -56,7 +59,10 @@ async function queryUser(email, from, to) {
  * Daily token rows per email.
  * @returns {{ available, reason?, partial, byEmail: Map<email, rows[]> }}
  */
-export async function tokensFor(emails, from, to) {
+export async function tokensFor(emails, from, to, { workspaceEmails = [], workspaceId } = {}) {
+  const wsTag = workspaceId === undefined ? null : `ws:${workspaceId || "personal"}`;
+  const wsSet = new Set(workspaceEmails.filter(Boolean).map((e) => e.toLowerCase()));
+  let scopedOk = true;
   const list = [...new Set(emails.filter(Boolean).map((e) => e.toLowerCase()))];
   if (!tokenUsageConfigured()) return { available: false, reason: "not_configured", partial: false, byEmail: new Map() };
   const take = list.slice(0, MAX_USERS);
@@ -65,7 +71,13 @@ export async function tokensFor(emails, from, to) {
   let lastError = null;
   for (let i = 0; i < take.length; i += CONCURRENCY) {
     await Promise.all(take.slice(i, i + CONCURRENCY).map(async (email) => {
-      try { byEmail.set(email, await queryUser(email, from, to)); }
+      try {
+        if (wsTag && wsSet.has(email) && scopedOk) {
+          try { byEmail.set(email, await queryUser(email, from, to, wsTag)); return; }
+          catch (e) { scopedOk = false; console.warn("[tokens] workspace filter not supported, using all workspaces:", e.message); }
+        }
+        byEmail.set(email, await queryUser(email, from, to));
+      }
       catch (e) { failed++; lastError = e.message; }
     }));
   }
@@ -73,7 +85,7 @@ export async function tokensFor(emails, from, to) {
     console.warn("[tokens] Langfuse query failed:", lastError);
     return { available: false, reason: "error", error: lastError, partial: false, byEmail };
   }
-  return { available: true, partial: list.length > MAX_USERS || failed > 0, byEmail };
+  return { available: true, partial: list.length > MAX_USERS || failed > 0, workspaceScoped: !!wsTag && scopedOk, byEmail };
 }
 
 export const sumRows = (rows = []) => rows.reduce((a, r) => ({ tokens: a.tokens + r.tokens, input: a.input + r.input, output: a.output + r.output, cost: a.cost + r.cost }), { tokens: 0, input: 0, output: 0, cost: 0 });

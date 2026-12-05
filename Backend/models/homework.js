@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { workspaceScope } from "../services/workspaceContext.js";
 
 /**
  * Homework — a written assignment: questions/instructions from the teacher,
@@ -23,6 +24,10 @@ const homeworkSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Personal vs institution workspace (see services/workspaceContext.js)
+homeworkSchema.plugin(workspaceScope, { ownerField: "ownerId" });
+
 
 const submissionSchema = new mongoose.Schema(
   {

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { workspaceScope } from "../services/workspaceContext.js";
 import { ROUNDS_ENABLED } from "../services/features.js";
 
 /**
@@ -38,8 +39,12 @@ const studentGroupSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// One group name per owner
-studentGroupSchema.index({ ownerId: 1, name: 1 }, { unique: true });
+// Personal vs institution workspace (see services/workspaceContext.js)
+studentGroupSchema.plugin(workspaceScope, { ownerField: "ownerId" });
+
+
+// One group name per owner per workspace
+studentGroupSchema.index({ ownerId: 1, workspaceId: 1, name: 1 }, { unique: true });
 
 // ROUNDS_ENABLED=false → Round 2+ classrooms are hidden from EVERY query (teacher + student).
 // Queries that ask about `round` explicitly are left alone.

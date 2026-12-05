@@ -19,7 +19,7 @@ export type Usage = {
   totals: { students: number; activeStudents: number; activeRate: number; vivas: number; avgScore: number | null; chats: number; submissions: number; vivasRaised: number; assignmentsCreated: number; docsUploaded: number };
   series: { date: string; vivas: number; chats: number; submissions: number; active: number; tokens?: number; teacherTokens?: number; cost?: number }[];
   units: Unit[];
-  tokens?: { available: boolean; reason: string | null; partial: boolean; students: TokSum; teachers: TokSum };
+  tokens?: { available: boolean; reason: string | null; partial: boolean; workspaceScoped?: boolean; students: TokSum; teachers: TokSum };
 };
 
 export const fmtTokens = (n?: number) => (n == null ? "—" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)));
@@ -212,6 +212,7 @@ function TokenBlock({ data, labels }: { data: Usage; labels: string[] }) {
           })}
         </div>
         <p className="text-[11px] text-stone mt-4">In {fmtTokens(t.students.input + t.teachers.input)} · out {fmtTokens(t.students.output + t.teachers.output)}. From Langfuse; may lag a few minutes.</p>
+        {t.workspaceScoped === false && <p className="text-[11px] text-amber-700 mt-1">Teacher tokens include all of a teacher&apos;s workspaces (per-workspace split appears for new activity once Langfuse tags are available).</p>}
       </div>
       <div className="card p-5">
         <div className="flex items-center justify-between mb-3">

@@ -7,7 +7,7 @@ import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, btn, input } from "@/components/teacher/classrooms";
 
-type Profile = { _id: string; name: string; email: string; profilePicture?: string; role: string; createdAt: string; institution: { _id: string; name: string; role: string | null } | null };
+type Profile = { _id: string; name: string; email: string; profilePicture?: string; role: string; createdAt: string; institution: { _id: string; name: string; role: string | null } | null; workspace?: string; memberships?: number };
 
 export default function TeacherProfilePage() {
   const [p, setP] = useState<Profile | null>(null);
@@ -64,11 +64,13 @@ export default function TeacherProfilePage() {
         <div className="flex items-center gap-3">
           <span className="w-10 h-10 rounded-lg bg-rust/10 text-rust shrink-0 flex items-center justify-center"><Building2 size={18} /></span>
           <div>
-            <p className="font-label font-semibold">{p.institution ? p.institution.name : "Teaching independently"}</p>
-            <p className="text-sm text-stone">{p.institution ? <span className="inline-flex items-center gap-1"><ShieldCheck size={13} /> {p.institution.role || "Teacher"}</span> : "Not part of an institution yet."}</p>
+            <p className="font-label font-semibold">{p.institution ? p.institution.name : p.memberships ? "Personal workspace" : "Teaching independently"}</p>
+            <p className="text-sm text-stone">{p.institution
+              ? <span className="inline-flex items-center gap-1"><ShieldCheck size={13} /> {p.institution.role || "Teacher"} · current workspace</span>
+              : p.memberships ? `You also teach at ${p.memberships} institution${p.memberships === 1 ? "" : "s"} — switch from the top of the side panel.` : "Not part of an institution yet."}</p>
           </div>
         </div>
-        <Link href="/teacher/settings/institution" className={btn.ghost}>{p.institution ? "View" : "Join with a code"}</Link>
+        <Link href="/teacher/settings/institution" className={btn.ghost}>{p.institution || p.memberships ? "Workspaces" : "Join with a code"}</Link>
       </div>
     </div>
   );

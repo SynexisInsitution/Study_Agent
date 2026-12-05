@@ -8,6 +8,8 @@ import { Batch } from "../models/adminConfig.js";
 import { invalidateUserCache, requireRole } from "../middleware/requireRole.js";
 import { getTeacherPolicy } from "../services/teacherPolicy.js";
 import { computeUsage, rangeFrom } from "../services/usageService.js";
+import { currentWorkspace } from "../services/workspaceContext.js";
+import { InstitutionSettings, AdminRole } from "../models/adminConfig.js";
 
 /** Settings shared by the teacher (and student) app: profile, notification preferences, usage. */
 const router = express.Router();
@@ -19,12 +21,14 @@ router.get("/me/profile", wrap(async (req, res) => {
   const u = await User.findById(req.user.userId).select("name email profilePicture role institutionId createdAt").lean();
   if (!u) return fail(res, 404, "User not found");
   let institution = null;
-  if (u.institutionId) {
-    const inst = await Institution.findById(u.institutionId).select("name").lean();
+  const ws = currentWorkspace();
+  if (ws) {
+    const inst = await Institution.findById(ws).select("name").lean();
     const policy = u.role === "teacher" ? await getTeacherPolicy(u._id) : null;
     institution = inst ? { _id: inst._id, name: inst.name, role: policy?.role?.name || null } : null;
   }
-  res.json({ success: true, profile: { ...u, institution } });
+  const memberships = await Institution.countDocuments({ $or: [{ "teachers.userId": String(u._id) }, { admins: String(u._id) }] });
+  res.json({ success: true, profile: { ...u, institution, workspace: ws || "personal", memberships } });
 }));
 
 router.patch("/me/profile", wrap(async (req, res) => {
@@ -63,8 +67,9 @@ router.get("/teacher/usage", requireRole("teacher", "institution_admin"), wrap(a
   const classrooms = await StudentGroup.find({ ownerId: uid, kind: { $ne: "group" }, archived: { $ne: true } }).select("name members").lean();
   const units = classrooms.map((c) => ({ id: String(c._id), name: c.name, kind: "classroom", emails: c.members.map((m) => m.email) }));
 
-  if (req.dbUser.institutionId) {
-    const batches = await Batch.find({ institutionId: req.dbUser.institutionId, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }] })
+  const ws = currentWorkspace();
+  if (ws) {
+    const batches = await Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }] })
       .select("name code advisorId groupIds").lean();
     const groups = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) } }).select("members").lean();
     const gm = new Map(groups.map((g) => [String(g._id), g.members.map((m) => m.email)]));
@@ -73,7 +78,71 @@ router.get("/teacher/usage", requireRole("teacher", "institution_admin"), wrap(a
       emails: [...new Set(b.groupIds.flatMap((id) => gm.get(id) || []))],
     }));
   }
-  res.json({ success: true, ...(await computeUsage({ units, from, to, days, teacherIds: [uid] })) });
+  res.json({ success: true, workspace: ws || "personal", ...(await computeUsage({ units, from, to, days, teacherIds: [uid], workspaceId: ws })) });
+}));
+
+// ── Workspaces: Personal + every institution this user teaches in (or runs) ──
+router.get("/me/workspaces", wrap(async (req, res) => {
+  const uid = String(req.user.userId);
+  const insts = await Institution.find({ $or: [{ "teachers.userId": uid }, { admins: uid }] }).select("name teachers admins").lean();
+  const settings = await InstitutionSettings.find({ institutionId: { $in: insts.map((i) => i._id) } }).select("institutionId branding").lean();
+  const brand = new Map(settings.map((x) => [String(x.institutionId), x.branding]));
+  const roleIds = insts.map((i) => i.teachers.find((t) => t.userId === uid)?.roleId).filter(Boolean);
+  const roles = roleIds.length ? await AdminRole.find({ _id: { $in: roleIds } }).select("name").lean() : [];
+  const roleName = new Map(roles.map((r) => [String(r._id), r.name]));
+  const batchCounts = await Batch.aggregate([
+    { $match: { institutionId: { $in: insts.map((i) => i._id) }, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }] } },
+    { $group: { _id: "$institutionId", n: { $sum: 1 }, advises: { $sum: { $cond: [{ $eq: ["$advisorId", uid] }, 1, 0] } } } },
+  ]);
+  const bc = new Map(batchCounts.map((b) => [String(b._id), b]));
+  res.json({
+    success: true,
+    current: currentWorkspace() || "personal",
+    workspaces: [
+      { id: "personal", name: "Personal", kind: "personal", role: "Your own classes" },
+      ...insts.map((i) => {
+        const t = i.teachers.find((x) => x.userId === uid);
+        const b = brand.get(String(i._id)) || {};
+        const c = bc.get(String(i._id));
+        return {
+          id: String(i._id), name: i.name, kind: "institution",
+          role: i.admins.includes(uid) && !t ? "Owner" : (t?.roleId && roleName.get(t.roleId)) || "Teacher",
+          classes: c?.n || 0, advises: c?.advises || 0,
+          logoUrl: b.logoUrl || "", primaryColor: b.primaryColor || "", appName: b.appName || "",
+        };
+      }),
+    ],
+  });
+}));
+
+// ── Student workspaces: All classes, Personal (independent teachers), each institution ──
+router.get("/student/workspaces", wrap(async (req, res) => {
+  const email = String(req.user.email || "").toLowerCase();
+  const { InstitutionStudent } = await import("../models/adminConfig.js");
+  const [classes, dir] = await Promise.all([
+    StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).select("workspaceId").lean(),
+    InstitutionStudent.find({ email }).select("institutionId").lean(),
+  ]);
+  const count = new Map();
+  classes.forEach((c) => count.set(c.workspaceId || "personal", (count.get(c.workspaceId || "personal") || 0) + 1));
+  const instIds = [...new Set([...classes.map((c) => c.workspaceId).filter(Boolean), ...dir.map((d) => String(d.institutionId))])];
+  const [insts, settings] = await Promise.all([
+    Institution.find({ _id: { $in: instIds } }).select("name").lean(),
+    InstitutionSettings.find({ institutionId: { $in: instIds } }).select("institutionId branding").lean(),
+  ]);
+  const brand = new Map(settings.map((x) => [String(x.institutionId), x.branding || {}]));
+  res.json({
+    success: true,
+    current: req.studentWorkspace || "all",
+    workspaces: [
+      { id: "all", name: "All classes", kind: "all", role: `${classes.length} class${classes.length === 1 ? "" : "es"}`, classes: classes.length },
+      ...(count.get("personal") ? [{ id: "personal", name: "Independent teachers", kind: "personal", role: "Classes outside an institution", classes: count.get("personal") }] : []),
+      ...insts.map((i) => ({
+        id: String(i._id), name: i.name, kind: "institution", role: "Student", classes: count.get(String(i._id)) || 0,
+        logoUrl: brand.get(String(i._id))?.logoUrl || "", primaryColor: brand.get(String(i._id))?.primaryColor || "",
+      })),
+    ],
+  });
 }));
 
 export default router;

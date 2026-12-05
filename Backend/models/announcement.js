@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { workspaceScope } from "../services/workspaceContext.js";
 
 /** Announcement — a teacher's post on a classroom's stream. */
 const announcementSchema = new mongoose.Schema(
@@ -10,5 +11,9 @@ const announcementSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Personal vs institution workspace (see services/workspaceContext.js)
+announcementSchema.plugin(workspaceScope, { ownerField: "ownerId" });
+
 
 export default mongoose.models.Announcement || mongoose.model("Announcement", announcementSchema);

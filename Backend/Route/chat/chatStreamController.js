@@ -26,6 +26,7 @@ import {
 } from "../../services/studyContextService.js";
 
 import { lfConfig } from "../../services/langfuse.js";
+import { currentWorkspace } from "../../services/workspaceContext.js";
 import { resolveChatAccess, TIER } from "../../services/accessPolicyService.js";
 import { getTieredContext, getSectionOutlines } from "../../services/tieredRetrievalService.js";
 
@@ -72,8 +73,9 @@ function renderChunks(chunks) {
 
 // The workspace overview runs many queries; cache it briefly per user so every
 // "hi" / follow-up in General Chat does not rebuild it.
+// Keyed by workspace too: a teacher's assistant only knows the workspace they're in.
 function cachedGlobalContext(kind, userId, build) {
-  return remember(chatContextCache, `${kind}:${userId}`, () => build(userId));
+  return remember(chatContextCache, `${kind}:${userId}:${currentWorkspace() || "personal"}`, () => build(userId));
 }
 
 async function buildStudentGlobalContext(userId) {

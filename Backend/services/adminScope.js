@@ -31,7 +31,7 @@ export async function canSeeStudent(req, email) {
   }
   if (await InstitutionStudent.exists({ ...tenant(req), email })) return true;
   return !!(await StudentGroup.exists({
-    $or: [{ ownerId: instOwner(req.admin.institutionId) }, { ownerId: { $in: institutionTeacherIds(req) } }],
+    $or: [{ ownerId: instOwner(req.admin.institutionId) }, { ownerId: { $in: institutionTeacherIds(req) }, workspaceId: String(req.admin.institutionId) }],
     "members.email": email,
   }));
 }

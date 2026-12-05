@@ -1,58 +1,75 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Building2, ShieldCheck, Check, X } from "lucide-react";
-import { PageHeader } from "@/components/teacher/classrooms";
+import { Building2, ShieldCheck, Check, X, User, ArrowRight } from "lucide-react";
+import api from "@/lib/axios/api";
+import { PageHeader, btn } from "@/components/teacher/classrooms";
 import JoinWithCode from "@/components/JoinWithCode";
 import { useTeacherPolicy } from "@/lib/teacherPolicy";
+import { getWorkspace, switchWorkspace } from "@/lib/workspace";
+
+type WS = { id: string; name: string; kind: "personal" | "institution"; role: string; classes?: number; advises?: number };
 
 const LABEL: Record<string, string> = {
   "classrooms.create": "Create classrooms", "classrooms.delete": "Delete classrooms", "groups.manage": "Manage your batches",
   "classrooms.direct": "Add students directly to classrooms", "students.external": "Add students outside the institution list",
 };
 
-export default function TeacherInstitutionPage() {
+export default function WorkspacesPage() {
   const p = useTeacherPolicy();
+  const [list, setList] = useState<WS[] | null>(null);
+  const current = getWorkspace();
+  useEffect(() => { api.get("/api/me/workspaces").then((r) => setList(r.data.workspaces)).catch(() => setList([])); }, []);
+
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5 max-w-4xl">
-      <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Settings", href: "/teacher/settings" }, { label: "Institution" }]}
-        title="Institution" sub="Work independently, or join your school or college on Synexis." />
+      <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Settings", href: "/teacher/settings" }, { label: "Workspaces" }]}
+        title="Workspaces" sub="Teach on your own and at any number of institutions. Each workspace keeps its own classes, students, docs, rules and branding." />
 
-      {p.loading ? null : p.independent ? (
-        <>
-          <div className="card p-5 flex items-center gap-3">
-            <span className="w-10 h-10 rounded-lg bg-paper border border-line shrink-0 flex items-center justify-center text-stone"><Building2 size={18} /></span>
-            <div><p className="font-label font-semibold">You&apos;re teaching independently</p><p className="text-sm text-stone">Everything you create stays yours. Join an institution to get its classes, roles and branding.</p></div>
+      <div className="card overflow-hidden">
+        <h2 className="font-label font-semibold px-6 py-4 border-b border-line">Your workspaces</h2>
+        <ul className="divide-y divide-line">
+          {(list || []).map((w) => {
+            const on = w.id === current || (!list?.some((x) => x.id === current) && w.id === "personal");
+            return (
+              <li key={w.id} className="flex items-center gap-4 px-6 py-4">
+                <span className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${w.kind === "personal" ? "bg-paper border border-line text-stone" : "bg-rust/10 text-rust"}`}>
+                  {w.kind === "personal" ? <User size={18} /> : <Building2 size={18} />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-label font-semibold truncate">{w.name}</p>
+                  <p className="text-sm text-stone">{w.kind === "personal" ? "Your own classes — full control" : `${w.role} · ${w.classes || 0} assigned class${w.classes === 1 ? "" : "es"}${w.advises ? ` · advisor of ${w.advises}` : ""}`}</p>
+                </div>
+                {on ? <span className="font-label text-xs text-rust inline-flex items-center gap-1"><Check size={13} /> Current</span>
+                  : <button onClick={() => switchWorkspace(w.id, "/teacher/settings/institution")} className={btn.ghost}>Switch <ArrowRight size={14} /></button>}
+              </li>
+            );
+          })}
+          {list === null && <li className="px-6 py-6 text-sm text-stone">Loading…</li>}
+        </ul>
+      </div>
+
+      {!p.loading && !p.independent && p.institution && (
+        <div className="card p-6">
+          <div className="flex items-center gap-2">
+            <ShieldCheck size={16} className="text-rust" />
+            <p className="font-label font-semibold">Your role at {p.institution.name}: {p.role?.name || "Teacher"}</p>
           </div>
-          <JoinWithCode role="teacher" />
-        </>
-      ) : (
-        <>
-          <div className="card p-6">
-            <div className="flex items-center gap-3">
-              <span className="w-10 h-10 rounded-lg bg-rust/10 text-rust shrink-0 flex items-center justify-center"><Building2 size={18} /></span>
-              <div>
-                <p className="font-label font-bold text-lg">{p.institution?.name}</p>
-                <p className="text-sm text-stone inline-flex items-center gap-1"><ShieldCheck size={13} /> Your role: {p.role?.name || "Teacher"}</p>
-              </div>
-            </div>
-            <div className="mt-5 pt-5 border-t border-line">
-              <p className="text-xs font-medium text-stone mb-2">What your role allows</p>
-              <ul className="grid sm:grid-cols-2 gap-2">
-                {Object.entries(LABEL).map(([k, l]) => {
-                  const on = p.can(k as never);
-                  return <li key={k} className={`flex items-center gap-2 text-sm ${on ? "" : "text-stone"}`}>{on ? <Check size={15} className="text-[#2f6f6a]" /> : <X size={15} />}{l}</li>;
-                })}
-              </ul>
-              <p className="text-xs text-stone mt-4">Your institution&apos;s admins set this. Ask them if you need more access.</p>
-            </div>
+          <ul className="grid sm:grid-cols-2 gap-2 mt-4">
+            {Object.entries(LABEL).map(([k, l]) => {
+              const ok = p.can(k as never);
+              return <li key={k} className={`flex items-center gap-2 text-sm ${ok ? "" : "text-stone"}`}>{ok ? <Check size={15} className="text-[#2f6f6a]" /> : <X size={15} />}{l}</li>;
+            })}
+          </ul>
+          <div className="flex items-center justify-between mt-5 pt-4 border-t border-line">
+            <p className="text-xs text-stone">Set by {p.institution.name}&apos;s admins.</p>
+            <Link href="/teacher/batches" className="text-sm text-rust hover:underline">Assigned classes →</Link>
           </div>
-          <Link href="/teacher/batches" className="card p-5 block hover:border-rust transition-colors">
-            <p className="font-label font-semibold">Assigned classes →</p>
-            <p className="text-sm text-stone">Classes your institution assigned you to, with results for each.</p>
-          </Link>
-        </>
+        </div>
       )}
+
+      <JoinWithCode role="teacher" />
     </div>
   );
 }

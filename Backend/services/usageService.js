@@ -27,7 +27,8 @@ export function rangeFrom(daysParam) {
   return { days, from, to };
 }
 
-export async function computeUsage({ units, from, to, days, teacherIds = null, withTokens = true }) {
+export async function computeUsage({ units, from, to, days, teacherIds = null, withTokens = true, workspaceId }) {
+  const wsQ = workspaceId === undefined ? {} : { workspaceId: workspaceId ?? null }; // teacher-made counts in one workspace
   const allEmails = [...new Set(units.flatMap((u) => u.emails))];
   const allTeachers = teacherIds || [...new Set(units.flatMap((u) => u.teacherIds || []))];
   const users = allEmails.length ? await User.find({ email: { $in: allEmails } }).select("email").lean() : [];
@@ -38,9 +39,9 @@ export async function computeUsage({ units, from, to, days, teacherIds = null, w
     allEmails.length ? EvaluationSession.find({ userEmail: { $in: allEmails }, status: "completed", completedAt: range }).select("userEmail totalScore maxScore completedAt").lean() : [],
     users.length ? ChatMessage.find({ userId: { $in: [...emailOf.keys()] }, role: "user", createdAt: range }).select("userId createdAt").lean() : [],
     allEmails.length ? HomeworkSubmission.find({ email: { $in: allEmails }, submittedAt: range }).select("email submittedAt").lean() : [],
-    allTeachers.length ? VivaAssignment.find({ ownerId: { $in: allTeachers }, createdAt: range }).select("ownerId createdAt").lean() : [],
-    allTeachers.length ? Homework.find({ ownerId: { $in: allTeachers }, createdAt: range }).select("ownerId createdAt").lean() : [],
-    allTeachers.length ? UserFile.find({ userId: { $in: allTeachers }, uploadedAt: range }).select("userId uploadedAt").lean() : [],
+    allTeachers.length ? VivaAssignment.find({ ...wsQ, ownerId: { $in: allTeachers }, createdAt: range }).select("ownerId createdAt").lean() : [],
+    allTeachers.length ? Homework.find({ ...wsQ, ownerId: { $in: allTeachers }, createdAt: range }).select("ownerId createdAt").lean() : [],
+    allTeachers.length ? UserFile.find({ ...wsQ, userId: { $in: allTeachers }, uploadedAt: range }).select("userId uploadedAt").lean() : [],
   ]);
   const chatRows = chats.map((c) => ({ email: emailOf.get(c.userId), at: c.createdAt })).filter((c) => c.email);
 
@@ -48,7 +49,7 @@ export async function computeUsage({ units, from, to, days, teacherIds = null, w
   const teacherUsers = allTeachers.length ? await User.find({ _id: { $in: allTeachers } }).select("email").lean() : [];
   const teacherEmail = new Map(teacherUsers.map((u) => [String(u._id), u.email]));
   const tk = withTokens
-    ? await tokensFor([...allEmails, ...teacherEmail.values()], from, to)
+    ? await tokensFor([...allEmails, ...teacherEmail.values()], from, to, workspaceId === undefined ? {} : { workspaceEmails: [...teacherEmail.values()], workspaceId })
     : { available: false, reason: "disabled", partial: false, byEmail: new Map() };
   const tokSum = (emails) => sumRows(emails.flatMap((e) => tk.byEmail.get(String(e).toLowerCase()) || []));
 
@@ -109,7 +110,7 @@ export async function computeUsage({ units, from, to, days, teacherIds = null, w
       vivasRaised: vivasRaised.length, assignmentsCreated: hwCreated.length, docsUploaded: docs.length,
     },
     tokens: {
-      available: tk.available, reason: tk.reason || null, partial: tk.partial,
+      available: tk.available, reason: tk.reason || null, partial: tk.partial, workspaceScoped: !!tk.workspaceScoped,
       students: tokSum(allEmails),
       teachers: tokSum([...teacherEmail.values()]),
     },

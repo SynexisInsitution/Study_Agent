@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { workspaceScope } from "../services/workspaceContext.js";
 
 /** ClassEvent — a dated item on a classroom's calendar (lecture, test, lab, deadline…). */
 const classEventSchema = new mongoose.Schema(
@@ -13,5 +14,9 @@ const classEventSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Personal vs institution workspace (see services/workspaceContext.js)
+classEventSchema.plugin(workspaceScope, { ownerField: "ownerId" });
+
 
 export default mongoose.models.ClassEvent || mongoose.model("ClassEvent", classEventSchema);

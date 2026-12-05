@@ -1,4 +1,5 @@
 import express from "express";
+import { studentClassFilter } from "../services/workspaceContext.js";
 import mongoose from "mongoose";
 import StudentGroup from "../models/studentGroup.js";
 import Notification from "../models/notification.js";
@@ -57,7 +58,7 @@ async function studentPipeline(c, email) {
 /** Helper: joined (non-pending, non-archived) classrooms for this student. */
 async function joinedClassrooms(email) {
   const [groups, pending] = await Promise.all([
-    StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true }, ...roundsVisibleFilter() }).lean(),
+    StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true }, ...roundsVisibleFilter(), ...studentClassFilter() }).lean(),
     Notification.find({ email, type: "class_invite", status: "pending" }).select("data").lean(),
   ]);
   const pendingIds = new Set(pending.map((p) => String(p.data?.groupId)));

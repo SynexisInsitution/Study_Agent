@@ -1,3 +1,4 @@
+import { invalidateWorkspaceCache } from "./workspaceContext.js";
 import crypto from "crypto";
 import User from "../models/user.js";
 import { Institution, TeacherInvite } from "../models/institution.js";
@@ -41,8 +42,10 @@ export async function acceptInvite(rawToken, user) {
 
   const updated = await User.findByIdAndUpdate(
     user._id,
-    { role: "teacher", institutionId: institution._id },
+    // keep an existing default institution; extra ones become workspaces
+    { role: "teacher", ...(user.institutionId ? {} : { institutionId: institution._id }) },
     { returnDocument: "after" }
   );
+  invalidateWorkspaceCache(String(user._id));
   return { ok: true, user: updated };
 }

@@ -132,13 +132,13 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
 
     // Institution classes (batches) this teacher teaches or advises that contain this student
     let assignedClasses = [];
-    if (req.dbUser.institutionId) {
-      const batches = await Batch.find({ institutionId: req.dbUser.institutionId, archived: false, $or: [{ teacherIds: teacherId }, { advisorId: teacherId }] })
+    if (req.workspace) {
+      const batches = await Batch.find({ institutionId: req.workspace, archived: false, $or: [{ teacherIds: teacherId }, { advisorId: teacherId }] })
         .select("name code year groupIds advisorId").lean();
       if (batches.length) {
         const inGroups = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) }, "members.email": email }).select("_id name").lean();
         const gName = new Map(inGroups.map((g) => [String(g._id), g.name]));
-        const inst = await Institution.findById(req.dbUser.institutionId).select("name").lean();
+        const inst = await Institution.findById(req.workspace).select("name").lean();
         assignedClasses = batches
           .filter((b) => b.groupIds.some((id) => gName.has(id)))
           .map((b) => ({

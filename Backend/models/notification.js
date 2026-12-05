@@ -17,6 +17,8 @@ const notificationSchema = new mongoose.Schema(
     data: { type: mongoose.Schema.Types.Mixed, default: {} },
     status: { type: String, enum: ["pending", "accepted", "declined", null], default: null },
     read: { type: Boolean, default: false, index: true },
+    // workspace it belongs to (null = Personal / no institution); teachers' bells are split by it
+    workspaceId: { type: String, default: null, index: true },
   },
   { timestamps: true }
 );

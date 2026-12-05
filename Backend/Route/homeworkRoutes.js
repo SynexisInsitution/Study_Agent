@@ -1,4 +1,5 @@
 import express from "express";
+import { studentClassFilter } from "../services/workspaceContext.js";
 import multer from "multer";
 import mongoose from "mongoose";
 import { Homework, HomeworkSubmission } from "../models/homework.js";
@@ -265,7 +266,7 @@ router.patch("/homework/:id/submissions/:sid", isTeacher, async (req, res) => {
 router.get("/student/homework", paginate("homework"), async (req, res) => {
   try {
     const email = meEmail(req);
-    const groups = await StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).select("name linkedGroups").lean();
+    const groups = await StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true }, ...studentClassFilter() }).select("name linkedGroups").lean();
     const gids = [...new Set(groups.flatMap((c) => [String(c._id), ...(c.linkedGroups || [])]))];
     const list = await Homework.find(gids.length ? { $or: [{ studentEmails: email }, { groupIds: { $in: gids } }] } : { studentEmails: email }).sort({ createdAt: -1 }).lean();
     const subs = await HomeworkSubmission.find({ email, homeworkId: { $in: list.map((h) => String(h._id)) } }).lean();

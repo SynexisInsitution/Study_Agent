@@ -42,11 +42,13 @@ import homeworkRoutes from "./homeworkRoutes.js";
 import streamRoutes from "./streamRoutes.js";
 import { paginate } from "../middleware/paginate.js";
 import { verifyToken } from "../middleware/authMiddleware.js";
+import { workspaceContext } from "../services/workspaceContext.js";
 console.log("Route loaded");
 router.use("/auth", authRoutes);
 
 console.log('auth calling');
 router.use(verifyToken);
+router.use(workspaceContext); // X-Workspace: personal | <institutionId>
 router.use(apiLimit);
 router.get(["/teacher/overview", "/student/overview", "/student/docs"], dashboardCache);
 

@@ -12,6 +12,7 @@ import { LogoMark } from "@/components/brand/Logo";
 import ThemeToggle from "@/components/landing/ThemeToggle";
 import { CLASSROOMS_CHANGED } from "./classrooms";
 import { useTeacherPolicy, resetTeacherPolicy } from "@/lib/teacherPolicy";
+import WorkspaceSwitcher from "./WorkspaceSwitcher";
 import UploadDocModal, { openUploadDoc } from "./UploadDocModal";
 import CreateAssignmentModal, { openCreateAssignment } from "./CreateAssignmentModal";
 import { LoadMore, appendPage } from "@/components/ui/Pager";
@@ -101,7 +102,7 @@ export const SECTIONS: Section[] = [
     id: "settings", label: "Settings", Icon: Settings, base: `${T}/settings`,
     groups: [{ links: [
       { label: "Profile", href: `${T}/settings` },
-      { label: "Institution", href: `${T}/settings/institution` },
+      { label: "Workspaces", href: `${T}/settings/institution` },
       { label: "Notifications", href: `${T}/settings/notifications` },
       { label: "Usage", href: `${T}/settings/usage` },
       { label: "Viva defaults", href: `${T}/settings/viva` },
@@ -338,6 +339,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
 
   const panel = (
     <aside aria-label={`${active.label} navigation`} className="w-[248px] shrink-0 h-full flex flex-col bg-paper-2 border-r border-line">
+      <div className="pb-3 border-b border-line"><WorkspaceSwitcher /></div>
       <div className="h-14 px-4 flex items-center justify-between border-b border-line">
         <h2 className="font-label font-bold text-base">{active.label === "Assign" ? "Assignments" : active.label === "Classes" ? "Classrooms" : active.label}</h2>
         <div className="flex items-center gap-1">
