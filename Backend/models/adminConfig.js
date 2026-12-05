@@ -33,6 +33,25 @@ export const SYSTEM_ROLES = [
   { key: "viewer", name: "Viewer", permissions: ["dashboard.view", "students.view", "teachers.view", "batches.view"] },
 ];
 
+/**
+ * What an institution teacher may do in the teacher app. Independent teachers
+ * (no institutionId) are never restricted.
+ */
+export const TEACHER_PERMISSIONS = [
+  "classrooms.create",   // create classrooms
+  "classrooms.delete",   // delete classrooms
+  "groups.manage",       // create / edit / delete their own student groups
+  "classrooms.direct",   // add students straight to a classroom (otherwise only through linked groups)
+  "students.external",   // add emails that aren't in the institution's student list
+];
+
+export const TEACHER_ROLES = [
+  { key: "teacher", name: "Teacher", description: "Creates classrooms and groups; students join classrooms through groups.",
+    permissions: ["classrooms.create", "classrooms.delete", "groups.manage", "students.external"] },
+  { key: "restricted_teacher", name: "Restricted teacher", description: "Teaches assigned classrooms; can only use students from the institution list.",
+    permissions: ["groups.manage"] },
+];
+
 const adminRoleSchema = new mongoose.Schema(
   {
     institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
@@ -41,6 +60,7 @@ const adminRoleSchema = new mongoose.Schema(
     description: { type: String, default: "", maxlength: 300 },
     permissions: { type: [String], default: [] },
     system: { type: Boolean, default: false },
+    scope: { type: String, enum: ["admin", "teacher"], default: "admin" },
   },
   { timestamps: true }
 );
@@ -90,6 +110,11 @@ const institutionStudentSchema = new mongoose.Schema(
     email: { type: String, required: true, lowercase: true, trim: true },
     rollNo: { type: String, trim: true, default: "" },
     addedBy: { type: String, default: null },
+    // invited = added by an admin, hasn't signed in yet; active = has a Synexis account
+    status: { type: String, enum: ["invited", "active"], default: "invited" },
+    source: { type: String, enum: ["admin", "join_request"], default: "admin" },
+    invitedAt: { type: Date, default: Date.now },
+    joinedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
@@ -127,6 +152,8 @@ const settingsSchema = new mongoose.Schema(
       sesRegion: { type: String, default: "" },
     },
     templates: { type: [templateSchema], default: [] },
+    // Students request to join with this code (shown on the Join requests page)
+    joinCode: { type: String, default: null, index: true },
     integrations: {
       // Controls data flow to the student app
       studentSelfSignup: { type: Boolean, default: false },
@@ -171,6 +198,39 @@ export const AdminChannel = m("AdminChannel", channelSchema);
 export const AdminMessage = m("AdminMessage", messageSchema);
 
 /** StudentGroup.ownerId for groups owned by an institution (teachers use their userId). */
+// A student asking to join an institution (by join code)
+const joinRequestSchema = new mongoose.Schema(
+  {
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    userId: { type: String, required: true },
+    name: { type: String, default: "" },
+    email: { type: String, required: true, lowercase: true, trim: true },
+    message: { type: String, default: "", maxlength: 500 },
+    status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending", index: true },
+    decidedBy: { type: String, default: null },
+    decidedAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+joinRequestSchema.index({ institutionId: 1, email: 1, status: 1 });
+
+// Batch stream — announcements only
+const batchAnnouncementSchema = new mongoose.Schema(
+  {
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    batchId: { type: mongoose.Schema.Types.ObjectId, ref: "Batch", required: true, index: true },
+    authorId: { type: String, required: true },
+    authorName: { type: String, default: "" },
+    title: { type: String, default: "", maxlength: 200 },
+    text: { type: String, required: true, maxlength: 5000 },
+    pinned: { type: Boolean, default: false },
+  },
+  { timestamps: true }
+);
+
+export const JoinRequest = m("JoinRequest", joinRequestSchema);
+export const BatchAnnouncement = m("BatchAnnouncement", batchAnnouncementSchema);
+
 export const instOwner = (institutionId) => `inst:${institutionId}`;
 
 export const DEFAULT_TEMPLATES = [

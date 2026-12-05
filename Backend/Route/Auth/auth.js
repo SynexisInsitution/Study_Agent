@@ -7,6 +7,7 @@ import { OAuth2Client } from "google-auth-library";
 import { verifyToken } from "../../middleware/authMiddleware.js";
 import { invalidateUserCache } from "../../middleware/requireRole.js";
 import { acceptInvite, findValidInvite } from "../../services/inviteService.js";
+import { InstitutionStudent } from "../../models/adminConfig.js";
 
 const router = express.Router();
 
@@ -69,6 +70,14 @@ router.post("/", async (req, res) => {
         { $set: { "members.$[m].name": name } },
         { arrayFilters: [{ "m.email": String(email).toLowerCase(), $or: [{ "m.name": "" }, { "m.name": null }, { "m.name": { $exists: false } }] }] }
       ).catch((e) => console.warn("[auth] roster name sync:", e.message));
+    }
+
+    // Institution student invitations become active once the student signs in
+    if (email) {
+      InstitutionStudent.updateMany(
+        { email: String(email).toLowerCase(), status: "invited" },
+        { $set: { status: "active", joinedAt: new Date() } }
+      ).catch((e) => console.warn("[auth] institution student activate:", e.message));
     }
 
     let inviteError = null;

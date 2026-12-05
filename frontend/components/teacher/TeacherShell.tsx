@@ -11,6 +11,7 @@ import api from "@/lib/axios/api";
 import { LogoMark } from "@/components/brand/Logo";
 import ThemeToggle from "@/components/landing/ThemeToggle";
 import { CLASSROOMS_CHANGED } from "./classrooms";
+import { useTeacherPolicy, resetTeacherPolicy } from "@/lib/teacherPolicy";
 import UploadDocModal, { openUploadDoc } from "./UploadDocModal";
 import CreateAssignmentModal, { openCreateAssignment } from "./CreateAssignmentModal";
 import { LoadMore, appendPage } from "@/components/ui/Pager";
@@ -252,8 +253,23 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
     localStorage.removeItem("authToken");
     localStorage.removeItem("user");
     localStorage.removeItem("isNewUser");
+    resetTeacherPolicy();
     router.push("/login");
   };
+
+  // Institution teachers: role-based actions + the institution's white label
+  const policy = useTeacherPolicy();
+  const brand = policy.branding;
+  useEffect(() => {
+    const root = document.documentElement.style;
+    const c = brand?.primaryColor;
+    if (!c) return;
+    root.setProperty("--color-rust", c);
+    root.setProperty("--color-rust-dark", `color-mix(in srgb, ${c} 82%, black)`);
+    if (brand?.appName) document.title = brand.appName;
+    return () => { root.removeProperty("--color-rust"); root.removeProperty("--color-rust-dark"); };
+  }, [brand?.primaryColor, brand?.appName]);
+  const sectionAction = (s: Section) => (s.id === "classrooms" && !policy.can("classrooms.create") ? undefined : s.action);
 
   const activeHref = useMemo(() => {
     const hrefs = active.groups.flatMap((g) => g.links.map((l) => l.href));
@@ -273,7 +289,12 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
 
   const rail = (
     <nav aria-label="Main" className="w-[76px] shrink-0 h-full flex flex-col items-center bg-paper border-r border-line py-3">
-      <Link href={T} aria-label="Synexis home" className="mb-3 text-char"><LogoMark size={28} /></Link>
+      <Link href={T} aria-label={brand?.appName || "Synexis home"} title={policy.institution ? `${policy.institution.name}${policy.role ? ` · ${policy.role.name}` : ""}` : undefined} className="mb-3 text-char">
+        {brand?.logoUrl
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={brand.logoUrl} alt="" className="w-7 h-7 object-contain" />
+          : <LogoMark size={28} />}
+      </Link>
       <ul className="flex-1 w-full flex flex-col items-center overflow-y-auto [scrollbar-width:none]">
         {SECTIONS.map((s) => {
           const on = s.id === active.id;
@@ -317,8 +338,8 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
       <div className="h-14 px-4 flex items-center justify-between border-b border-line">
         <h2 className="font-label font-bold text-base">{active.label === "Assign" ? "Assignments" : active.label === "Classes" ? "Classrooms" : active.label}</h2>
         <div className="flex items-center gap-1">
-          {active.action && (
-            <Link href={active.action.href} title={active.action.label} className="w-8 h-8 flex items-center justify-center border border-line hover:border-rust hover:text-rust">
+          {sectionAction(active) && (
+            <Link href={sectionAction(active)!.href} title={sectionAction(active)!.label} className="w-8 h-8 flex items-center justify-center border border-line hover:border-rust hover:text-rust">
               <Plus size={16} />
             </Link>
           )}
@@ -493,8 +514,12 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
       <div className="flex-1 min-w-0 flex flex-col">
         <div className="md:hidden h-14 px-4 flex items-center gap-3 border-b border-line">
           <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open menu" className="cursor-pointer"><Menu size={20} /></button>
-          <LogoMark size={24} />
+          {brand?.logoUrl
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={brand.logoUrl} alt="" className="w-6 h-6 object-contain" />
+            : <LogoMark size={24} />}
           <span className="font-label font-bold">{active.label}</span>
+          {policy.institution && <span className="ml-auto text-xs text-stone truncate max-w-[40%]">{policy.institution.name}</span>}
         </div>
         <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">{children}</main>
         <UploadDocModal />

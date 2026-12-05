@@ -8,6 +8,7 @@ import { Loader } from "@/components/brand/Logo";
 import { errMsg } from "@/components/teacher/classrooms";
 import { bandParts, type Band } from "@/components/teacher/bandParts";
 import { LineChart, BarChart, Donut, PALETTE } from "@/components/teacher/charts";
+import { useTeacherPolicy } from "@/lib/teacherPolicy";
 
 type Student = { email: string; name: string; classes: string[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null; reasons?: string[] };
 type Overview = {
@@ -144,6 +145,7 @@ function StudentLine({ s, right }: { s: Student; right: React.ReactNode }) {
 }
 
 export default function TeacherHome() {
+  const { can } = useTeacherPolicy();
   const [d, setD] = useState<Overview | null>(null);
   const [allStudents, setAllStudents] = useState<{ email: string; name: string; classes: string[] }[] | null>(null);
   const [error, setError] = useState("");
@@ -179,7 +181,7 @@ export default function TeacherHome() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/teacher/classrooms/new" className="font-label text-xs inline-flex items-center gap-1.5 rounded-lg border border-line bg-paper-2 px-3 py-2 hover:border-rust hover:text-rust"><Plus size={14} /> Classroom</Link>
+          {can("classrooms.create") && <Link href="/teacher/classrooms/new" className="font-label text-xs inline-flex items-center gap-1.5 rounded-lg border border-line bg-paper-2 px-3 py-2 hover:border-rust hover:text-rust"><Plus size={14} /> Classroom</Link>}
           <Link href="/teacher/docs/upload" className="font-label text-xs inline-flex items-center gap-1.5 rounded-lg border border-line bg-paper-2 px-3 py-2 hover:border-rust hover:text-rust"><Upload size={14} /> Upload doc</Link>
         </div>
       </div>
@@ -242,7 +244,7 @@ export default function TeacherHome() {
                   </Link>
                 ))}
               </div>
-            ) : <p className="text-sm text-stone">No classrooms yet. <Link href="/teacher/classrooms/new" className="text-rust">Create one →</Link></p>}
+            ) : <p className="text-sm text-stone">No classrooms yet. {can("classrooms.create") && <Link href="/teacher/classrooms/new" className="text-rust">Create one →</Link>}</p>}
           </Card>
 
           <div className="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4">

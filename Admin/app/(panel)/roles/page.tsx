@@ -41,7 +41,7 @@ export default function RolesPage() {
   const { me } = useAdmin();
   const roles = useGet<{ roles: Role[] }>("/api/admin/roles");
   const members = useGet<{ members: Member[]; owners: Owner[] }>("/api/admin/members");
-  const [tab, setTab] = useState<"roles" | "users">("roles");
+  const [tab, setTab] = useState<"roles" | "users" | "teachers">("roles");
   const [err, setErr] = useState<string | null>(null);
 
   const list = useMemo(
@@ -62,19 +62,19 @@ export default function RolesPage() {
       <PageHeader title="Roles & access" sub={`Control who can open the ${me.institution.name} admin panel and what they can do.`} />
 
       <div className="flex gap-6 border-b border-line mb-6">
-        {([["roles", "Roles & permissions", list.length], ["users", "Admin users", userCount]] as const).map(([k, label, n]) => (
+        {([["roles", "Admin roles", list.length], ["users", "Admin users", userCount], ["teachers", "Teacher roles", null]] as const).map(([k, label, n]) => (
           <button key={k} onClick={() => setTab(k)}
             className={`-mb-px pb-3 text-sm flex items-center gap-2 border-b-2 transition ${tab === k ? "border-brand text-char font-medium" : "border-transparent text-stone hover:text-char"}`}>
-            {label} <span className="text-xs bg-paper border border-line px-1.5 py-0.5 tabular-nums">{n}</span>
+            {label} {n !== null && <span className="text-xs bg-paper border border-line px-1.5 py-0.5 tabular-nums">{n}</span>}
           </button>
         ))}
       </div>
 
       <div className="mb-4"><ErrorNote>{err || roles.error || members.error}</ErrorNote></div>
 
-      {tab === "roles"
-        ? <RolesTab list={list} run={run} />
-        : <UsersTab list={list} owners={members.data?.owners || []} members={members.data?.members || []} run={run} />}
+      {tab === "roles" && <RolesTab list={list} run={run} />}
+      {tab === "users" && <UsersTab list={list} owners={members.data?.owners || []} members={members.data?.members || []} run={run} />}
+      {tab === "teachers" && <TeacherRolesTab />}
     </>
   );
 }
@@ -351,6 +351,114 @@ function UsersTab({ list, owners, members, run }: {
           </div>
         </div>
       </Modal>
+    </>
+  );
+}
+
+/* ─────────────── Teacher roles (what institution teachers can do in the teacher app) ─────────────── */
+
+const TEACHER_PERMS: { p: string; label: string; desc: string }[] = [
+  { p: "classrooms.create", label: "Create classrooms", desc: "Start new classrooms in the teacher app." },
+  { p: "classrooms.delete", label: "Delete classrooms", desc: "Permanently delete their classrooms." },
+  { p: "groups.manage", label: "Manage groups", desc: "Create, edit and delete their own student groups." },
+  { p: "classrooms.direct", label: "Add students directly to classrooms", desc: "Off = students join classrooms only through linked groups." },
+  { p: "students.external", label: "Add students outside the institution list", desc: "Off = only students already in your Students list can be used." },
+];
+
+function TeacherRolesTab() {
+  const { data, loading, error, reload, setData } = useGet<{ roles: Role[] }>("/api/admin/roles?scope=teacher");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const list = data?.roles || [];
+  const role = list.find((r) => r._id === selectedId) || list[0];
+
+  useEffect(() => { setDraft(role?.permissions || []); }, [role?._id, role?.permissions]);
+  if (loading) return <Spinner />;
+  if (!role) return <ErrorNote>{error}</ErrorNote>;
+  const dirty = [...draft].sort().join() !== [...role.permissions].sort().join();
+
+  const save = async () => {
+    setSaving(true); setErr(null);
+    try {
+      await api.patch(`/api/admin/roles/${role._id}`, { permissions: draft });
+      setData({ roles: list.map((r) => (r._id === role._id ? { ...r, permissions: draft as Permission[] } : r)) });
+    } catch (e) { setErr(errMsg(e)); } finally { setSaving(false); }
+  };
+  const create = async () => {
+    const name = prompt("Teacher role name (e.g. Guest faculty)");
+    if (!name?.trim()) return;
+    try { const { data } = await api.post("/api/admin/roles", { name, scope: "teacher", permissions: ["groups.manage"] }); await reload(); setSelectedId(data.role._id); }
+    catch (e) { setErr(errMsg(e)); }
+  };
+  const remove = async () => {
+    if (!confirm(`Delete "${role.name}"? Its teachers move to the default Teacher role.`)) return;
+    try { await api.delete(`/api/admin/roles/${role._id}`); setSelectedId(null); reload(); } catch (e) { setErr(errMsg(e)); }
+  };
+
+  return (
+    <>
+      <p className="text-sm text-stone mb-4 max-w-3xl">
+        These apply to teachers who work <b className="text-char">under your institution</b>, inside the teacher app. Independent teachers aren&apos;t affected.
+        Assign a role to each teacher on the <a href="/teachers" className="text-brand underline">Teachers</a> page.
+      </p>
+      <div className="mb-4"><ErrorNote>{err}</ErrorNote></div>
+      <div className="grid lg:grid-cols-[280px_1fr] gap-6">
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-medium text-stone uppercase tracking-wide">Teacher roles</p>
+            <button onClick={create} className="text-xs text-brand flex items-center gap-1 hover:underline"><Plus className="size-3.5" /> New role</button>
+          </div>
+          <Card className="divide-y divide-line">
+            {list.map((r) => (
+              <button key={r._id} onClick={() => setSelectedId(r._id)}
+                className={`w-full text-left px-4 py-3 border-l-2 transition ${r._id === role._id ? "border-brand bg-brand/5" : "border-transparent hover:bg-paper"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-sm font-medium ${r._id === role._id ? "text-brand" : ""}`}>{r.name}{r.key === "teacher" && <span className="text-xs text-stone font-normal"> · default</span>}</span>
+                  <span className="text-xs text-stone flex items-center gap-1"><Users className="size-3" />{r.members}</span>
+                </div>
+                <p className="text-xs text-stone mt-0.5 line-clamp-1">{r.description || "Custom teacher role"}</p>
+              </button>
+            ))}
+          </Card>
+        </div>
+
+        <Card>
+          <div className="px-6 py-5 border-b border-line flex items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2"><h2 className="text-lg font-semibold">{role.name}</h2><Badge>{role.system ? "Built-in" : "Custom"}</Badge></div>
+              <p className="text-sm text-stone mt-1">{role.description || "Custom teacher role"}</p>
+            </div>
+            {!role.system && <Button variant="danger" onClick={remove}><Trash2 className="size-4" /></Button>}
+          </div>
+          <ul className="divide-y divide-line">
+            {TEACHER_PERMS.map(({ p, label, desc }) => {
+              const on = draft.includes(p);
+              return (
+                <li key={p}>
+                  <label className="flex items-center justify-between gap-4 px-6 py-4 cursor-pointer hover:bg-paper/50">
+                    <span><span className="text-sm font-medium block">{label}</span><span className="text-xs text-stone">{desc}</span></span>
+                    <button type="button" role="switch" aria-checked={on} onClick={() => setDraft(on ? draft.filter((x) => x !== p) : [...draft, p])}
+                      className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition ${on ? "bg-brand" : "bg-line"}`}>
+                      <span className={`block size-4 rounded-full bg-white transition ${on ? "translate-x-4" : ""}`} />
+                    </button>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {dirty && (
+            <div className="flex items-center justify-between gap-3 px-6 py-3 border-t border-line bg-paper-2">
+              <span className="text-sm text-stone">You have unsaved changes</span>
+              <div className="flex gap-2">
+                <Button variant="ghost" onClick={() => setDraft(role.permissions)}>Discard</Button>
+                <Button onClick={save} loading={saving}>Save changes</Button>
+              </div>
+            </div>
+          )}
+        </Card>
+      </div>
     </>
   );
 }

@@ -7,8 +7,10 @@ import { Loader } from "@/components/brand/Logo";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { useServerPage } from "@/components/ui/Pager";
 import { classroomApi, type ClassroomSummary, PageHeader, Empty, btn, input, errMsg, CLASSROOMS_CHANGED, notifyClassroomsChanged } from "@/components/teacher/classrooms";
+import { useTeacherPolicy } from "@/lib/teacherPolicy";
 
 export default function ClassroomsPage() {
+  const { can } = useTeacherPolicy();
   const [q, setQ] = useState("");
   // debounce search so we don't hit the API on every keystroke
   const [qDebounced, setQDebounced] = useState("");
@@ -49,7 +51,7 @@ export default function ClassroomsPage() {
         sub={totals ? `${totals.classrooms} classrooms · ${totals.students} students` : undefined}
         actions={<>
           <Link href="/teacher/classrooms/archived" className={btn.ghost}><Archive size={15} /> Archived</Link>
-          <Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link>
+          {can("classrooms.create") && <Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link>}
         </>}
       />
 
@@ -64,7 +66,7 @@ export default function ClassroomsPage() {
       ) : totals?.classrooms === 0 ? (
         <Empty title="No classrooms yet">
           Create your first classroom and add students by email.
-          <div className="mt-5"><Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link></div>
+          <div className="mt-5">{can("classrooms.create") && <Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link>}</div>
         </Empty>
       ) : (
         <>

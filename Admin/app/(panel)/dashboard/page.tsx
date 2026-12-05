@@ -22,7 +22,7 @@ export default function Dashboard() {
 
   const tiles = [
     { label: "Students", value: s.students, icon: GraduationCap, href: "/students" },
-    { label: "Groups", value: s.groups, icon: UsersRound, href: "/groups" },
+    { label: "Groups", value: s.groups, icon: UsersRound, href: "/students/groups" },
     { label: "Batches", value: s.batches, icon: Layers, href: "/batches" },
     { label: "Teachers", value: s.teachers, icon: Users, href: "/teachers" },
     { label: "Pending invites", value: s.pendingInvites, icon: Mail, href: "/teachers" },

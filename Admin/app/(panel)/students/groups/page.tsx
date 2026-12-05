@@ -45,7 +45,7 @@ function GroupsInner() {
   const create = () => run(async () => {
     const { data } = await api.post("/api/admin/groups", { name });
     setCreateOpen(false); setName("");
-    router.push(`/groups?g=${data.group._id}`);
+    router.push(`/students/groups?g=${data.group._id}`);
   });
 
   const addPicked = async () => {
@@ -72,7 +72,7 @@ function GroupsInner() {
         <div className="grid lg:grid-cols-[280px_1fr] gap-6">
           <Card className="divide-y divide-line h-fit">
             {list.map((x) => (
-              <button key={x._id} onClick={() => router.push(`/groups?g=${x._id}`)}
+              <button key={x._id} onClick={() => router.push(`/students/groups?g=${x._id}`)}
                 className={`w-full text-left px-4 py-3 border-l-2 transition ${x._id === activeId ? "border-brand bg-brand/5" : "border-transparent hover:bg-paper"}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={`text-sm font-medium truncate ${x._id === activeId ? "text-brand" : ""}`}>{x.name}</span>
@@ -99,7 +99,7 @@ function GroupsInner() {
                 <div className="flex gap-2">
                   {manage && <Button onClick={() => { setPick(new Set()); setPq(""); setPickOpen(true); }}><Plus className="size-4" /> Add students</Button>}
                   {manage && !isAdvisor && (
-                    <Button variant="danger" onClick={() => confirm(`Delete group "${g.name}"? It will be removed from its batches; students stay in the institution.`) && run(async () => { await api.delete(`/api/admin/groups/${g._id}`); router.push("/groups"); })}>
+                    <Button variant="danger" onClick={() => confirm(`Delete group "${g.name}"? It will be removed from its batches; students stay in the institution.`) && run(async () => { await api.delete(`/api/admin/groups/${g._id}`); router.push("/students/groups"); })}>
                       <Trash2 className="size-4" />
                     </Button>
                   )}

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+
 import { Plus } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
-import { useAdmin, useGet, useTeachers, type Batch, type Group } from "@/lib/admin";
+import { useAdmin, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
 import { Card, PageHeader, Button, Modal, Input, Select, Field, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
 
 export default function BatchesPage() {
@@ -15,7 +16,10 @@ export default function BatchesPage() {
   const { teachers, nameOf } = useTeachers();
   const groups = useGet<{ groups: Group[] }>(can("batches.manage") ? "/api/admin/groups" : null);
   const [pickedGroups, setPickedGroups] = useState<string[]>([]);
-  const [open, setOpen] = useState(false);
+  const params = useSearchParams();
+  const [open, setOpenState] = useState(false);
+  useEffect(() => { if (params.get("new") === "1") setOpenState(true); }, [params]);
+  const setOpen = (v: boolean) => { setOpenState(v); if (!v && params.get("new")) router.replace("/batches"); };
   const [form, setForm] = useState({ name: "", code: "", year: "", advisorId: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -30,6 +34,7 @@ export default function BatchesPage() {
         teacherIds: form.advisorId ? [form.advisorId] : [],
         groupIds: pickedGroups,
       });
+      window.dispatchEvent(new Event(BATCHES_CHANGED));
       router.push(`/batches/${data.batch._id}`);
     } catch (e) {
       setErr(errMsg(e));
@@ -40,13 +45,13 @@ export default function BatchesPage() {
   return (
     <>
       <PageHeader
-        title="Batches"
+        title="All batches"
         sub="A batch is made of student groups, with assigned teachers and a faculty advisor who maintains it."
         action={can("batches.manage") && <Button onClick={() => setOpen(true)}><Plus className="size-4" /> New batch</Button>}
       />
       <ErrorNote>{error}</ErrorNote>
       {loading ? <Spinner /> : !data?.batches.length ? <Card><Empty>No batches yet.</Empty></Card> : (
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
           {data.batches.map((b) => (
             <Link key={b._id} href={`/batches/${b._id}`}>
               <Card className="p-4 h-full hover:border-brand/40 transition">

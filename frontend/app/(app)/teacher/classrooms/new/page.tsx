@@ -8,9 +8,11 @@ import { classroomApi, notifyClassroomsChanged, PageHeader, btn, input, errMsg }
 import StudentPicker, { isBlocked, type PickedStudent } from "@/components/teacher/StudentPicker";
 import { Loader } from "@/components/brand/Logo";
 import { FileText, Users, Eye, School, CheckCircle2, CircleDashed, ShieldAlert, Mail } from "lucide-react";
+import { useTeacherPolicy } from "@/lib/teacherPolicy";
 
 export default function NewClassroomPage() {
   const router = useRouter();
+  const policy = useTeacherPolicy();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [students, setStudents] = useState<PickedStudent[]>([]);
@@ -56,6 +58,16 @@ export default function NewClassroomPage() {
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Classrooms", href: "/teacher/classrooms" }, { label: "New" }]} title="New classroom" />
+      {!policy.loading && !policy.can("classrooms.create") && (
+        <p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">
+          {policy.institution?.name || "Your institution"} doesn&apos;t allow your role to create classrooms. Ask an admin to create one for you.
+        </p>
+      )}
+      {!policy.loading && policy.can("classrooms.create") && !policy.can("classrooms.direct") && (
+        <p className="rounded-lg border border-line bg-paper-2 px-4 py-3 text-sm text-stone">
+          At {policy.institution?.name}, students join classrooms through groups. Create the classroom with no students, then link a group from the classroom page.
+        </p>
+      )}
       <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
       <form onSubmit={submit} className="card overflow-hidden">
         <section className="p-6 grid md:grid-cols-2 gap-4 border-b border-line">

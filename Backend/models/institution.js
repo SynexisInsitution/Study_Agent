@@ -12,6 +12,8 @@ const teacherSchema = new mongoose.Schema(
     name: { type: String, default: "" },
     email: { type: String, required: true, lowercase: true, trim: true },
     joinedAt: { type: Date, default: Date.now },
+    // Teacher role (AdminRole with scope "teacher"); null = the default "Teacher" role
+    roleId: { type: String, default: null },
   },
   { _id: false }
 );

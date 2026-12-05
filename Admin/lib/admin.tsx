@@ -41,6 +41,7 @@ export type Group = {
 
 export type DirStudent = {
   _id: string; name: string; email: string; rollNo: string; createdAt: string;
+  status: "invited" | "active"; source: "admin" | "join_request"; invitedAt: string; joinedAt: string | null;
   groups: { _id: string; name: string }[]; batches: { _id: string; name: string }[];
 };
 
@@ -89,3 +90,6 @@ export function useTeachers() {
   const nameOf = (id: string | null) => teachers.find((t) => t.userId === id)?.name || teachers.find((t) => t.userId === id)?.email || "—";
   return { teachers, nameOf, reload };
 }
+
+/** Fired after a batch is created/renamed/deleted so the batch side list refreshes. */
+export const BATCHES_CHANGED = "admin:batches-changed";

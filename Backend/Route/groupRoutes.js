@@ -8,6 +8,7 @@ import StudentGroup from "../models/studentGroup.js";
 import { pageParams, pageMeta } from "../middleware/paginate.js";
 import Notification from "../models/notification.js";
 import { ROUNDS_ENABLED } from "../services/features.js";
+import { getTeacherPolicy, teacherCan, externalEmails } from "../services/teacherPolicy.js";
 
 const router = express.Router();
 
@@ -37,6 +38,25 @@ function cleanMembers(raw) {
 }
 
 const isId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+// Institution teachers are limited by their teacher role (Admin → Roles & access → Teacher roles).
+const DENY = {
+  "classrooms.create": "Your institution doesn't allow you to create classrooms",
+  "classrooms.delete": "Your institution doesn't allow you to delete classrooms",
+  "groups.manage": "Your institution doesn't allow you to manage groups",
+  "classrooms.direct": "Add students to a group and link the group to this classroom",
+};
+async function policyCheck(req, res, perms = [], newEmails = []) {
+  const policy = await getTeacherPolicy(req.user.userId);
+  const missing = perms.find((p) => !teacherCan(policy, p));
+  if (missing) { res.status(403).json({ success: false, message: DENY[missing], permission: missing }); return false; }
+  const ext = await externalEmails(policy, newEmails);
+  if (ext.length) {
+    res.status(403).json({ success: false, message: `${ext.length} email(s) aren't in your institution's student list`, external: ext, permission: "students.external" });
+    return false;
+  }
+  return true;
+}
 
 // GET /api/groups — all groups I own (summary, no member list)
 router.get("/groups", async (req, res) => {
@@ -137,6 +157,10 @@ router.post("/groups", async (req, res) => {
       return res.status(400).json({ success: false, message: `A group can have at most ${MAX_MEMBERS} members` });
     }
 
+    const kind = req.body?.kind === "group" ? "group" : "classroom";
+    const perms = kind === "group" ? ["groups.manage"] : ["classrooms.create", ...(members.length ? ["classrooms.direct"] : [])];
+    if (!(await policyCheck(req, res, perms, members.map((m) => m.email)))) return;
+
     const group = await StudentGroup.create({
       ownerId: String(req.user.userId),
       name,
@@ -194,7 +218,14 @@ router.patch("/groups/:groupId", async (req, res) => {
       return res.status(400).json({ success: false, message: "Nothing to update" });
     }
 
-    const before = update.members ? await StudentGroup.findOne({ _id: groupId, ownerId: String(req.user.userId) }).select("members").lean() : null;
+    const current = await StudentGroup.findOne({ _id: groupId, ownerId: String(req.user.userId) }).select("members kind").lean();
+    if (!current) return res.status(404).json({ success: false, message: "Group not found" });
+    const had = new Set(current.members.map((m) => m.email));
+    const added = (update.members || []).map((m) => m.email).filter((e) => !had.has(e));
+    const perms = current.kind === "group" ? ["groups.manage"] : added.length ? ["classrooms.direct"] : [];
+    if (!(await policyCheck(req, res, perms, added))) return;
+
+    const before = update.members ? current : null;
     const group = await StudentGroup.findOneAndUpdate(
       { _id: groupId, ownerId: String(req.user.userId) },
       { $set: update },
@@ -221,6 +252,9 @@ router.delete("/groups/:groupId", async (req, res) => {
   try {
     const { groupId } = req.params;
     if (!isId(groupId)) return res.status(400).json({ success: false, message: "Invalid group id" });
+    const target = await StudentGroup.findOne({ _id: groupId, ownerId: String(req.user.userId) }).select("kind").lean();
+    if (!target) return res.status(404).json({ success: false, message: "Group not found" });
+    if (!(await policyCheck(req, res, [target.kind === "group" ? "groups.manage" : "classrooms.delete"]))) return;
     const deleted = await StudentGroup.findOneAndDelete({ _id: groupId, ownerId: String(req.user.userId) });
     if (!deleted) return res.status(404).json({ success: false, message: "Group not found" });
     await StudentGroup.updateMany({ linkedGroups: String(groupId) }, { $pull: { linkedGroups: String(groupId) } });

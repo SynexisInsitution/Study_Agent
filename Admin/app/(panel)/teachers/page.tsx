@@ -5,7 +5,7 @@ import Link from "next/link";
 import { UserPlus, Trash2 } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useGet, type Teacher } from "@/lib/admin";
-import { Card, PageHeader, Button, Modal, Textarea, Spinner, ErrorNote, Empty, Badge, parseEmails } from "@/components/ui";
+import { Card, PageHeader, Button, Modal, Textarea, Select, Spinner, ErrorNote, Empty, Badge, parseEmails } from "@/components/ui";
 
 type Invite = { _id: string; email: string; expiresAt: string };
 
@@ -14,7 +14,13 @@ type Invite = { _id: string; email: string; expiresAt: string };
 export default function TeachersPage() {
   const { can } = useAdmin();
   const manage = can("teachers.manage");
-  const { data, error, loading, reload } = useGet<{ teachers: Teacher[]; invites: Invite[] }>("/api/admin/teachers");
+  const { data, error, loading, reload } = useGet<{ teachers: (Teacher & { roleId?: string | null })[]; invites: Invite[] }>("/api/admin/teachers");
+  const troles = useGet<{ roles: { _id: string; key: string; name: string }[] }>(manage && can("roles.manage") ? "/api/admin/roles?scope=teacher" : null);
+  const defaultRole = troles.data?.roles.find((r) => r.key === "teacher")?._id || "";
+  const setRole = async (userId: string, roleId: string) => {
+    await api.patch(`/api/admin/teachers/${userId}/role`, { roleId: roleId === defaultRole ? null : roleId }).catch((e) => alert(errMsg(e)));
+    reload();
+  };
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,7 +58,7 @@ export default function TeachersPage() {
     <>
       <PageHeader
         title="Teachers"
-        sub="Teachers working under your institution. Teachers can also use the app independently."
+        sub="Teachers working under your institution. Their teacher role decides what they can do in the teacher app (Roles & access → Teacher roles)."
         action={manage && <Button onClick={() => { setOpen(true); setMsg(null); }}><UserPlus className="size-4" /> Invite teachers</Button>}
       />
       <ErrorNote>{error}</ErrorNote>
@@ -71,7 +77,14 @@ export default function TeachersPage() {
                     ))}
                   </div>
                 </div>
-                {manage && <Button variant="danger" onClick={() => remove(t)}><Trash2 className="size-4" /></Button>}
+                <div className="flex items-center gap-2 shrink-0">
+                  {troles.data && (
+                    <Select value={t.roleId || defaultRole} onChange={(e) => setRole(t.userId, e.target.value)} className="w-48 py-1.5" title="Teacher role">
+                      {troles.data.roles.map((r) => <option key={r._id} value={r._id}>{r.name}</option>)}
+                    </Select>
+                  )}
+                  {manage && <Button variant="danger" onClick={() => remove(t)}><Trash2 className="size-4" /></Button>}
+                </div>
               </li>
             ))}
           </ul>

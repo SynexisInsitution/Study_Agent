@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Search, UserPlus, Trash2, UsersRound, Upload } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
@@ -14,7 +15,10 @@ export default function StudentsPage() {
   const { data, error, loading, reload } = useGet<{ students: DirStudent[]; total: number }>("/api/admin/students");
   const groups = useGet<{ groups: Group[] }>("/api/admin/groups");
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<"all" | "ungrouped">("all");
+  const params = useSearchParams();
+  const router = useRouter();
+  const filter: "all" | "ungrouped" = params.get("view") === "ungrouped" ? "ungrouped" : "all";
+  const setFilter = (f: "all" | "ungrouped") => router.replace(f === "all" ? "/students" : "/students?view=ungrouped");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [addOpen, setAddOpen] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
@@ -76,7 +80,7 @@ export default function StudentsPage() {
   return (
     <>
       <PageHeader
-        title="Students"
+        title={filter === "ungrouped" ? "Not in a group" : "All students"}
         sub="Every student in your institution. Put them into groups, then assign groups to batches."
         action={manage && <Button onClick={() => { setAddOpen(true); setMsg(null); }}><UserPlus className="size-4" /> Add students</Button>}
       />
@@ -114,6 +118,7 @@ export default function StudentsPage() {
                   {manage && <th className="pl-5 py-3 w-10"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((r) => r.email)))} className="accent-[var(--color-brand)]" /></th>}
                   <th className="px-5 py-3 font-medium">Student</th>
                   <th className="px-5 py-3 font-medium w-28">Roll no.</th>
+                  <th className="px-5 py-3 font-medium w-28">Status</th>
                   <th className="px-5 py-3 font-medium">Groups</th>
                   <th className="px-5 py-3 font-medium">Batches</th>
                 </tr>
@@ -128,8 +133,14 @@ export default function StudentsPage() {
                     </td>
                     <td className="px-5 py-3 text-stone">{s.rollNo || "—"}</td>
                     <td className="px-5 py-3">
+                      <span className="inline-flex items-center gap-1.5 text-xs">
+                        <span className={`size-1.5 rounded-full ${s.status === "active" ? "bg-green-600" : "bg-amber-500"}`} />
+                        {s.status === "active" ? "Active" : "Invited"}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3">
                       <div className="flex flex-wrap gap-1">
-                        {s.groups.length ? s.groups.map((g) => <Link key={g._id} href={`/groups?g=${g._id}`}><Badge tone="brand">{g.name}</Badge></Link>) : <Badge tone="warn">No group</Badge>}
+                        {s.groups.length ? s.groups.map((g) => <Link key={g._id} href={`/students/groups?g=${g._id}`}><Badge tone="brand">{g.name}</Badge></Link>) : <Badge tone="warn">No group</Badge>}
                       </div>
                     </td>
                     <td className="px-5 py-3">

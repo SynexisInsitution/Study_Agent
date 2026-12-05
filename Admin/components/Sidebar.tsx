@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard, GraduationCap, UsersRound, Users, Layers, ShieldCheck, Palette, Mail, Plug, MessageSquare, LogOut,
+  LayoutDashboard, GraduationCap, Users, Layers, ShieldCheck, Palette, Mail, Plug, MessageSquare, LogOut,
   ChevronLeft, X,
 } from "lucide-react";
 import { useAdmin, type Permission } from "@/lib/admin";
@@ -14,7 +14,6 @@ import { LogoMark } from "@/components/brand/Logo";
 const NAV: { href: string; label: string; icon: typeof Users; perm: Permission }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard.view" },
   { href: "/students", label: "Students", icon: GraduationCap, perm: "students.view" },
-  { href: "/groups", label: "Groups", icon: UsersRound, perm: "students.view" },
   { href: "/batches", label: "Batches", icon: Layers, perm: "batches.view" },
   { href: "/teachers", label: "Teachers", icon: Users, perm: "teachers.view" },
   { href: "/roles", label: "Roles & access", icon: ShieldCheck, perm: "roles.manage" },

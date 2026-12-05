@@ -8,8 +8,10 @@ import { Loader } from "@/components/brand/Logo";
 import { useServerPage } from "@/components/ui/Pager";
 import { classroomApi, type ClassroomSummary, PageHeader, Empty, btn, input, errMsg } from "@/components/teacher/classrooms";
 import StudentPicker, { isBlocked, type PickedStudent } from "@/components/teacher/StudentPicker";
+import { useTeacherPolicy } from "@/lib/teacherPolicy";
 
 export default function GroupsPage() {
+  const { can } = useTeacherPolicy();
   const router = useRouter();
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
@@ -45,7 +47,7 @@ export default function GroupsPage() {
         crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Students", href: "/teacher/students" }, { label: "Groups" }]}
         title="Student groups"
         sub="Reusable lists of students (batches, lab groups, sections). Link a group into any classroom and its members are added and kept in sync."
-        actions={!creating && <button onClick={() => setCreating(true)} className={btn.primary}><Plus size={15} /> New group</button>}
+        actions={!creating && can("groups.manage") && <button onClick={() => setCreating(true)} className={btn.primary}><Plus size={15} /> New group</button>}
       />
       {error && <p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>}
 
@@ -68,7 +70,7 @@ export default function GroupsPage() {
 
       {!groups.length && !qd && !creating ? (
         <Empty title="No groups yet">Create a group like <b>Lab batch A</b> once, then link it into any classroom.
-          <div className="mt-5"><button onClick={() => setCreating(true)} className={btn.primary}><Plus size={15} /> New group</button></div></Empty>
+          {can("groups.manage") && <div className="mt-5"><button onClick={() => setCreating(true)} className={btn.primary}><Plus size={15} /> New group</button></div>}</Empty>
       ) : (groups.length > 0 || !!qd) && (
         <>
           <label className="flex items-center gap-2 rounded-lg border border-line bg-paper-2 px-3 py-2 max-w-sm focus-within:border-rust">

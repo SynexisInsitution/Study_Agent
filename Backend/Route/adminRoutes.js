@@ -6,10 +6,14 @@ import { Institution, TeacherInvite } from "../models/institution.js";
 import {
   PERMISSIONS, SYSTEM_ROLES, DEFAULT_TEMPLATES,
   AdminRole, AdminMember, Batch, InstitutionSettings, AdminChannel, AdminMessage, InstitutionStudent, instOwner,
+  JoinRequest, BatchAnnouncement, TEACHER_PERMISSIONS,
 } from "../models/adminConfig.js";
 import { invalidateUserCache } from "../middleware/requireRole.js";
 import { hashToken, newToken, INVITE_TTL_DAYS } from "../services/inviteService.js";
 import { sendTeacherInviteEmail } from "../services/emailService.js";
+import { getTeacherPolicy, invalidateTeacherPolicy, seedTeacherRoles } from "../services/teacherPolicy.js";
+import EvaluationSession from "../evaluation/evaluationSession.js";
+import UserFile from "../models/userFile.js";
 
 /**
  * /api/admin/* — institution admin panel (Admin/ Next.js app).
@@ -30,7 +34,8 @@ const wrap = (fn) => (req, res) =>
   });
 
 async function ensureSeed(institutionId) {
-  const count = await AdminRole.countDocuments({ institutionId });
+  await seedTeacherRoles(institutionId);
+  const count = await AdminRole.countDocuments({ institutionId, scope: { $ne: "teacher" } });
   if (!count) {
     await AdminRole.insertMany(
       SYSTEM_ROLES.map((r) => ({ ...r, institutionId, system: true })),
@@ -61,7 +66,7 @@ async function adminContext(req, res, next) {
       institution = await Institution.findById(user.institutionId).lean();
       if (institution && institution.admins.includes(uid)) {
         await ensureSeed(institution._id);
-        role = await AdminRole.findOne({ institutionId: institution._id, key: "owner" }).lean();
+        role = await AdminRole.findOne({ institutionId: institution._id, key: "owner", scope: { $ne: "teacher" } }).lean();
       } else institution = null;
     }
 
@@ -103,6 +108,42 @@ const batchScope = (req) => {
   if (req.admin.isAdvisorOnly) q.advisorId = String(req.dbUser._id);
   return q;
 };
+
+/* ---------------- Teacher / student facing (not /admin) ---------------- */
+
+// GET /api/teacher/policy — the teacher app reads this to hide actions and apply white label
+router.get("/teacher/policy", wrap(async (req, res) => {
+  const policy = await getTeacherPolicy(req.user.userId);
+  res.json({ success: true, ...policy, allPermissions: TEACHER_PERMISSIONS });
+}));
+
+// POST /api/institutions/join  body: { code, message? } — a student asks to join an institution
+router.post("/institutions/join", wrap(async (req, res) => {
+  const code = String(req.body?.code || "").trim().toUpperCase();
+  if (!code) return fail(res, 400, "Enter a join code");
+  const settings = await InstitutionSettings.findOne({ joinCode: code }).select("institutionId").lean();
+  if (!settings) return fail(res, 404, "That join code doesn't match any institution");
+  const user = await User.findById(req.user.userId).select("name email role").lean();
+  if (!user) return fail(res, 401, "User not found");
+  if (user.role && user.role !== "student") return fail(res, 400, "Only student accounts can join as a student");
+  const iid = settings.institutionId;
+  if (await InstitutionStudent.exists({ institutionId: iid, email: user.email })) return res.json({ success: true, status: "member" });
+  const existing = await JoinRequest.findOne({ institutionId: iid, email: user.email, status: "pending" }).lean();
+  if (existing) return res.json({ success: true, status: "pending" });
+  await JoinRequest.create({ institutionId: iid, userId: String(user._id), name: user.name, email: user.email, message: String(req.body?.message || "").slice(0, 500) });
+  res.status(201).json({ success: true, status: "pending" });
+}));
+
+// GET /api/student/institution-announcements — batch stream posts for every batch the student is in
+router.get("/student/institution-announcements", wrap(async (req, res) => {
+  const user = await User.findById(req.user.userId).select("email").lean();
+  if (!user) return fail(res, 401, "User not found");
+  const groups = await StudentGroup.find({ ownerId: /^inst:/, kind: "group", "members.email": user.email }).select("_id").lean();
+  const batches = await Batch.find({ groupIds: { $in: groups.map((g) => String(g._id)) }, archived: false }).select("name").lean();
+  const items = await BatchAnnouncement.find({ batchId: { $in: batches.map((b) => b._id) } }).sort({ pinned: -1, createdAt: -1 }).limit(50).lean();
+  const names = new Map(batches.map((b) => [String(b._id), b.name]));
+  res.json({ success: true, announcements: items.map((a) => ({ ...a, batchName: names.get(String(a.batchId)) })) });
+}));
 
 router.use("/admin", adminContext);
 
@@ -230,6 +271,13 @@ async function addToDirectory(req, list) {
       upsert: true,
     },
   })), { ordered: false });
+  // Students who already have an account are active straight away
+  const existing = await User.find({ email: { $in: list.map((s) => s.email) } }).select("email").lean();
+  if (existing.length)
+    await InstitutionStudent.updateMany(
+      { institutionId: iid, email: { $in: existing.map((u) => u.email) }, status: "invited" },
+      { $set: { status: "active", joinedAt: new Date() } }
+    );
   return r.upsertedCount || 0;
 }
 
@@ -261,6 +309,7 @@ router.get("/admin/students", can("students.view"), wrap(async (req, res) => {
     const gIds = new Set(gs.map((g) => String(g._id)));
     return {
       _id: s._id, name: s.name, email: s.email, rollNo: s.rollNo, createdAt: s.createdAt,
+      status: s.status || "invited", source: s.source || "admin", invitedAt: s.invitedAt || s.createdAt, joinedAt: s.joinedAt,
       groups: gs,
       batches: batches.filter((b) => b.groupIds.some((id) => gIds.has(id))).map((b) => ({ _id: b._id, name: b.name })),
     };
@@ -449,25 +498,230 @@ router.delete("/admin/batches/:id", can("batches.manage"), wrap(async (req, res)
   res.json({ success: true });
 }));
 
-/* ---------------- Roles & admin access (RBAC) ---------------- */
+/* ---------------- Teacher roles (assignment) ---------------- */
 
-router.get("/admin/roles", can("roles.manage"), wrap(async (req, res) => {
-  const roles = await AdminRole.find({ institutionId: req.admin.institutionId }).sort({ system: -1, name: 1 }).lean();
-  const counts = await AdminMember.aggregate([
-    { $match: { institutionId: req.admin.institutionId } },
-    { $group: { _id: "$roleId", n: { $sum: 1 } } },
-  ]);
-  const byRole = Object.fromEntries(counts.map((c) => [String(c._id), c.n]));
-  res.json({ success: true, roles: roles.map((r) => ({ ...r, members: byRole[String(r._id)] || 0 })), permissions: PERMISSIONS });
+router.patch("/admin/teachers/:userId/role", can("teachers.manage"), wrap(async (req, res) => {
+  const { roleId } = req.body || {};
+  if (roleId && !(isId(roleId) && (await AdminRole.exists({ _id: roleId, institutionId: req.admin.institutionId, scope: "teacher" }))))
+    return fail(res, 400, "Unknown teacher role");
+  const r = await Institution.updateOne(
+    { _id: req.admin.institutionId, "teachers.userId": req.params.userId },
+    { $set: { "teachers.$.roleId": roleId || null } }
+  );
+  if (!r.matchedCount) return fail(res, 404, "Teacher not found");
+  invalidateTeacherPolicy(req.params.userId);
+  res.json({ success: true });
 }));
 
-const cleanPerms = (p = []) => [...new Set(p)].filter((x) => PERMISSIONS.includes(x));
+/* ---------------- Invitations ---------------- */
+
+// Re-send = refresh invitedAt (email delivery is wired with SES later)
+router.post("/admin/students/resend", can("students.manage"), wrap(async (req, res) => {
+  const emails = (req.body?.emails || []).map((e) => String(e).toLowerCase());
+  const r = await InstitutionStudent.updateMany(
+    { institutionId: req.admin.institutionId, email: { $in: emails }, status: "invited" },
+    { $set: { invitedAt: new Date() } }
+  );
+  res.json({ success: true, resent: r.modifiedCount });
+}));
+
+/* ---------------- Join requests ---------------- */
+
+const newJoinCode = () => Math.random().toString(36).slice(2, 8).toUpperCase();
+
+router.get("/admin/join-code", can("students.view"), wrap(async (req, res) => {
+  let s = await InstitutionSettings.findOne({ institutionId: req.admin.institutionId }).select("joinCode").lean();
+  if (!s?.joinCode) {
+    s = await InstitutionSettings.findOneAndUpdate({ institutionId: req.admin.institutionId }, { joinCode: newJoinCode() }, { new: true, upsert: true }).lean();
+  }
+  res.json({ success: true, joinCode: s.joinCode });
+}));
+
+router.post("/admin/join-code/regenerate", can("students.manage"), wrap(async (req, res) => {
+  const s = await InstitutionSettings.findOneAndUpdate({ institutionId: req.admin.institutionId }, { joinCode: newJoinCode() }, { new: true, upsert: true }).lean();
+  res.json({ success: true, joinCode: s.joinCode });
+}));
+
+router.get("/admin/join-requests", can("students.view"), wrap(async (req, res) => {
+  const status = ["pending", "approved", "rejected"].includes(req.query.status) ? req.query.status : "pending";
+  const [requests, counts] = await Promise.all([
+    JoinRequest.find({ institutionId: req.admin.institutionId, status }).sort({ createdAt: -1 }).limit(500).lean(),
+    JoinRequest.aggregate([{ $match: { institutionId: req.admin.institutionId } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
+  ]);
+  res.json({ success: true, requests, counts: Object.fromEntries(counts.map((c) => [c._id, c.n])) });
+}));
+
+// body: { ids: string[], decision: "approve" | "reject", groupId? }
+router.post("/admin/join-requests/decide", can("students.manage"), wrap(async (req, res) => {
+  if (req.admin.isAdvisorOnly) return fail(res, 403, "Your role can't do this");
+  const { ids = [], decision, groupId } = req.body || {};
+  if (!["approve", "reject"].includes(decision)) return fail(res, 400, "Bad decision");
+  const reqs = await JoinRequest.find({ _id: { $in: ids.filter(isId) }, institutionId: req.admin.institutionId, status: "pending" });
+  if (!reqs.length) return fail(res, 404, "No pending requests");
+  const now = new Date();
+  if (decision === "approve") {
+    const iid = req.admin.institutionId;
+    await InstitutionStudent.bulkWrite(reqs.map((r) => ({
+      updateOne: {
+        filter: { institutionId: iid, email: r.email },
+        update: { $setOnInsert: { institutionId: iid, email: r.email, name: r.name, source: "join_request", addedBy: String(req.dbUser._id) }, $set: { status: "active", joinedAt: now } },
+        upsert: true,
+      },
+    })));
+    if (groupId && isId(groupId)) {
+      const g = await StudentGroup.findOne({ _id: groupId, ownerId: instOwner(iid), kind: "group" });
+      if (g) {
+        const have = new Set(g.members.map((m) => m.email));
+        reqs.forEach((r) => !have.has(r.email) && g.members.push({ name: r.name, email: r.email, joinedAt: now }));
+        await g.save();
+      }
+    }
+  }
+  await JoinRequest.updateMany({ _id: { $in: reqs.map((r) => r._id) } }, {
+    status: decision === "approve" ? "approved" : "rejected", decidedBy: String(req.dbUser._id), decidedAt: now,
+  });
+  res.json({ success: true, count: reqs.length });
+}));
+
+/* ---------------- Batch performance (viva results) ---------------- */
+
+async function batchEmails(req, id) {
+  const batch = await Batch.findOne({ ...batchScope(req), _id: id }).select("name groupIds").lean();
+  if (!batch) return null;
+  const groups = await StudentGroup.find({ _id: { $in: batch.groupIds } }).select("members").lean();
+  const people = new Map();
+  groups.forEach((g) => g.members.forEach((m) => !people.has(m.email) && people.set(m.email, m.name)));
+  return { batch, people };
+}
+
+router.get("/admin/batches/:id/performance", can("batches.view"), wrap(async (req, res) => {
+  if (!isId(req.params.id)) return fail(res, 400, "Bad id");
+  const info = await batchEmails(req, req.params.id);
+  if (!info) return fail(res, 404, "Batch not found");
+  const emails = [...info.people.keys()];
+  const sessions = await EvaluationSession.find({ userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
+    .select("userEmail totalScore maxScore completedAt fileId report.weakTopics").sort({ completedAt: -1 }).limit(5000).lean();
+  const files = await UserFile.find({ _id: { $in: [...new Set(sessions.map((s) => s.fileId))].filter(isId) } }).select("fileName").lean();
+  const fileName = new Map(files.map((f) => [String(f._id), f.fileName]));
+
+  const per = new Map(emails.map((e) => [e, { email: e, name: info.people.get(e) || "", vivas: 0, sum: 0, best: null, last: null, lastAt: null, weak: {} }]));
+  for (const s of sessions) {
+    const p = per.get(s.userEmail);
+    if (!p) continue;
+    const pct = Math.round((s.totalScore / s.maxScore) * 100);
+    p.vivas++; p.sum += pct; p.best = Math.max(p.best ?? 0, pct);
+    if (!p.lastAt) { p.last = pct; p.lastAt = s.completedAt; }
+    (s.report?.weakTopics || []).forEach((t) => (p.weak[t] = (p.weak[t] || 0) + 1));
+  }
+  const students = [...per.values()].map((p) => ({
+    email: p.email, name: p.name, vivas: p.vivas, avg: p.vivas ? Math.round(p.sum / p.vivas) : null, best: p.best, last: p.last, lastAt: p.lastAt,
+    weakTopics: Object.entries(p.weak).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t]) => t),
+  })).sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1));
+
+  const scored = students.filter((s) => s.avg !== null);
+  const bands = { "85–100": 0, "70–84": 0, "50–69": 0, "Below 50": 0 };
+  scored.forEach((s) => (s.avg >= 85 ? bands["85–100"]++ : s.avg >= 70 ? bands["70–84"]++ : s.avg >= 50 ? bands["50–69"]++ : bands["Below 50"]++));
+  res.json({
+    success: true,
+    summary: {
+      students: emails.length,
+      attempted: scored.length,
+      vivas: sessions.length,
+      avg: scored.length ? Math.round(scored.reduce((n, s) => n + s.avg, 0) / scored.length) : null,
+      bands,
+    },
+    students,
+    recent: sessions.slice(0, 15).map((s) => ({
+      _id: s._id, email: s.userEmail, name: info.people.get(s.userEmail) || "", doc: fileName.get(String(s.fileId)) || "Viva",
+      pct: Math.round((s.totalScore / s.maxScore) * 100), completedAt: s.completedAt,
+    })),
+  });
+}));
+
+/* ---------------- Batch stream (announcements only) ---------------- */
+
+async function streamBatch(req, res) {
+  if (!isId(req.params.id)) return fail(res, 400, "Bad id"), null;
+  const b = await Batch.findOne({ ...batchScope(req), _id: req.params.id }).select("_id advisorId").lean();
+  if (!b) return fail(res, 404, "Batch not found"), null;
+  return b;
+}
+// Admins with batches.manage, or the batch's advisor, can post
+const canPost = (req, b) => req.admin.perms.has("batches.manage") || b.advisorId === String(req.dbUser._id);
+
+router.get("/admin/batches/:id/announcements", can("batches.view"), wrap(async (req, res) => {
+  const b = await streamBatch(req, res);
+  if (!b) return;
+  const items = await BatchAnnouncement.find({ batchId: b._id }).sort({ pinned: -1, createdAt: -1 }).limit(100).lean();
+  res.json({ success: true, announcements: items, canPost: canPost(req, b) });
+}));
+
+router.post("/admin/batches/:id/announcements", can("batches.view"), wrap(async (req, res) => {
+  const b = await streamBatch(req, res);
+  if (!b) return;
+  if (!canPost(req, b)) return fail(res, 403, "Only admins and the batch advisor can post");
+  const text = String(req.body?.text || "").trim();
+  if (!text) return fail(res, 400, "Write something first");
+  const a = await BatchAnnouncement.create({
+    institutionId: req.admin.institutionId, batchId: b._id, authorId: String(req.dbUser._id), authorName: req.dbUser.name,
+    title: String(req.body?.title || "").trim().slice(0, 200), text: text.slice(0, 5000), pinned: !!req.body?.pinned,
+  });
+  res.status(201).json({ success: true, announcement: a });
+}));
+
+router.patch("/admin/batches/:id/announcements/:aid", can("batches.view"), wrap(async (req, res) => {
+  const b = await streamBatch(req, res);
+  if (!b) return;
+  if (!canPost(req, b) || !isId(req.params.aid)) return fail(res, 403, "Not allowed");
+  const set = {};
+  if ("pinned" in (req.body || {})) set.pinned = !!req.body.pinned;
+  if (req.body?.text) set.text = String(req.body.text).slice(0, 5000);
+  if ("title" in (req.body || {})) set.title = String(req.body.title || "").slice(0, 200);
+  const a = await BatchAnnouncement.findOneAndUpdate({ _id: req.params.aid, batchId: b._id }, { $set: set }, { new: true }).lean();
+  res.json({ success: true, announcement: a });
+}));
+
+router.delete("/admin/batches/:id/announcements/:aid", can("batches.view"), wrap(async (req, res) => {
+  const b = await streamBatch(req, res);
+  if (!b) return;
+  if (!canPost(req, b) || !isId(req.params.aid)) return fail(res, 403, "Not allowed");
+  await BatchAnnouncement.deleteOne({ _id: req.params.aid, batchId: b._id });
+  res.json({ success: true });
+}));
+
+/* ---------------- Roles & admin access (RBAC) ---------------- */
+
+const scopeOf = (req) => (req.query.scope === "teacher" || req.body?.scope === "teacher" ? "teacher" : "admin");
+const scopeQ = (scope) => (scope === "teacher" ? "teacher" : { $ne: "teacher" });
+
+router.get("/admin/roles", can("roles.manage"), wrap(async (req, res) => {
+  const scope = scopeOf(req);
+  const iid = req.admin.institutionId;
+  const roles = await AdminRole.find({ institutionId: iid, scope: scopeQ(scope) }).sort({ system: -1, name: 1 }).lean();
+  let byRole = {};
+  if (scope === "teacher") {
+    const inst = await Institution.findById(iid).select("teachers").lean();
+    const def = roles.find((r) => r.key === "teacher");
+    (inst?.teachers || []).forEach((t) => { const k = t.roleId || (def ? String(def._id) : ""); byRole[k] = (byRole[k] || 0) + 1; });
+  } else {
+    const counts = await AdminMember.aggregate([{ $match: { institutionId: iid } }, { $group: { _id: "$roleId", n: { $sum: 1 } } }]);
+    byRole = Object.fromEntries(counts.map((c) => [String(c._id), c.n]));
+  }
+  res.json({
+    success: true,
+    roles: roles.map((r) => ({ ...r, members: byRole[String(r._id)] || 0 })),
+    permissions: scope === "teacher" ? TEACHER_PERMISSIONS : PERMISSIONS,
+  });
+}));
+
+const cleanPerms = (p = [], scope = "admin") => [...new Set(p)].filter((x) => (scope === "teacher" ? TEACHER_PERMISSIONS : PERMISSIONS).includes(x));
 
 router.post("/admin/roles", can("roles.manage"), wrap(async (req, res) => {
   const { name, description = "", permissions = [] } = req.body || {};
   if (!String(name || "").trim()) return fail(res, 400, "Name is required");
   const key = String(name).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") + "_" + Date.now().toString(36);
-  const role = await AdminRole.create({ institutionId: req.admin.institutionId, key, name, description, permissions: cleanPerms(permissions) });
+  const scope = scopeOf(req);
+  const role = await AdminRole.create({ institutionId: req.admin.institutionId, key, name, description, scope, permissions: cleanPerms(permissions, scope) });
   res.status(201).json({ success: true, role });
 }));
 
@@ -479,8 +733,9 @@ router.patch("/admin/roles/:id", can("roles.manage"), wrap(async (req, res) => {
   const { name, description, permissions } = req.body || {};
   if (name !== undefined && !role.system) role.name = name;
   if (description !== undefined) role.description = description;
-  if (permissions !== undefined) role.permissions = cleanPerms(permissions);
+  if (permissions !== undefined) role.permissions = cleanPerms(permissions, role.scope);
   await role.save();
+  if (role.scope === "teacher") invalidateTeacherPolicy();
   res.json({ success: true, role });
 }));
 
@@ -490,6 +745,10 @@ router.delete("/admin/roles/:id", can("roles.manage"), wrap(async (req, res) => 
   if (!role) return fail(res, 404, "Role not found");
   if (role.system) return fail(res, 400, "Built-in roles can't be deleted");
   if (await AdminMember.exists({ roleId: role._id })) return fail(res, 400, "Move members off this role first");
+  if (role.scope === "teacher") {
+    await Institution.updateOne({ _id: req.admin.institutionId }, { $set: { "teachers.$[t].roleId": null } }, { arrayFilters: [{ "t.roleId": String(role._id) }] });
+    invalidateTeacherPolicy();
+  }
   await role.deleteOne();
   res.json({ success: true });
 }));
@@ -507,7 +766,7 @@ router.post("/admin/members", can("roles.manage"), wrap(async (req, res) => {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const { roleId } = req.body || {};
   if (!EMAIL_RE.test(email)) return fail(res, 400, "Valid email required");
-  if (!isId(roleId) || !(await AdminRole.exists({ _id: roleId, institutionId: req.admin.institutionId })))
+  if (!isId(roleId) || !(await AdminRole.exists({ _id: roleId, institutionId: req.admin.institutionId, scope: { $ne: "teacher" } })))
     return fail(res, 400, "Pick a role");
   const existing = await User.findOne({ email }).select("_id").lean();
   const member = await AdminMember.create({
@@ -520,7 +779,7 @@ router.post("/admin/members", can("roles.manage"), wrap(async (req, res) => {
 router.patch("/admin/members/:id", can("roles.manage"), wrap(async (req, res) => {
   const { roleId } = req.body || {};
   if (!isId(req.params.id) || !isId(roleId)) return fail(res, 400, "Bad id");
-  if (!(await AdminRole.exists({ _id: roleId, institutionId: req.admin.institutionId }))) return fail(res, 400, "Unknown role");
+  if (!(await AdminRole.exists({ _id: roleId, institutionId: req.admin.institutionId, scope: { $ne: "teacher" } }))) return fail(res, 400, "Unknown role");
   await AdminMember.updateOne({ _id: req.params.id, institutionId: req.admin.institutionId }, { roleId });
   res.json({ success: true });
 }));

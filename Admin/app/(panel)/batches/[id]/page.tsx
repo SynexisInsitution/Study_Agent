@@ -2,10 +2,11 @@
 
 import { use, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { PerformanceTab, StreamTab } from "./tabs";
 import { ArrowLeft, Trash2, Plus, MessageSquare, X, Search, UsersRound } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
-import { useAdmin, useGet, useTeachers, type Batch, type Group } from "@/lib/admin";
+import { useAdmin, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
 import { Card, Button, Input, Select, Field, Spinner, ErrorNote, Badge, Modal, Empty } from "@/components/ui";
 
 type BatchStudent = { name: string; email: string; groups: string[] };
@@ -13,6 +14,8 @@ type BatchStudent = { name: string; email: string; groups: string[] };
 export default function BatchDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
+  const params2 = useSearchParams();
+  const tab = (["overview", "students", "performance", "stream"].includes(params2.get("tab") || "") ? params2.get("tab") : "overview") as "overview" | "students" | "performance" | "stream";
   const { can } = useAdmin();
   const full = can("batches.manage");
   const { data, error, loading, reload } = useGet<{ batch: Batch; students: BatchStudent[] }>(`/api/admin/batches/${id}`);
@@ -35,7 +38,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
 
   const patch = async (body: Record<string, unknown>) => {
     setErr(null);
-    try { await api.patch(`/api/admin/batches/${id}`, body); await reload(); allGroups.reload(); return true; }
+    try { await api.patch(`/api/admin/batches/${id}`, body); await reload(); allGroups.reload(); window.dispatchEvent(new Event(BATCHES_CHANGED)); return true; }
     catch (e) { setErr(errMsg(e)); return false; }
   };
 
@@ -48,6 +51,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
   const del = async () => {
     if (!confirm(`Delete batch "${b.name}"? Groups and students are kept.`)) return;
     await api.delete(`/api/admin/batches/${id}`);
+    window.dispatchEvent(new Event(BATCHES_CHANGED));
     router.replace("/batches");
   };
 
@@ -58,7 +62,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
 
   return (
     <>
-      <Link href="/batches" className="inline-flex items-center gap-1 text-sm text-stone hover:text-char mb-4"><ArrowLeft className="size-4" /> Batches</Link>
+      <Link href="/batches" className="md:hidden inline-flex items-center gap-1 text-sm text-stone hover:text-char mb-4"><ArrowLeft className="size-4" /> Batches</Link>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-semibold">{b.name}</h1>
@@ -69,8 +73,17 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
           {full && <Button variant="danger" onClick={del}><Trash2 className="size-4" /> Delete</Button>}
         </div>
       </div>
+      <div className="flex gap-6 border-b border-line mb-6 overflow-x-auto">
+        {([["overview", "Overview"], ["students", `Students (${b.studentCount})`], ["performance", "Performance"], ["stream", "Stream"]] as const).map(([k, l]) => (
+          <Link key={k} href={k === "overview" ? `/batches/${id}` : `/batches/${id}?tab=${k}`}
+            className={`-mb-px pb-3 text-sm whitespace-nowrap border-b-2 transition ${tab === k ? "border-brand text-char font-medium" : "border-transparent text-stone hover:text-char"}`}>{l}</Link>
+        ))}
+      </div>
       <div className="mb-4"><ErrorNote>{err}</ErrorNote></div>
 
+      {tab === "performance" && <PerformanceTab batchId={id} />}
+      {tab === "stream" && <StreamTab batchId={id} />}
+      {tab === "overview" && (
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="space-y-4">
           {full && (
@@ -126,7 +139,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
               <ul className="divide-y divide-line">
                 {b.groups.map((g) => (
                   <li key={g._id} className="flex items-center justify-between px-5 py-3 text-sm hover:bg-paper/50">
-                    <Link href={`/groups?g=${g._id}`} className="flex items-center gap-3 min-w-0">
+                    <Link href={`/students/groups?g=${g._id}`} className="flex items-center gap-3 min-w-0">
                       <span className="size-8 grid place-items-center border border-line text-stone"><UsersRound className="size-4" /></span>
                       <span className="font-medium truncate">{g.name}</span>
                       <span className="text-xs text-stone">{g.members} students</span>
@@ -140,7 +153,12 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
               </ul>
             )}
           </Card>
+        </div>
+      </div>
+      )}
 
+      {tab === "students" && (
+        <div>
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-line">
               <h2 className="font-medium">Students <span className="text-stone font-normal">({b.studentCount})</span></h2>
@@ -162,11 +180,11 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
             <p className="px-5 py-3 border-t border-line text-xs text-stone">To add or remove students, edit their group.</p>
           </Card>
         </div>
-      </div>
+      )}
 
       <Modal open={pickOpen} title="Assign groups" onClose={() => setPickOpen(false)}>
         <div className="border border-line max-h-[50vh] overflow-auto divide-y divide-line">
-          {!available.length ? <Empty>{allGroups.data?.groups.length ? "All groups are already assigned." : <>No groups yet — <Link href="/groups" className="text-brand underline">create one</Link>.</>}</Empty> :
+          {!available.length ? <Empty>{allGroups.data?.groups.length ? "All groups are already assigned." : <>No groups yet — <Link href="/students/groups" className="text-brand underline">create one</Link>.</>}</Empty> :
             available.map((g) => (
               <label key={g._id} className="flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer hover:bg-paper/50">
                 <input type="checkbox" className="accent-[var(--color-brand)]" checked={pick.includes(g._id)}
