@@ -8,12 +8,14 @@ import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, Empty, input } from "@/components/teacher/classrooms";
 
-type Student = { email: string; name: string; vivas: number; avg: number | null; best: number | null; last: number | null; lastAt: string | null; weakTopics: string[]; groups: string[] };
+type Student = { email: string; name: string; vivas: number; avg: number | null; best: number | null; last: number | null; lastAt: string | null; weakTopics: string[]; groups: string[]; bySubject: Record<string, number> };
+type Subj = { _id: string; subject: string; subjectCode: string; teacher: string; credits: number | null; hoursPerWeek: number | null; startDate: string | null; endDate: string | null; vivas: number; attempted: number; avg: number | null; weakTopics: string[] };
 type Data = {
   batch: { _id: string; name: string; code: string; year: string; isAdvisor: boolean };
   groups: { _id: string; name: string; members: number }[];
   summary: { students: number; attempted: number; vivas: number; avg: number | null; bands: Record<string, number> };
   students: Student[];
+  subjects: Subj[];
   recent: { _id: string; email: string; name: string; doc: string; pct: number; completedAt: string }[];
   announcements: { _id: string; authorName: string; title: string; text: string; pinned: boolean; createdAt: string }[];
 };
@@ -29,13 +31,14 @@ export default function TeacherBatchPage() {
   const [q, setQ] = useState("");
   const [section, setSection] = useState("");
   const [sort, setSort] = useState<"avg" | "low" | "name">("avg");
+  const [open, setOpen] = useState<string | null>(null);
 
   // Assigned classes open as a full classroom (docs, vivas, homework, stream)
   const router = useRouter();
   useEffect(() => {
     api.get("/api/teacher/batches").then((r) => {
-      const cid = (r.data.batches || []).find((b: { _id: string; classroomId?: string }) => b._id === id)?.classroomId;
-      if (cid) router.replace(`/teacher/classrooms/${cid}`);
+      const b = (r.data.batches || []).find((x: { _id: string; isAdvisor: boolean; teaching?: { classroomId: string }[] }) => x._id === id);
+      if (b && !b.isAdvisor && b.teaching?.[0]) router.replace(`/teacher/classrooms/${b.teaching[0].classroomId}`);
     }).catch(() => {});
   }, [id, router]);
 
@@ -57,15 +60,15 @@ export default function TeacherBatchPage() {
 
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
-      <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Classrooms", href: "/teacher/classrooms" }, { label: "Assigned classes", href: "/teacher/batches" }, { label: d.batch.name }]}
+      <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Classrooms", href: "/teacher/classrooms" }, { label: "Assigned classes", href: "/teacher/batches" }, { label: `${d.batch.name} · advisor` }]}
         title={d.batch.name}
-        sub={<>{[d.batch.code, d.batch.year].filter(Boolean).join(" · ")}{d.batch.isAdvisor && <span className="ml-2 inline-flex rounded-full bg-rust/12 text-rust px-2.5 py-0.5 text-[11px] font-medium">You advise this class</span>}</>} />
+        sub={<>{[d.batch.code, d.batch.year].filter(Boolean).join(" · ")}<span className="ml-2 inline-flex rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2.5 py-0.5 text-[11px] font-medium">Faculty advisor · all subjects</span></>} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Class average" value={<span className={tone(s.avg)}>{s.avg == null ? "—" : `${s.avg}%`}</span>} hint={`across ${s.vivas} vivas`} />
         <Stat label="Students attempted" value={`${s.attempted}/${s.students}`} hint={notAttempted ? `${notAttempted} haven't tried a viva` : "everyone has tried"} />
         <Stat label="Need help" value={<span className={needHelp.length ? "text-rust" : ""}>{needHelp.length}</span>} hint="average below 50%" />
-        <Stat label="Sections" value={d.groups.length} hint={d.groups.map((g) => g.name).join(", ") || "—"} />
+        <Stat label="Subjects" value={d.subjects.length} hint={`${d.subjects.reduce((n, x) => n + (x.credits || 0), 0)} credits · ${d.groups.length} sections`} />
       </div>
 
       <div className="flex gap-6 border-b border-line">
@@ -76,22 +79,48 @@ export default function TeacherBatchPage() {
 
       {tab === "results" && (
         <div className="grid lg:grid-cols-[1fr_340px] gap-4">
+          <div className="space-y-4 min-w-0">
+          <div className="card overflow-hidden">
+            <h2 className="font-label font-semibold px-5 py-4 border-b border-line">Subjects</h2>
+            {!d.subjects.length ? <p className="px-5 py-6 text-sm text-stone">No subjects set for this class yet. The admin adds them under the class&apos;s Teachers tab.</p> : (
+              <div className="overflow-x-auto"><table className="w-full text-sm">
+                <thead><tr className="font-label text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
+                  <th className="px-5 py-2.5 font-medium">Subject</th><th className="px-3 py-2.5 font-medium">Teacher</th>
+                  <th className="px-3 py-2.5 font-medium text-right">Credits</th><th className="px-3 py-2.5 font-medium text-right">Tested</th>
+                  <th className="px-3 py-2.5 font-medium text-right">Avg</th><th className="px-5 py-2.5 font-medium">Weak topics</th>
+                </tr></thead>
+                <tbody className="divide-y divide-line">
+                  {d.subjects.map((x) => (
+                    <tr key={x._id}>
+                      <td className="px-5 py-3"><p className="font-medium">{x.subject}</p><p className="text-xs text-stone">{[x.subjectCode, x.hoursPerWeek != null ? `${x.hoursPerWeek} h/wk` : ""].filter(Boolean).join(" · ")}</p></td>
+                      <td className="px-3 py-3 text-stone">{x.teacher || "—"}</td>
+                      <td className="px-3 py-3 text-right font-label">{x.credits ?? "—"}</td>
+                      <td className="px-3 py-3 text-right font-label text-stone">{x.attempted}/{s.students}</td>
+                      <td className={`px-3 py-3 text-right font-label font-bold ${tone(x.avg)}`}>{x.avg == null ? "—" : `${x.avg}%`}</td>
+                      <td className="px-5 py-3"><div className="flex flex-wrap gap-1">{x.weakTopics.map((t) => <span key={t} className="rounded-full bg-amber-500/12 text-amber-700 px-2 py-0.5 text-[11px]">{t}</span>)}</div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            )}
+          </div>
           <div className="card overflow-hidden">
             <h2 className="font-label font-semibold px-5 py-4 border-b border-line">Lowest scores first</h2>
             {!d.students.some((x) => x.avg != null) ? <p className="px-5 py-8 text-sm text-stone text-center">No vivas completed in this class yet.</p> : (
               <ul className="divide-y divide-line">
                 {[...d.students].filter((x) => x.avg != null).sort((a, b) => (a.avg ?? 0) - (b.avg ?? 0)).slice(0, 10).map((x) => (
                   <li key={x.email} className="px-5 py-3 flex items-center gap-4 text-sm">
-                    <Link href={`/teacher/students/${encodeURIComponent(x.email)}`} className="min-w-0 flex-1 hover:text-rust">
+                    <button onClick={() => setOpen(x.email)} className="min-w-0 flex-1 text-left hover:text-rust cursor-pointer">
                       <p className="font-medium truncate">{x.name || x.email.split("@")[0]}</p>
                       <p className="text-xs text-stone truncate">{x.weakTopics.length ? `Weak: ${x.weakTopics.join(", ")}` : x.email}</p>
-                    </Link>
+                    </button>
                     <div className="w-32 h-1.5 rounded-full bg-line hidden sm:block"><div className="h-full rounded-full bg-rust" style={{ width: `${x.avg}%` }} /></div>
                     <span className={`font-label font-bold w-12 text-right ${tone(x.avg)}`}>{x.avg}%</span>
                   </li>
                 ))}
               </ul>
             )}
+          </div>
           </div>
           <div className="space-y-4">
             <div className="card p-5">
@@ -142,16 +171,17 @@ export default function TeacherBatchPage() {
                 <thead><tr className="font-label text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
                   <th className="px-5 py-3 font-medium">Student</th><th className="px-4 py-3 font-medium">Section</th>
                   <th className="px-4 py-3 font-medium text-right">Vivas</th><th className="px-4 py-3 font-medium text-right">Avg</th>
-                  <th className="px-4 py-3 font-medium text-right">Best</th><th className="px-5 py-3 font-medium">Weak topics</th>
+                  {d.subjects.map((x) => <th key={x._id} className="px-3 py-3 font-medium text-right whitespace-nowrap" title={x.subject}>{x.subjectCode || x.subject}</th>)}
+                  <th className="px-5 py-3 font-medium">Weak topics</th>
                 </tr></thead>
                 <tbody className="divide-y divide-line">
                   {rows.map((x) => (
                     <tr key={x.email} className="hover:bg-paper/50">
-                      <td className="px-5 py-3"><Link href={`/teacher/students/${encodeURIComponent(x.email)}`} className="font-medium hover:text-rust">{x.name || x.email.split("@")[0]}</Link><p className="text-xs text-stone">{x.email}</p></td>
+                      <td className="px-5 py-3"><button onClick={() => setOpen(x.email)} className="font-medium hover:text-rust cursor-pointer text-left">{x.name || x.email.split("@")[0]}</button><p className="text-xs text-stone">{x.email}</p></td>
                       <td className="px-4 py-3 text-stone text-xs">{x.groups.join(", ")}</td>
                       <td className="px-4 py-3 text-right font-label">{x.vivas}</td>
                       <td className={`px-4 py-3 text-right font-label font-bold ${tone(x.avg)}`}>{x.avg == null ? "—" : `${x.avg}%`}</td>
-                      <td className="px-4 py-3 text-right font-label text-stone">{x.best == null ? "—" : `${x.best}%`}</td>
+                      {d.subjects.map((sb) => { const v = x.bySubject?.[sb._id]; return <td key={sb._id} className={`px-3 py-3 text-right font-label ${tone(v ?? null)}`}>{v == null ? "—" : `${v}%`}</td>; })}
                       <td className="px-5 py-3"><div className="flex flex-wrap gap-1">{x.weakTopics.map((t) => <span key={t} className="rounded-full bg-amber-500/12 text-amber-700 px-2 py-0.5 text-[11px]">{t}</span>)}</div></td>
                     </tr>
                   ))}
@@ -161,6 +191,8 @@ export default function TeacherBatchPage() {
           )}
         </div>
       )}
+
+      {open && <StudentAcross batchId={id} email={open} onClose={() => setOpen(null)} />}
 
       {tab === "stream" && (
         <div className="max-w-3xl space-y-3">
@@ -178,6 +210,86 @@ export default function TeacherBatchPage() {
             ))}
         </div>
       )}
+    </div>
+  );
+}
+
+type Across = { student: { email: string; name: string }; subjects: Subj[]; sessions: { _id: string; subjectId: string | null; doc: string; pct: number; completedAt: string; weakTopics: string[] }[] };
+
+/** Faculty advisor: one student across every subject of the class. */
+function StudentAcross({ batchId, email, onClose }: { batchId: string; email: string; onClose: () => void }) {
+  const [d, setD] = useState<Across | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    api.get(`/api/teacher/batches/${batchId}/students/${encodeURIComponent(email)}`).then((r) => setD(r.data)).catch((e) => setErr(e?.response?.data?.message || "Couldn't load student"));
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, [batchId, email, onClose]);
+  const rows = (d?.subjects || []).map((sb) => {
+    const ss = (d?.sessions || []).filter((x) => x.subjectId === sb._id);
+    const weak: Record<string, number> = {};
+    ss.forEach((x) => x.weakTopics.forEach((t) => (weak[t] = (weak[t] || 0) + 1)));
+    return { sb, n: ss.length, avg: ss.length ? Math.round(ss.reduce((a, x) => a + x.pct, 0) / ss.length) : null, last: ss[0] || null,
+      weak: Object.entries(weak).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t]) => t) };
+  });
+  const credits = rows.filter((r) => r.avg != null && r.sb.credits);
+  const weighted = credits.length ? Math.round(credits.reduce((a, r) => a + (r.avg as number) * (r.sb.credits as number), 0) / credits.reduce((a, r) => a + (r.sb.credits as number), 0)) : null;
+  const subjectName = new Map((d?.subjects || []).map((x) => [x._id, x.subject]));
+
+  return (
+    <div className="fixed inset-0 z-50 bg-char/40 flex justify-end" onClick={onClose}>
+      <div className="w-full max-w-2xl h-full bg-paper-2 overflow-y-auto shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 bg-paper-2 border-b border-line px-6 py-4 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-label text-[11px] uppercase tracking-[0.18em] text-[#2f6f6a]">Across all subjects</p>
+            <h2 className="font-label font-bold text-xl truncate">{d?.student.name || email.split("@")[0]}</h2>
+            <p className="text-xs text-stone">{email}</p>
+          </div>
+          <button onClick={onClose} className="text-stone hover:text-rust text-sm cursor-pointer">Close</button>
+        </div>
+        {err ? <p className="m-6 border border-rust/40 text-rust px-4 py-3 text-sm">{err}</p> : !d ? <div className="py-20 flex justify-center"><Loader size={40} /></div> : (
+          <div className="p-6 space-y-5">
+            <div className="grid grid-cols-3 gap-3">
+              <Stat label="Credit-weighted avg" value={<span className={tone(weighted)}>{weighted == null ? "—" : `${weighted}%`}</span>} hint={`${credits.length} of ${rows.length} subjects`} />
+              <Stat label="Vivas" value={d.sessions.length} hint="all subjects" />
+              <Stat label="Below 50%" value={<span className="text-rust">{rows.filter((r) => r.avg != null && r.avg < 50).length}</span>} hint="subjects" />
+            </div>
+            <div className="card overflow-hidden">
+              <h3 className="font-label font-semibold px-5 py-3 border-b border-line">By subject</h3>
+              {!rows.length ? <p className="px-5 py-6 text-sm text-stone">No subjects set for this class.</p> : (
+                <ul className="divide-y divide-line">
+                  {rows.map((r) => (
+                    <li key={r.sb._id} className="px-5 py-3 text-sm">
+                      <div className="flex items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium truncate">{r.sb.subject}{r.sb.credits != null && <span className="text-xs text-stone font-normal"> · {r.sb.credits} cr</span>}</p>
+                          <p className="text-xs text-stone truncate">{r.sb.teacher} · {r.n} viva{r.n === 1 ? "" : "s"}{r.weak.length ? ` · weak: ${r.weak.join(", ")}` : ""}</p>
+                        </div>
+                        <div className="w-24 h-1.5 rounded-full bg-line hidden sm:block"><div className="h-full rounded-full bg-rust" style={{ width: `${r.avg ?? 0}%` }} /></div>
+                        <span className={`font-label font-bold w-12 text-right ${tone(r.avg)}`}>{r.avg == null ? "—" : `${r.avg}%`}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="card overflow-hidden">
+              <h3 className="font-label font-semibold px-5 py-3 border-b border-line">Recent vivas</h3>
+              {!d.sessions.length ? <p className="px-5 py-6 text-sm text-stone">No vivas yet.</p> : (
+                <ul className="divide-y divide-line">
+                  {d.sessions.slice(0, 15).map((x) => (
+                    <li key={x._id} className="px-5 py-2.5 text-sm flex items-center justify-between gap-3">
+                      <span className="min-w-0"><span className="block truncate font-medium">{x.doc}</span>
+                        <span className="block text-xs text-stone">{x.subjectId ? subjectName.get(x.subjectId) : "Other"} · {new Date(x.completedAt).toLocaleDateString()}</span></span>
+                      <span className={`font-label font-bold ${tone(x.pct)}`}>{x.pct}%</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import AssignedBatches from "@/components/teacher/AssignedBatches";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -26,24 +27,7 @@ export default function AssignedBatchesPage() {
       ) : !data.batches.length ? (
         <Empty title="No classes yet">Your institution hasn&apos;t assigned you to a class. Ask an admin to add you from the class&apos;s page.</Empty>
       ) : (
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          {data.batches.map((b) => (
-            <Link key={b._id} href={b.classroomId ? `/teacher/classrooms/${b.classroomId}` : `/teacher/batches/${b._id}`} className="group card p-5 hover:border-rust transition-colors">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-label font-bold text-lg truncate group-hover:text-rust">{b.name}</p>
-                  <p className="text-xs text-stone">{[b.code, b.year].filter(Boolean).join(" · ") || "—"}</p>
-                </div>
-                {b.isAdvisor && <span className="inline-flex items-center gap-1 rounded-full bg-rust/12 text-rust px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap"><Star size={11} /> Advisor</span>}
-              </div>
-              <div className="mt-4 grid grid-cols-2 gap-2 font-label text-xs text-stone">
-                <span className="inline-flex items-center gap-1.5"><Users size={13} /><b className="text-char">{b.studentCount}</b> students</span>
-                <span className="inline-flex items-center gap-1.5"><Layers size={13} /><b className="text-char">{b.groups.length}</b> sections</span>
-              </div>
-              <p className="mt-3 text-xs text-stone truncate">{b.advisor ? `Advisor: ${b.advisor}` : "No advisor"} · {b.teachers.length} teacher{b.teachers.length === 1 ? "" : "s"}</p>
-            </Link>
-          ))}
-        </div>
+        <AssignedBatches />
       )}
     </div>
   );

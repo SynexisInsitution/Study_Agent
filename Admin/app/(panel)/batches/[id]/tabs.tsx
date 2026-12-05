@@ -251,18 +251,17 @@ export function TeachersTab({ b, teachers, full, patch }: {
 
       <Card className="p-5">
         <h2 className="font-label font-semibold mb-1">Assigned teachers</h2>
-        <p className="text-xs text-stone mb-3">Assigned teachers get this class in their workspace.</p>
-        {!teachers.length && <p className="text-sm text-stone">No teachers in the institution yet.</p>}
+        <p className="text-xs text-stone mb-3">Teachers are assigned by giving them a subject. Each subject becomes its own classroom for that teacher. The faculty advisor (set on Overview) gets a whole-class view across all subjects.</p>
+        {!b.teacherIds.length && !subjects.length && <p className="text-sm text-stone">No one yet. Add a subject to assign a teacher.</p>}
         <ul className="space-y-1.5">
           {teachers.map((t) => {
-            const on = b.teacherIds.includes(t.userId);
-            if (!full && !on) return null;
             const n = subjects.filter((s) => s.teacherId === t.userId).length;
+            if (!n && b.advisorId !== t.userId && !b.teacherIds.includes(t.userId)) return null;
             return (
               <li key={t.userId}><label className="flex items-center gap-2 text-sm">
-                {full && <input type="checkbox" checked={on} onChange={() => toggle(t.userId)} className="accent-[var(--color-brand)]" />}
                 <span className="flex-1 truncate">{t.name || t.email}</span>
-                {n > 0 && <span className="text-xs text-stone">{n} subject{n > 1 ? "s" : ""}</span>}
+                <span className="text-xs text-stone">{n ? `${n} subject${n > 1 ? "s" : ""}` : "no subject"}</span>
+                {full && !n && b.advisorId !== t.userId && <button onClick={() => toggle(t.userId)} className="text-xs text-stone hover:text-red-700">Remove</button>}
                 {b.advisorId === t.userId && <Badge tone="brand">Advisor</Badge>}
                 <Link href={`/teachers/${t.userId}`} className="text-xs text-stone hover:text-brand">View</Link>
               </label></li>

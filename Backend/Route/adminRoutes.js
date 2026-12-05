@@ -14,7 +14,7 @@ import { sendTeacherInviteEmail } from "../services/emailService.js";
 import { getTeacherPolicy, invalidateTeacherPolicy, seedTeacherRoles } from "../services/teacherPolicy.js";
 import { computeUsage, rangeFrom } from "../services/usageService.js";
 import { currentWorkspace, invalidateWorkspaceCache } from "../services/workspaceContext.js";
-import { syncAssignedClassrooms } from "../services/assignedClasses.js";
+import { syncAssignedClassrooms, subjectOfFiles } from "../services/assignedClasses.js";
 import EvaluationSession from "../evaluation/evaluationSession.js";
 import UserFile from "../models/userFile.js";
 import { model as aiModel } from "./chat/chatbotGraph.js";
@@ -312,14 +312,14 @@ async function teacherBatchQuery(req) {
   const ws = currentWorkspace();
   if (!ws) return null; // Personal workspace has no institution classes
   const uid = String(req.user.userId);
-  return { institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }] };
+  return { institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }, { "subjects.teacherId": uid }] };
 }
 
 router.get("/teacher/batches", wrap(async (req, res) => {
   const q = await teacherBatchQuery(req);
   if (!q) return res.json({ success: true, batches: [], institution: null });
   const batches = await Batch.find(q).select("-students").sort({ name: 1 }).lean();
-  const classroomOf = await syncAssignedClassrooms(q.institutionId, req.user.userId);
+  const rooms = await syncAssignedClassrooms(q.institutionId, req.user.userId);
   const groups = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) } }).select("name members").lean();
   const byId = new Map(groups.map((g) => [String(g._id), g]));
   const inst = await Institution.findById(q.institutionId).select("name teachers").lean();
@@ -330,7 +330,13 @@ router.get("/teacher/batches", wrap(async (req, res) => {
     batches: batches.map((b) => {
       const gs = b.groupIds.map((id) => byId.get(id)).filter(Boolean);
       return {
-        _id: b._id, classroomId: classroomOf.get(String(b._id)) || null, name: b.name, code: b.code, year: b.year, isAdvisor: b.advisorId === String(req.user.userId),
+        _id: b._id,
+        // one entry per subject this teacher teaches here → its classroom
+        teaching: rooms.filter((r) => r.batchId === String(b._id)).map((r) => {
+          const sub = (b.subjects || []).find((x) => String(x._id) === r.subjectId);
+          return { classroomId: r.classroomId, subjectId: r.subjectId, subject: sub?.subject || null, subjectCode: sub?.subjectCode || "", credits: sub?.credits ?? null, hoursPerWeek: sub?.hoursPerWeek ?? null, startDate: sub?.startDate || null, endDate: sub?.endDate || null };
+        }),
+        name: b.name, code: b.code, year: b.year, isAdvisor: b.advisorId === String(req.user.userId),
         advisor: tName.get(b.advisorId) || null, groups: gs.map((g) => ({ _id: g._id, name: g.name, members: g.members.length })),
         studentCount: new Set(gs.flatMap((g) => g.members.map((m) => m.email))).size,
         teachers: b.teacherIds.map((id) => tName.get(id)).filter(Boolean),
@@ -339,11 +345,17 @@ router.get("/teacher/batches", wrap(async (req, res) => {
   });
 }));
 
-router.get("/teacher/batches/:id", wrap(async (req, res) => {
+// Faculty advisor view: the whole class across every subject
+async function advisorBatch(req) {
   const q = await teacherBatchQuery(req);
-  if (!q || !isId(req.params.id)) return fail(res, 404, "Batch not found");
-  const batch = await Batch.findOne({ ...q, _id: req.params.id }).select("name code year advisorId groupIds teacherIds").lean();
-  if (!batch) return fail(res, 404, "Batch not found");
+  if (!q || !isId(req.params.id)) return null;
+  return Batch.findOne({ institutionId: q.institutionId, archived: false, _id: req.params.id, advisorId: String(req.user.userId) })
+    .select("name code year advisorId groupIds teacherIds subjects").lean();
+}
+
+router.get("/teacher/batches/:id", wrap(async (req, res) => {
+  const batch = await advisorBatch(req);
+  if (!batch) return fail(res, 403, "Only the faculty advisor can open the whole-class view");
   const groups = await StudentGroup.find({ _id: { $in: batch.groupIds } }).select("name members").lean();
   const people = new Map();
   const groupsOf = new Map();
@@ -351,18 +363,33 @@ router.get("/teacher/batches/:id", wrap(async (req, res) => {
     if (!people.has(m.email)) people.set(m.email, m.name);
     groupsOf.set(m.email, [...(groupsOf.get(m.email) || []), g.name]);
   }));
-  const [perf, announcements] = await Promise.all([
+  const [perf, announcements, bySub] = await Promise.all([
     batchPerformance({ batch, people }),
     BatchAnnouncement.find({ batchId: batch._id }).sort({ pinned: -1, createdAt: -1 }).limit(20).lean(),
+    subjectBreakdown(batch, people),
   ]);
   res.json({
     success: true,
-    batch: { _id: batch._id, name: batch.name, code: batch.code, year: batch.year, isAdvisor: batch.advisorId === String(req.user.userId) },
+    batch: { _id: batch._id, name: batch.name, code: batch.code, year: batch.year, isAdvisor: true },
     groups: groups.map((g) => ({ _id: g._id, name: g.name, members: g.members.length })),
     ...perf,
-    students: perf.students.map((s) => ({ ...s, groups: groupsOf.get(s.email) || [] })),
+    subjects: bySub.subjects,
+    students: perf.students.map((s) => ({ ...s, groups: groupsOf.get(s.email) || [], bySubject: bySub.perStudent.get(s.email) || {} })),
     announcements,
   });
+}));
+
+// One student across all subjects of the class (faculty advisor)
+router.get("/teacher/batches/:id/students/:email", wrap(async (req, res) => {
+  const batch = await advisorBatch(req);
+  if (!batch) return fail(res, 403, "Only the faculty advisor can see a student across subjects");
+  const email = String(req.params.email || "").toLowerCase();
+  const inClass = await StudentGroup.exists({ _id: { $in: batch.groupIds }, "members.email": email });
+  if (!inClass) return fail(res, 404, "Student not in this class");
+  const people = new Map([[email, ""]]);
+  const bySub = await subjectBreakdown(batch, people, true);
+  const u = await User.findOne({ email }).select("name").lean();
+  res.json({ success: true, student: { email, name: u?.name || "" }, batch: { _id: batch._id, name: batch.name }, subjects: bySub.subjects, sessions: bySub.sessions });
 }));
 
 router.use("/admin", adminContext);
@@ -721,8 +748,8 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
       rows.push(row);
     }
     batch.subjects = rows;
-    // A teacher with a subject is assigned to the class
-    rows.forEach((r) => !batch.teacherIds.includes(r.teacherId) && batch.teacherIds.push(r.teacherId));
+    // Assigned teachers = whoever teaches a subject here (+ the advisor)
+    batch.teacherIds = [...new Set([...rows.map((r) => r.teacherId), ...(batch.advisorId ? [batch.advisorId] : [])])];
   }
   if ("teacherIds" in b && !("subjects" in b)) batch.subjects = (batch.subjects || []).filter((r) => batch.teacherIds.includes(r.teacherId));
   await batch.save();
@@ -1029,7 +1056,7 @@ router.post("/admin/join-requests/decide", can("students.manage"), wrap(async (r
 /* ---------------- Batch performance (viva results) ---------------- */
 
 async function batchEmails(req, id) {
-  const batch = await Batch.findOne({ ...batchScope(req), _id: id }).select("name groupIds").lean();
+  const batch = await Batch.findOne({ ...batchScope(req), _id: id }).select("name groupIds subjects").lean();
   if (!batch) return null;
   const groups = await StudentGroup.find({ _id: { $in: batch.groupIds } }).select("members").lean();
   const people = new Map();
@@ -1078,11 +1105,59 @@ async function batchPerformance(info) {
   };
 }
 
+// Per-subject results for a class (viva sessions mapped to the subject whose doc they used)
+async function subjectBreakdown(batch, people, withSessions = false) {
+  const subjects = batch.subjects || [];
+  const emails = [...people.keys()];
+  const sessions = emails.length ? await EvaluationSession.find({ userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
+    .select("userEmail totalScore maxScore completedAt fileId report.weakTopics").sort({ completedAt: -1 }).limit(5000).lean() : [];
+  const fileIds = [...new Set(sessions.map((x) => String(x.fileId)))].filter(isId);
+  const [subOf, files, tUsers] = await Promise.all([
+    subjectOfFiles(batch, fileIds),
+    withSessions ? UserFile.find({ _id: { $in: fileIds } }).select("fileName").lean() : [],
+    User.find({ _id: { $in: subjects.map((x) => x.teacherId).filter(isId) } }).select("name email").lean(),
+  ]);
+  const tName = new Map(tUsers.map((u) => [String(u._id), u.name || u.email]));
+  const fName = new Map(files.map((f) => [String(f._id), f.fileName]));
+  const agg = new Map(subjects.map((x) => [String(x._id), { sum: 0, n: 0, students: new Set(), weak: {} }]));
+  const perStudent = new Map();
+  const cell = new Map(); // email|sid → {sum,n}
+  for (const x of sessions) {
+    const sid = subOf.get(String(x.fileId));
+    if (!sid || !agg.has(sid)) continue;
+    const pct = Math.round((x.totalScore / x.maxScore) * 100);
+    const a = agg.get(sid); a.sum += pct; a.n++; a.students.add(x.userEmail);
+    (x.report?.weakTopics || []).forEach((t) => (a.weak[t] = (a.weak[t] || 0) + 1));
+    const k = `${x.userEmail}|${sid}`; const c = cell.get(k) || { sum: 0, n: 0 }; c.sum += pct; c.n++; cell.set(k, c);
+  }
+  for (const [k, c] of cell) {
+    const [e, sid] = k.split("|");
+    perStudent.set(e, { ...(perStudent.get(e) || {}), [sid]: Math.round(c.sum / c.n) });
+  }
+  return {
+    perStudent,
+    subjects: subjects.map((x) => {
+      const a = agg.get(String(x._id));
+      return {
+        _id: String(x._id), subject: x.subject, subjectCode: x.subjectCode || "", teacher: tName.get(x.teacherId) || "", teacherId: x.teacherId,
+        credits: x.credits ?? null, hoursPerWeek: x.hoursPerWeek ?? null, startDate: x.startDate || null, endDate: x.endDate || null,
+        vivas: a.n, attempted: a.students.size, avg: a.n ? Math.round(a.sum / a.n) : null,
+        weakTopics: Object.entries(a.weak).sort((p, q) => q[1] - p[1]).slice(0, 3).map(([t]) => t),
+      };
+    }),
+    sessions: withSessions ? sessions.map((x) => ({
+      _id: x._id, subjectId: subOf.get(String(x.fileId)) || null, doc: fName.get(String(x.fileId)) || "Viva",
+      pct: Math.round((x.totalScore / x.maxScore) * 100), completedAt: x.completedAt, weakTopics: x.report?.weakTopics || [],
+    })) : [],
+  };
+}
+
 router.get("/admin/batches/:id/performance", can("batches.view"), wrap(async (req, res) => {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
   const info = await batchEmails(req, req.params.id);
   if (!info) return fail(res, 404, "Batch not found");
-  res.json({ success: true, ...(await batchPerformance(info)) });
+  const [perf, bySub] = await Promise.all([batchPerformance(info), subjectBreakdown(info.batch, info.people)]);
+  res.json({ success: true, ...perf, subjects: bySub.subjects });
 }));
 
 /* ---------------- Batch stream (announcements only) ---------------- */

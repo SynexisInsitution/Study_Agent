@@ -1,51 +1,81 @@
 import StudentGroup from "../models/studentGroup.js";
+import UserFile from "../models/userFile.js";
+import ClassDocAssignment from "../models/classDocAssignment.js";
 import { Batch } from "../models/adminConfig.js";
 
 /**
- * Institution classes (Batch) assigned to a teacher become real classrooms the teacher owns
- * in that institution's workspace (StudentGroup with batchId). The teacher then uses them like
- * any class: docs, vivas, homework, stream. Roster = students of the class's batches, kept in sync.
- * Returns Map(batchId → classroomId).
+ * Institution classes (Batch) → teacher classrooms.
+ * Every subject a teacher teaches in a class (Batch.subjects row) becomes its own classroom the
+ * teacher owns in the institution workspace (StudentGroup with batchId + subjectId): docs, vivas,
+ * homework, stream — scoped to that subject. Roster = the class's batch students, kept in sync.
+ * Being faculty advisor does NOT create a classroom; the advisor gets the cross-subject view.
+ * Returns [{ batchId, subjectId, classroomId }].
  */
 export async function syncAssignedClassrooms(ws, teacherId) {
-  const out = new Map();
+  const out = [];
   if (!ws || !teacherId) return out;
   const uid = String(teacherId), wsId = String(ws);
-  const batches = await Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }] })
-    .select("name code year groupIds subjects").lean();
+  const batches = await Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { "subjects.teacherId": uid }] })
+    .select("name code year groupIds subjects advisorId teacherIds").lean();
   const groups = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds || []) } }).select("members").lean();
   const byId = new Map(groups.map((g) => [String(g._id), g.members || []]));
-  const existing = await StudentGroup.find({ ownerId: uid, workspaceId: wsId, batchId: { $ne: null } }).select("batchId members name").lean();
-  const mine = new Map(existing.map((c) => [c.batchId, c]));
+  const existing = await StudentGroup.find({ ownerId: uid, workspaceId: wsId, batchId: { $ne: null } }).select("batchId subjectId members").lean();
+  const key = (b, s) => `${b}|${s || ""}`;
+  const mine = new Map(existing.map((c) => [key(c.batchId, c.subjectId), c]));
+  const keep = new Set();
 
   for (const b of batches) {
     const bid = String(b._id);
-    const prev = mine.get(bid);
-    const joined = new Map((prev?.members || []).map((m) => [m.email, m.joinedAt]));
-    const roster = new Map();
-    (b.groupIds || []).forEach((id) => (byId.get(String(id)) || []).forEach((m) => {
-      if (!roster.has(m.email)) roster.set(m.email, { name: m.name || "", email: m.email, joinedAt: joined.get(m.email) || new Date() });
-    }));
-    const set = {
-      description: [
-        (b.subjects || []).filter((x) => x.teacherId === uid).map((x) => [x.subject, x.credits != null ? `${x.credits} cr` : ""].filter(Boolean).join(" · ")).join(", "),
-        b.code, b.year,
-      ].filter(Boolean).join(" · "),
-      members: [...roster.values()], linkedGroups: (b.groupIds || []).map(String), archived: false, archivedAt: null,
-    };
-    const filter = { ownerId: uid, workspaceId: wsId, batchId: bid };
-    for (const name of [b.name, `${b.name} (assigned)`, `${b.name} (${bid.slice(-4)})`]) {
-      try {
-        const doc = await StudentGroup.findOneAndUpdate(filter,
-          { $set: { ...set, ...(prev ? {} : { name }) }, $setOnInsert: { kind: "classroom", ...(prev ? {} : {}) } },
-          { upsert: true, returnDocument: "after", projection: { _id: 1 } }).lean();
-        out.set(bid, String(doc._id));
-        break;
-      } catch (e) { if (e?.code !== 11000) throw e; }
+    let rows = (b.subjects || []).filter((s) => s.teacherId === uid);
+    // Legacy: assigned as a teacher (not just advisor) but no subject set yet → one plain classroom
+    if (!rows.length && (b.teacherIds || []).includes(uid) && b.advisorId !== uid) rows = [null];
+    for (const s of rows) {
+      const sid = s ? String(s._id) : null;
+      const k = key(bid, sid);
+      const prev = mine.get(k);
+      const joined = new Map((prev?.members || []).map((m) => [m.email, m.joinedAt]));
+      const roster = new Map();
+      (b.groupIds || []).forEach((id) => (byId.get(String(id)) || []).forEach((m) => {
+        if (!roster.has(m.email)) roster.set(m.email, { name: m.name || "", email: m.email, joinedAt: joined.get(m.email) || new Date() });
+      }));
+      const base = s ? `${b.name} · ${s.subject}` : b.name;
+      const set = {
+        description: [s?.subjectCode, s?.credits != null ? `${s.credits} credits` : "", b.code, b.year].filter(Boolean).join(" · "),
+        members: [...roster.values()], linkedGroups: (b.groupIds || []).map(String), archived: false, archivedAt: null,
+      };
+      for (const name of [base, `${base} (assigned)`, `${base} (${(sid || bid).slice(-4)})`]) {
+        try {
+          const doc = await StudentGroup.findOneAndUpdate({ ownerId: uid, workspaceId: wsId, batchId: bid, subjectId: sid },
+            { $set: { ...set, name }, $setOnInsert: { kind: "classroom" } },
+            { upsert: true, returnDocument: "after", projection: { _id: 1 } }).lean();
+          out.push({ batchId: bid, subjectId: sid, classroomId: String(doc._id) });
+          keep.add(k);
+          break;
+        } catch (e) { if (e?.code !== 11000) throw e; }
+      }
     }
   }
-  // Unassigned / archived classes → archive the mirror (data kept)
-  const gone = existing.filter((c) => !out.has(c.batchId)).map((c) => c._id);
+  const gone = existing.filter((c) => !keep.has(key(c.batchId, c.subjectId))).map((c) => c._id);
   if (gone.length) await StudentGroup.updateMany({ _id: { $in: gone }, workspaceId: wsId }, { $set: { archived: true, archivedAt: new Date() } });
   return out;
+}
+
+/** fileId → subjectId for one class: docs assigned to its subject classrooms, else the owner's only subject. */
+export async function subjectOfFiles(batch, fileIds) {
+  const map = new Map();
+  const subjects = batch.subjects || [];
+  if (!subjects.length || !fileIds.length) return map;
+  const rooms = await StudentGroup.find({ batchId: String(batch._id), subjectId: { $ne: null } }).select("subjectId").lean();
+  const roomSubject = new Map(rooms.map((r) => [String(r._id), r.subjectId]));
+  const assigns = rooms.length ? await ClassDocAssignment.find({ groupId: { $in: [...roomSubject.keys()] }, fileId: { $in: fileIds } }).select("fileId groupId").lean() : [];
+  assigns.forEach((a) => !map.has(a.fileId) && map.set(a.fileId, roomSubject.get(a.groupId)));
+  const rest = fileIds.filter((f) => !map.has(f));
+  if (rest.length) {
+    const owners = await UserFile.find({ _id: { $in: rest } }).select("userId").lean();
+    for (const f of owners) {
+      const own = subjects.filter((s) => s.teacherId === String(f.userId));
+      if (own.length === 1) map.set(String(f._id), String(own[0]._id));
+    }
+  }
+  return map;
 }
