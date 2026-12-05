@@ -1377,7 +1377,7 @@ router.post("/admin/ai/chat", can("dashboard.view"), async (req, res) => {
     send({ type: "status", text: "Writing the answer" });
 
     let answer = "";
-    const stream = await aiModel.stream(msgs, { ...lfConfig({ admin_ai: true }), runName: "admin_ask_synexis" });
+    const stream = await aiModel.stream(msgs, { ...lfConfig({ userId: req.dbUser.email, sessionId: String(chat._id) }), runName: "admin_ask_synexis" });
     for await (const chunk of stream) {
       const t = typeof chunk.content === "string" ? chunk.content : "";
       if (!t) continue;

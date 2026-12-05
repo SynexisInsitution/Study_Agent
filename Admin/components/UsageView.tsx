@@ -11,13 +11,19 @@ export type Unit = {
   id: string; name: string; kind: "classroom" | "batch" | "teacher"; meta: string | null;
   students: number; activeStudents: number; activeRate: number; vivas: number; avgScore: number | null; chats: number; submissions: number;
   vivasRaised?: number; assignmentsCreated?: number; docsUploaded?: number;
+  tokens?: number; cost?: number; teacherTokens?: number;
 };
+type TokSum = { tokens: number; input: number; output: number; cost: number };
 export type Usage = {
   range: { days: number };
   totals: { students: number; activeStudents: number; activeRate: number; vivas: number; avgScore: number | null; chats: number; submissions: number; vivasRaised: number; assignmentsCreated: number; docsUploaded: number };
-  series: { date: string; vivas: number; chats: number; submissions: number; active: number }[];
+  series: { date: string; vivas: number; chats: number; submissions: number; active: number; tokens?: number; teacherTokens?: number; cost?: number }[];
   units: Unit[];
+  tokens?: { available: boolean; reason: string | null; partial: boolean; students: TokSum; teachers: TokSum };
 };
+
+export const fmtTokens = (n?: number) => (n == null ? "—" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)));
+const fmtCost = (c?: number) => (c == null ? "—" : c < 0.01 && c > 0 ? "<$0.01" : `$${c.toFixed(2)}`);
 
 const fmtDay = (d: string, days: number) => { const x = new Date(d); return days > 30 ? x.toLocaleDateString([], { day: "numeric", month: "short" }) : x.toLocaleDateString([], { day: "numeric", month: "short" }); };
 
@@ -27,7 +33,7 @@ export default function UsageView({ url, tabs, unitHref }: { url: string; tabs: 
   const [data, setData] = useState<Usage | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Unit["kind"] | "all">("all");
-  const [sort, setSort] = useState<"activeRate" | "vivas" | "chats" | "name">("activeRate");
+  const [sort, setSort] = useState<"activeRate" | "vivas" | "chats" | "tokens" | "name">("activeRate");
 
   useEffect(() => {
     setData(null);
@@ -44,7 +50,7 @@ export default function UsageView({ url, tabs, unitHref }: { url: string; tabs: 
 
   const rows = useMemo(() => {
     const list = (data?.units || []).filter((u) => tab === "all" || u.kind === tab);
-    return [...list].sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : (b[sort] as number) - (a[sort] as number));
+    return [...list].sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : ((b[sort] as number) || 0) - ((a[sort] as number) || 0));
   }, [data, tab, sort]);
 
   if (error) return <p role="alert" className="rounded-lg border border-brand/40 text-brand px-4 py-3 text-sm">{error}</p>;
@@ -79,6 +85,8 @@ export default function UsageView({ url, tabs, unitHref }: { url: string; tabs: 
             </div>
           )}
 
+          <TokenBlock data={data} labels={chart.labels} />
+
           <div className="grid xl:grid-cols-[1.4fr_1fr] gap-4">
             <div className="card p-5">
               <div className="flex items-center justify-between mb-3">
@@ -108,7 +116,7 @@ export default function UsageView({ url, tabs, unitHref }: { url: string; tabs: 
                 ))}
               </div>
               <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="bg-paper border border-line rounded-lg px-3 py-1.5 text-sm outline-none focus:border-brand">
-                <option value="activeRate">Most active</option><option value="vivas">Most vivas</option><option value="chats">Most AI chats</option><option value="name">Name</option>
+                <option value="activeRate">Most active</option><option value="vivas">Most vivas</option><option value="chats">Most AI chats</option>{data.tokens?.available && <option value="tokens">Most tokens</option>}<option value="name">Name</option>
               </select>
             </div>
             {!rows.length ? <p className="px-5 py-10 text-sm text-stone text-center">Nothing to show yet.</p> : (
@@ -122,6 +130,7 @@ export default function UsageView({ url, tabs, unitHref }: { url: string; tabs: 
                     <th className="px-4 py-3 font-medium text-right">AI chats</th>
                     <th className="px-4 py-3 font-medium text-right">Submissions</th>
                     {rows.some((r) => r.vivasRaised != null) && <th className="px-4 py-3 font-medium text-right">Raised</th>}
+                    {data.tokens?.available && <th className="px-4 py-3 font-medium text-right">Tokens</th>}
                   </tr></thead>
                   <tbody className="divide-y divide-line">
                     {rows.map((u) => {
@@ -130,7 +139,7 @@ export default function UsageView({ url, tabs, unitHref }: { url: string; tabs: 
                         <tr key={u.kind + u.id} className="hover:bg-paper/50">
                           <td className="px-5 py-3">
                             {href ? <Link href={href} className="font-medium hover:text-brand">{u.name}</Link> : <span className="font-medium">{u.name}</span>}
-                            <p className="text-xs text-stone capitalize">{u.kind}{u.kind === "batch" && u.meta ? ` · advisor ${u.meta}` : ""}</p>
+                            <p className="text-xs text-stone capitalize">{u.kind === "batch" ? "class" : u.kind}{u.kind === "batch" && u.meta ? ` · advisor ${u.meta}` : ""}</p>
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-2">
@@ -143,6 +152,11 @@ export default function UsageView({ url, tabs, unitHref }: { url: string; tabs: 
                           <td className="px-4 py-3 text-right font-label">{u.chats}</td>
                           <td className="px-4 py-3 text-right font-label">{u.submissions}</td>
                           {rows.some((r) => r.vivasRaised != null) && <td className="px-4 py-3 text-right font-label">{u.vivasRaised ?? "—"}</td>}
+                          {data.tokens?.available && (
+                            <td className="px-4 py-3 text-right font-label" title={u.teacherTokens != null ? `Students ${fmtTokens(u.tokens)} · Teacher ${fmtTokens(u.teacherTokens)}` : `Cost ${fmtCost(u.cost)}`}>
+                              {fmtTokens((u.tokens || 0) + (u.teacherTokens || 0))}
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -153,6 +167,62 @@ export default function UsageView({ url, tabs, unitHref }: { url: string; tabs: 
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** AI token usage (from Langfuse). Shows a setup note when tracking isn't connected. */
+function TokenBlock({ data, labels }: { data: Usage; labels: string[] }) {
+  const t = data.tokens;
+  if (!t) return null;
+  if (!t.available) {
+    return (
+      <div className="card p-5 flex items-start gap-3">
+        <span className="w-10 h-10 shrink-0 rounded-lg bg-paper border border-line flex items-center justify-center font-label text-xs text-stone">AI</span>
+        <div>
+          <p className="font-label font-semibold">AI token usage isn&apos;t connected</p>
+          <p className="text-sm text-stone mt-0.5">
+            {t.reason === "not_configured"
+              ? "Token and cost tracking comes from Langfuse. Ask your Synexis administrator to connect it; activity numbers below are still accurate."
+              : "Couldn't reach Langfuse right now. Activity numbers below are still accurate."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  const total = t.students.tokens + t.teachers.tokens;
+  return (
+    <div className="grid xl:grid-cols-[1fr_1.4fr] gap-4">
+      <div className="card p-5">
+        <div className="flex items-center justify-between">
+          <h3 className="font-label font-semibold">AI tokens</h3>
+          {t.partial && <span className="text-[11px] text-amber-700">partial — some users not counted</span>}
+        </div>
+        <p className="font-label font-bold text-[32px] leading-none mt-3">{fmtTokens(total)}</p>
+        <p className="text-xs text-stone mt-1">≈ {fmtCost(t.students.cost + t.teachers.cost)} estimated cost</p>
+        <div className="mt-5 space-y-3">
+          {[["Students", t.students, PALETTE[1]], ["Teachers", t.teachers, PALETTE[0]]].map(([label, v, color]) => {
+            const val = v as TokSum;
+            return (
+              <div key={label as string}>
+                <div className="flex justify-between text-xs mb-1"><span className="text-stone">{label as string}</span><span className="font-label">{fmtTokens(val.tokens)} · {fmtCost(val.cost)}</span></div>
+                <div className="h-2 rounded-full bg-line"><div className="h-full rounded-full" style={{ width: `${total ? (val.tokens / total) * 100 : 0}%`, background: color as string }} /></div>
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-stone mt-4">In {fmtTokens(t.students.input + t.teachers.input)} · out {fmtTokens(t.students.output + t.teachers.output)}. From Langfuse; may lag a few minutes.</p>
+      </div>
+      <div className="card p-5">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-label font-semibold">Tokens per day</h3>
+          <Legend items={[{ name: "Students", color: PALETTE[1] }, { name: "Teachers", color: PALETTE[0] }]} />
+        </div>
+        <BarChart labels={labels} series={[
+          { name: "Students", values: data.series.map((d) => d.tokens || 0), color: PALETTE[1] },
+          { name: "Teachers", values: data.series.map((d) => d.teacherTokens || 0), color: PALETTE[0] },
+        ]} height={200} />
+      </div>
     </div>
   );
 }
