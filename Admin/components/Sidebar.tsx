@@ -9,7 +9,7 @@ import { useAdmin, type Permission } from "@/lib/admin";
 import { TOKEN_KEY } from "@/lib/api";
 
 const NAV: { href: string; label: string; icon: typeof Users; perm: Permission }[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard.view" },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard.view" },
   { href: "/students", label: "Students", icon: GraduationCap, perm: "students.view" },
   { href: "/teachers", label: "Teachers", icon: Users, perm: "teachers.view" },
   { href: "/batches", label: "Batches", icon: Layers, perm: "batches.view" },
@@ -50,7 +50,7 @@ export default function Sidebar() {
 
       <nav className="flex-1 overflow-auto p-2 space-y-0.5">
         {NAV.filter((n) => can(n.perm)).map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? path === "/" : path.startsWith(href);
+          const active = path.startsWith(href);
           return (
             <Link
               key={href}
