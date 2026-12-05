@@ -68,7 +68,7 @@ router.post("/", async (req, res) => {
       StudentGroup.updateMany(
         { "members.email": String(email).toLowerCase() },
         { $set: { "members.$[m].name": name } },
-        { arrayFilters: [{ "m.email": String(email).toLowerCase(), $or: [{ "m.name": "" }, { "m.name": null }, { "m.name": { $exists: false } }] }] }
+        { arrayFilters: [{ "m.email": String(email).toLowerCase(), "m.name": { $in: ["", null] } }] } // $in null also matches a missing name
       ).catch((e) => console.warn("[auth] roster name sync:", e.message));
     }
 

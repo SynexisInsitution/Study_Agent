@@ -133,7 +133,7 @@ export default function CreateAssignmentModal() {
             <h2 className="font-semibold">Create viva</h2>
             <p className="text-xs text-stone">{fixedClass
               ? <>For <b className="text-char">{classes?.find((c) => c._id === fixedClass)?.name || "this classroom"}</b> · every student in it</>
-              : "A spoken viva on a doc's topic, for whole classrooms or specific groups."}</p>
+              : "A spoken viva on a doc's topic, for whole classrooms or specific batches."}</p>
           </div>
           <button onClick={() => !busy && setOpen(false)} aria-label="Close" className="p-1.5 rounded-lg text-stone hover:bg-paper cursor-pointer"><X size={16} /></button>
         </header>

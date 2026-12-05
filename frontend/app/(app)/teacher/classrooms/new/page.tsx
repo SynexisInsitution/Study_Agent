@@ -83,7 +83,7 @@ export default function NewClassroomPage() {
         <section className="p-6">
           <div className="flex items-baseline justify-between mb-3">
             <h2 className="font-semibold">Students <span className="text-stone font-normal text-sm">(optional)</span></h2>
-            <span className="text-xs text-stone">Add one or more groups. They stay linked, so group changes sync here.</span>
+            <span className="text-xs text-stone">Add one or more batches. They stay linked, so batch changes sync here.</span>
           </div>
           <StudentPicker groupOnly value={students} onChange={setStudents} />
         </section>

@@ -142,12 +142,12 @@ function GroupMenu({ onAdd }: { onAdd: (members: Member[], source: string, group
     <div ref={box} className="relative flex-1">
       <button type="button" onClick={() => setOpen((o) => !o)}
         className="w-full h-full font-label text-sm rounded-lg bg-char text-paper px-3 py-2.5 inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-90">
-        <UsersRound size={15} /> Add from group <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        <UsersRound size={15} /> Add from batch <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <div className="absolute z-30 right-0 left-0 mt-1.5 card p-1.5 max-h-64 overflow-y-auto shadow-lg animate-[popIn_.12s_ease]">
           {!groups ? <div className="p-3 flex justify-center"><Loader2 size={16} className="animate-spin text-stone" /></div>
-            : !groups.length ? <p className="p-3 text-xs text-stone">No groups yet. <a href="/teacher/students/groups" className="text-rust">Create one →</a></p>
+            : !groups.length ? <p className="p-3 text-xs text-stone">No batches yet. <a href="/teacher/students/groups" className="text-rust">Create one →</a></p>
             : groups.map((g) => (
               <button key={g._id} type="button" onClick={() => pick(g)} disabled={!!loading}
                 className="w-full text-left rounded-md px-3 py-2 text-sm flex items-center gap-2 hover:bg-paper cursor-pointer disabled:opacity-50">
@@ -239,7 +239,7 @@ export default function StudentPicker({ value, onChange, existing = [], onImport
       {groupOnly ? (
         <div className="flex flex-wrap items-center gap-3">
           <div className="w-64"><GroupMenu onAdd={add} /></div>
-          <span className="text-xs text-stone">Students join a classroom through groups. <a href="/teacher/students/groups" className="text-rust hover:underline">Manage groups →</a></span>
+          <span className="text-xs text-stone">Students join a classroom through batches. <a href="/teacher/students/groups" className="text-rust hover:underline">Manage batches →</a></span>
         </div>
       ) : (
       <div className="grid md:grid-cols-[minmax(0,1fr)_220px] gap-3">

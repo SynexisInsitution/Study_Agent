@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  LayoutDashboard, GraduationCap, Layers, Users, MessageSquare, Settings, LogOut, PanelLeftClose, Plus, Search, X, Menu, Hash,
+  LayoutDashboard, GraduationCap, Layers, Users, MessageSquare, Settings, LogOut, PanelLeftClose, Plus, Search, X, Menu,
 } from "lucide-react";
 import api, { TOKEN_KEY } from "@/lib/api";
 import { useAdmin, type Permission } from "@/lib/admin";
@@ -231,7 +231,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   <li key={it._id}>
                     <Link href={href} title={it.name} className={`flex items-center gap-2 px-2.5 py-2 text-sm rounded-md transition-colors ${
                       on ? "bg-brand/10 text-brand font-medium" : "text-char hover:bg-paper"}`}>
-                      {active.id === "chat" && <Hash size={13} className="shrink-0 opacity-60" />}
+                      {active.id === "chat" && <MessageSquare size={13} className="shrink-0 opacity-60" />}
                       <span className="truncate flex-1">{it.name}</span>
                       {it.meta && <span className="font-label text-[11px] text-stone">{it.meta}</span>}
                     </Link>

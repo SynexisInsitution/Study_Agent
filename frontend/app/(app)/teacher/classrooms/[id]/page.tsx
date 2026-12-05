@@ -106,7 +106,7 @@ export default function ClassroomPage() {
         sub={c.description || undefined}
         actions={
           tab === "Students" ? (
-            <button onClick={() => window.dispatchEvent(new Event("open-class-groups"))} className={btn.primary}><UsersRound size={16} /> Edit groups</button>
+            <button onClick={() => window.dispatchEvent(new Event("open-class-groups"))} className={btn.primary}><UsersRound size={16} /> Edit batches</button>
           ) : tab === "Docs" ? (
             <button onClick={() => window.dispatchEvent(new Event("open-class-docs"))} className={btn.primary}><FileText size={16} /> Add docs</button>
           ) : tab === "Stream" ? (
@@ -285,7 +285,7 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
                   onChange={(e) => setGroupFilter(e.target.value)}
                   className="rounded-lg border border-line bg-paper px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer"
                 >
-                  <option value="">All groups</option>
+                  <option value="">All batches</option>
                   {linkedGroups.map((g) => (
                     <option key={g._id} value={g._id}>{g.name}</option>
                   ))}
@@ -302,7 +302,7 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
             <tr className="font-label text-[11px] uppercase tracking-[0.06em] text-stone text-left">
               <th className="font-normal px-4 py-3">Student</th>
               <th className="font-normal px-4 py-3 hidden md:table-cell">Email</th>
-              <th className="font-normal px-4 py-3">Group</th>
+              <th className="font-normal px-4 py-3">Batch</th>
               <th className="font-normal px-4 py-3 hidden sm:table-cell">Avg score</th>
               <th className="font-normal px-4 py-3 hidden lg:table-cell">Coverage</th>
               <th className="font-normal px-4 py-3 hidden lg:table-cell">Vivas · chats</th>
@@ -371,7 +371,7 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
               </tr>
             ))}
             {shown.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone">{c.members.length ? "No match." : "No students yet. Use Edit groups to link a group."}</td></tr>
+              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone">{c.members.length ? "No match." : "No students yet. Use Edit batches to link a batch."}</td></tr>
             )}
           </tbody>
         </table>
@@ -420,7 +420,7 @@ function GroupsCard({ c, reload }: { c: Classroom; reload: () => void }) {
     catch (e) { setMsg(errMsg(e, "Couldn't link group")); } finally { setBusy(""); }
   };
   const unlink = (g: { _id: string; name: string }) => confirm({
-    title: `Unlink ${g.name}?`, message: "Future changes to the group stop syncing to this class. Students already in the class stay.",
+    title: `Unlink ${g.name}?`, message: "Future changes to the batch stop syncing to this class. Students already in the class stay.",
     confirmLabel: "Unlink", tone: "warning", icon: "alert",
     onConfirm: async () => { await classroomApi.unlink(c._id, g._id, false); notifyClassroomsChanged(); reload(); },
   });
@@ -433,12 +433,12 @@ function GroupsCard({ c, reload }: { c: Classroom; reload: () => void }) {
       {dialog}
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="font-semibold flex items-center gap-2"><UsersRound size={16} className="text-[#6b5ca5]" /> Add students by group</h3>
-          <p className="text-xs text-stone mt-0.5">Linked groups stay in sync with this class. <Link href="/teacher/students/groups" className="text-rust hover:underline">Manage groups →</Link></p>
+          <h3 className="font-semibold flex items-center gap-2"><UsersRound size={16} className="text-[#6b5ca5]" /> Add students by batch</h3>
+          <p className="text-xs text-stone mt-0.5">Linked batches stay in sync with this class. <Link href="/teacher/students/groups" className="text-rust hover:underline">Manage batches →</Link></p>
         </div>
       </div>
       {groups === null ? <div className="py-3 flex justify-center"><Loader size={20} /></div>
-        : !groups.length ? <p className="text-sm text-stone">No groups yet. <Link href="/teacher/students/groups" className="text-rust">Create one →</Link></p>
+        : !groups.length ? <p className="text-sm text-stone">No batches yet. <Link href="/teacher/students/groups" className="text-rust">Create one →</Link></p>
         : (
           <>
             {groups.length > 5 && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search groups…" className={`${input} !py-2 text-sm`} />}

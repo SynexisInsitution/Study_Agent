@@ -149,7 +149,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
         title={title}
         sub={sub || `${counts.all ?? 0} students${cls === "all" ? ` across ${classes.length} classrooms` : ` in ${cls}`}${classAvg != null ? ` · class average ${classAvg}%` : ""}`}
         actions={<>
-          <Link href="/teacher/students/groups" className={btn.ghost}>Groups</Link>
+          <Link href="/teacher/students/groups" className={btn.ghost}>Batches</Link>
           <button onClick={() => setAdding(true)} className={btn.primary}><UserPlus size={15} /> Add students</button>
         </>}
       />
@@ -206,7 +206,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
             <thead>
               <tr className="text-xs text-stone text-left border-b border-line">
                 <Th k="name">Student</Th>
-                <th className="font-medium px-4 py-3 hidden lg:table-cell">Classes &amp; groups</th>
+                <th className="font-medium px-4 py-3 hidden lg:table-cell">Classes &amp; batches</th>
                 <th className="font-medium px-4 py-3">Status</th>
                 <Th k="avgScore">Avg score</Th>
                 <Th k="delta" className="hidden md:table-cell">Trend</Th>

@@ -44,24 +44,24 @@ export default function GroupsPage() {
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       <PageHeader
-        crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Students", href: "/teacher/students" }, { label: "Groups" }]}
-        title="Student groups"
-        sub="Reusable lists of students (batches, lab groups, sections). Link a group into any classroom and its members are added and kept in sync."
-        actions={!creating && can("groups.manage") && <button onClick={() => setCreating(true)} className={btn.primary}><Plus size={15} /> New group</button>}
+        crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Students", href: "/teacher/students" }, { label: "Batches" }]}
+        title="My batches"
+        sub="Reusable lists of students (a section, a lab set, a year). Link a batch into any classroom and its members are added and kept in sync."
+        actions={!creating && can("groups.manage") && <button onClick={() => setCreating(true)} className={btn.primary}><Plus size={15} /> New batch</button>}
       />
       {error && <p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>}
 
       {creating && (
         <form onSubmit={create} className="card overflow-hidden">
           <section className="p-6 grid md:grid-cols-2 gap-4 border-b border-line">
-            <label className="block"><span className="block text-xs font-medium text-stone mb-1.5">Group name *</span>
+            <label className="block"><span className="block text-xs font-medium text-stone mb-1.5">Batch name *</span>
               <input required autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Lab batch A" className={input} /></label>
             <label className="block"><span className="block text-xs font-medium text-stone mb-1.5">Description</span>
-              <input maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Who is in this group?" className={input} /></label>
+              <input maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Who is in this batch?" className={input} /></label>
           </section>
           <section className="p-6"><h2 className="font-semibold mb-3">Members</h2><StudentPicker kind="group" value={students} onChange={setStudents} /></section>
           <footer className="px-6 py-4 border-t border-line bg-paper/60 flex justify-end gap-2">
-            <span className="text-xs text-stone mr-auto self-center">Groups don&apos;t send invitations. Students are invited when a group is linked into a classroom.</span>
+            <span className="text-xs text-stone mr-auto self-center">Batches don&apos;t send invitations. Students are invited when a batch is linked into a classroom.</span>
             <button type="button" onClick={() => setCreating(false)} className={btn.ghost}>Cancel</button>
             <button disabled={!name.trim() || busy || students.some((s) => s.status === "checking")} className={btn.primary}>{busy && <Loader size={16} />} Create group{blocked ? ` (${blocked} blocked skipped)` : ""}</button>
           </footer>
@@ -69,8 +69,8 @@ export default function GroupsPage() {
       )}
 
       {!groups.length && !qd && !creating ? (
-        <Empty title="No groups yet">Create a group like <b>Lab batch A</b> once, then link it into any classroom.
-          {can("groups.manage") && <div className="mt-5"><button onClick={() => setCreating(true)} className={btn.primary}><Plus size={15} /> New group</button></div>}</Empty>
+        <Empty title="No batches yet">Create a batch like <b>Lab batch A</b> once, then link it into any classroom.
+          {can("groups.manage") && <div className="mt-5"><button onClick={() => setCreating(true)} className={btn.primary}><Plus size={15} /> New batch</button></div>}</Empty>
       ) : (groups.length > 0 || !!qd) && (
         <>
           <label className="flex items-center gap-2 rounded-lg border border-line bg-paper-2 px-3 py-2 max-w-sm focus-within:border-rust">

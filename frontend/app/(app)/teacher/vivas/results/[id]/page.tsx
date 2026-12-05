@@ -138,7 +138,7 @@ export default function VivaResultsPage() {
                 href={g.kind === "group" ? `/teacher/students/groups/${g._id}` : `/teacher/classrooms/${g._id}`}
                 className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5 hover:underline inline-flex items-center gap-1"
               >
-                {g.kind === "group" ? "Group · " : ""}{g.name}
+                {g.kind === "group" ? "Batch · " : ""}{g.name}
               </Link>
             )) : <span className="text-stone">{rows.length} students</span>}</dd></div>
         </dl>

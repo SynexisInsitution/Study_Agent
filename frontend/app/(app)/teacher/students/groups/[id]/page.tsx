@@ -56,7 +56,7 @@ export default function GroupDetailPage() {
   };
   const unlink = (c: { _id: string; name: string }) => confirm({
     title: `Unlink from ${c.name}?`,
-    message: "Future changes to this group will stop syncing to the classroom. Students already in the class stay.",
+    message: "Future changes to this batch will stop syncing to the classroom. Students already in the class stay.",
     confirmLabel: "Unlink", tone: "warning", icon: "alert",
     onConfirm: async () => { await classroomApi.unlink(c._id, id, false); load(); },
   });
@@ -90,14 +90,14 @@ export default function GroupDetailPage() {
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-5">
       {dialog}
-      <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Students", href: "/teacher/students" }, { label: "Groups", href: "/teacher/students/groups" }, { label: g.name }]}
+      <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Students", href: "/teacher/students" }, { label: "My batches", href: "/teacher/students/groups" }, { label: g.name }]}
         title={g.name} sub={`${g.members.length} students · linked into ${links.length} classroom${links.length === 1 ? "" : "s"}`}
         actions={<button onClick={del} className={btn.danger}><Trash2 size={15} /> Delete</button>} />
 
       <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
         <div className="card overflow-hidden">
           <section className="p-6 grid md:grid-cols-2 gap-4 border-b border-line">
-            <label className="block"><span className="block text-xs font-medium text-stone mb-1.5">Group name</span><input value={name} onChange={(e) => setName(e.target.value)} className={input} /></label>
+            <label className="block"><span className="block text-xs font-medium text-stone mb-1.5">Batch name</span><input value={name} onChange={(e) => setName(e.target.value)} className={input} /></label>
             <label className="block"><span className="block text-xs font-medium text-stone mb-1.5">Description</span><input value={description} onChange={(e) => setDescription(e.target.value)} className={input} /></label>
           </section>
           <section className="p-6 space-y-3">
@@ -119,7 +119,7 @@ export default function GroupDetailPage() {
         <aside className="space-y-4 xl:sticky xl:top-6">
           <section className="card p-5 space-y-3">
             <h3 className="font-semibold flex items-center gap-2"><Link2 size={15} className="text-rust" /> Linked classrooms</h3>
-            <p className="text-xs text-stone">Members added to this group join these classrooms (with an invite). Members removed leave them, unless another linked group still has them.</p>
+            <p className="text-xs text-stone">Members added to this batch join these classrooms (with an invite). Members removed leave them, unless another linked batch still has them.</p>
             {links.length ? (
               <ul className="divide-y divide-line">
                 {links.map((c) => (
@@ -141,7 +141,7 @@ export default function GroupDetailPage() {
               </div>
             )}
             {newClass === null ? (
-              <button onClick={() => { setNewClass(`${g.name} · Class`); setClassErr(""); }} className={`${btn.ghost} w-full justify-center`}><Plus size={14} /> Create a classroom from this group</button>
+              <button onClick={() => { setNewClass(`${g.name} · Class`); setClassErr(""); }} className={`${btn.ghost} w-full justify-center`}><Plus size={14} /> Create a classroom from this batch</button>
             ) : (
               <form onSubmit={toClassroom} className="rounded-xl border border-line bg-paper/60 p-3 space-y-2">
                 <span className="block text-xs font-medium text-stone">New classroom name</span>

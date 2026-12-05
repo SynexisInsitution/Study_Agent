@@ -3,8 +3,10 @@
 import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Mail, Layers, School, UsersRound, GraduationCap, Mic, ClipboardList, FileText, ShieldCheck, Search, Check, X } from "lucide-react";
-import { useGet } from "@/lib/admin";
-import { Card, Spinner, ErrorNote, Empty, Badge, Table, Input, Stat } from "@/components/ui";
+import { useAdmin, useGet, type Batch } from "@/lib/admin";
+import api, { errMsg } from "@/lib/api";
+import { refreshPanel } from "@/components/AdminShell";
+import { Card, Spinner, ErrorNote, Empty, Badge, Table, Input, Stat, Button, Modal } from "@/components/ui";
 
 type Detail = {
   teacher: { userId: string; name: string; email: string; profilePicture: string | null; joinedAt: string; role: { name: string; permissions: string[] } | null };
@@ -28,7 +30,20 @@ type Tab = "batches" | "classes" | "students" | "vivas" | "homework" | "docs";
 
 export default function TeacherDetail({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = use(params);
-  const { data, loading, error } = useGet<Detail>(`/api/admin/teachers/${userId}/detail`);
+  const { data, loading, error, reload } = useGet<Detail>(`/api/admin/teachers/${userId}/detail`);
+  const { can } = useAdmin();
+  const canAssign = can("batches.manage");
+  const allBatches = useGet<{ batches: Batch[] }>(canAssign ? "/api/admin/batches" : null);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const [assignErr, setAssignErr] = useState<string | null>(null);
+  const openAssign = () => { setPicked(new Set((data?.batches || []).map((b) => String(b._id)))); setAssignErr(null); setAssignOpen(true); };
+  const saveAssign = async () => {
+    setSaving(true); setAssignErr(null);
+    try { await api.put(`/api/admin/teachers/${userId}/batches`, { batchIds: [...picked] }); setAssignOpen(false); await reload(); allBatches.reload(); refreshPanel(); }
+    catch (e) { setAssignErr(errMsg(e)); } finally { setSaving(false); }
+  };
   const [tab, setTab] = useState<Tab>("batches");
   const [q, setQ] = useState("");
   const students = useMemo(() => (data?.students || []).filter((s) => !q || s.email.includes(q.toLowerCase()) || s.name.toLowerCase().includes(q.toLowerCase())), [data, q]);
@@ -70,6 +85,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
               <span>Joined institution {d(t.joinedAt)}</span>
             </div>
           </div>
+          {canAssign && <Button onClick={openAssign}><Layers className="size-4" /> Assign to batches</Button>}
         </div>
         {t.role && (
           <div className="flex flex-wrap gap-x-5 gap-y-1.5 mt-5 pt-5 border-t border-line text-xs">
@@ -96,7 +112,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
 
       {tab === "batches" && (
         <Card>
-          {!data.batches.length ? <Empty>Not assigned to any batch. Assign them from a batch&apos;s Overview.</Empty> : (
+          {!data.batches.length ? <Empty>Not assigned to any batch yet.{canAssign && <> <button onClick={openAssign} className="text-brand underline cursor-pointer">Assign to batches</button></>}</Empty> : (
             <Table head={["Batch", "Role in batch", "Groups", "Students"]}>
               {data.batches.map((b) => (
                 <tr key={b._id} className="hover:bg-paper/50">
@@ -217,6 +233,34 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
           )}
         </Card>
       )}
+
+      <Modal open={assignOpen} title={`Assign ${t.name || t.email} to batches`} onClose={() => setAssignOpen(false)}>
+        <p className="text-sm text-stone mb-3">Tick every batch this teacher teaches. They&apos;ll see these batches and their results in the teacher app.</p>
+        <div className="border border-line max-h-[50vh] overflow-auto divide-y divide-line">
+          {allBatches.loading ? <Spinner /> : !allBatches.data?.batches.length ? <Empty>No batches yet — create one under Batches.</Empty> :
+            allBatches.data.batches.map((b) => {
+              const on = picked.has(b._id);
+              const isAdv = b.advisorId === userId;
+              return (
+                <label key={b._id} className="flex items-center gap-3 px-4 py-3 text-sm cursor-pointer hover:bg-paper/50">
+                  <input type="checkbox" checked={on} className="accent-[var(--color-brand)]"
+                    onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(b._id)) n.delete(b._id); else n.add(b._id); return n; })} />
+                  <span className="flex-1 min-w-0"><span className="font-medium">{b.name}</span> <span className="text-xs text-stone">{[b.code, b.year].filter(Boolean).join(" · ")}</span></span>
+                  <span className="text-xs text-stone">{b.studentCount} students</span>
+                  {isAdv && <Badge tone="brand">Advisor</Badge>}
+                </label>
+              );
+            })}
+        </div>
+        {[...(data.batches || [])].some((b) => b.isAdvisor && !picked.has(String(b._id))) && (
+          <p className="text-xs text-amber-700 mt-3">Unticking a batch they advise also removes them as its faculty advisor.</p>
+        )}
+        <ErrorNote>{assignErr}</ErrorNote>
+        <div className="flex justify-end gap-2 mt-4">
+          <Button variant="ghost" onClick={() => setAssignOpen(false)}>Cancel</Button>
+          <Button onClick={saveAssign} loading={saving}>Save · {picked.size} batch{picked.size === 1 ? "" : "es"}</Button>
+        </div>
+      </Modal>
     </>
   );
 }

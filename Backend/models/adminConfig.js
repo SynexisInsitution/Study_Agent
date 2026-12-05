@@ -239,6 +239,21 @@ const teacherCodeSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// "Ask Synexis" — admin AI assistant conversations (separate from staff channels)
+const adminAiChatSchema = new mongoose.Schema(
+  {
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    userId: { type: String, required: true, index: true },
+    title: { type: String, default: "New question", maxlength: 120 },
+    messages: {
+      type: [{ _id: false, role: { type: String, enum: ["user", "assistant"] }, content: String, at: { type: Date, default: Date.now } }],
+      default: [],
+    },
+  },
+  { timestamps: true }
+);
+
+export const AdminAiChat = m("AdminAiChat", adminAiChatSchema);
 export const JoinRequest = m("JoinRequest", joinRequestSchema);
 export const TeacherCode = m("TeacherCode", teacherCodeSchema);
 export const BatchAnnouncement = m("BatchAnnouncement", batchAnnouncementSchema);

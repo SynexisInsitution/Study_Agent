@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Hash, Users, ArrowUp, MessagesSquare } from "lucide-react";
+import { Users, ArrowUp, MessagesSquare, MessageSquare } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useGet } from "@/lib/admin";
 import { refreshPanel } from "@/components/AdminShell";
@@ -49,10 +49,14 @@ function ChatInner() {
         const { data } = await api.get<{ messages: Message[] }>(`/api/admin/channels/${activeId}/messages${q}`);
         if (stop) return;
         setLoadingMsgs(false);
+        setErr(null);
         if (!data.messages.length) return;
         lastAt.current = data.messages[data.messages.length - 1].createdAt;
         setMessages((m) => [...m, ...data.messages.filter((x) => !m.some((y) => y._id === x._id))]);
-      } catch (e) { setErr(errMsg(e)); setLoadingMsgs(false); }
+      } catch {
+        // background refresh: try again on the next tick instead of showing an error
+        if (!stop) setLoadingMsgs(false);
+      }
     };
     tick();
     const t = setInterval(tick, 4000);
@@ -71,7 +75,7 @@ function ChatInner() {
       lastAt.current = data.message.createdAt;
       setMessages((m) => [...m, data.message]);
       refreshPanel();
-    } catch (e) { setErr(errMsg(e)); setText(body); }
+    } catch (e) { setErr(`Couldn't send: ${errMsg(e)}`); setText(body); }
   };
 
   const createChannel = async () => {
@@ -90,7 +94,7 @@ function ChatInner() {
     <div className="-mx-5 lg:-mx-8 -my-6 h-[calc(100dvh-3.5rem)] md:h-[100dvh] flex flex-col bg-paper-2">
       <header className="flex items-center gap-3 px-4 py-3 md:px-6 border-b border-line bg-paper-2 shrink-0">
         <span className="w-9 h-9 rounded-lg bg-brand/10 text-brand grid place-items-center">
-          {active?.kind === "batch" ? <Users size={17} /> : <Hash size={17} />}
+          {active?.kind === "batch" ? <Users size={17} /> : <MessageSquare size={17} />}
         </span>
         <div className="min-w-0">
           <h1 className="text-char font-semibold text-base leading-tight truncate">{active?.name || "Chat"}</h1>
@@ -154,7 +158,7 @@ function ChatInner() {
             value={text}
             onChange={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`; }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder={`Message ${active?.kind === "batch" ? "" : "#"}${active?.name || ""}`}
+            placeholder={`Message ${active?.name || ""}`}
             className="flex-1 bg-transparent resize-none outline-none text-sm py-1.5 max-h-40"
           />
           <button type="button" onClick={send} disabled={!text.trim()} aria-label="Send"
@@ -166,7 +170,7 @@ function ChatInner() {
       </footer>
 
       <Modal open={newOpen} title="New channel" onClose={() => { setNewOpen(false); if (params.get("new")) router.replace("/chat"); }}>
-        <Field label="Channel name"><Input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. exam-cell" /></Field>
+        <Field label="Channel name"><Input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Exam cell" /></Field>
         <div className="flex justify-end gap-2 mt-5">
           <Button variant="ghost" onClick={() => setNewOpen(false)}>Cancel</Button>
           <Button onClick={createChannel} disabled={!newName.trim()}>Create</Button>

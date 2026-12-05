@@ -65,7 +65,7 @@ export default function AddStudentsModal({ open, onClose, onDone, groupId: fixed
           <span className="w-9 h-9 rounded-xl bg-rust/10 text-rust flex items-center justify-center"><UserPlus size={17} /></span>
           <div className="flex-1">
             <h2 className="font-semibold">Add students</h2>
-            <p className="text-xs text-stone">Students are saved into a group. Link the group into classrooms whenever you like.</p>
+            <p className="text-xs text-stone">Students are saved into a batch. Link the batch into classrooms whenever you like.</p>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-paper cursor-pointer" aria-label="Close"><X size={16} /></button>
         </header>
@@ -73,10 +73,10 @@ export default function AddStudentsModal({ open, onClose, onDone, groupId: fixed
         <div className="p-6 space-y-5 overflow-y-auto">
           {!fixedGroup && (
             <div>
-              <span className="block text-xs font-medium text-stone mb-1.5">Add to group</span>
+              <span className="block text-xs font-medium text-stone mb-1.5">Add to batch</span>
               <div className="flex flex-wrap gap-2">
                 <select value={target} onChange={(e) => setTarget(e.target.value)} className="flex-1 min-w-[220px] rounded-lg border border-line bg-paper-2 px-3 py-2.5 text-sm outline-none focus:border-rust cursor-pointer">
-                  <option value="__new">+ New group…</option>
+                  <option value="__new">+ New batch…</option>
                   {groups && groups.length > 0 && (
                     <optgroup label={`Your groups (${groups.length})`}>
                       {groups.map((g) => <option key={g._id} value={g._id}>{g.name} · {g.memberCount} students</option>)}
@@ -93,7 +93,7 @@ export default function AddStudentsModal({ open, onClose, onDone, groupId: fixed
         </div>
 
         <footer className="px-6 py-4 border-t border-line bg-paper/60 flex items-center gap-2">
-          <Link href="/teacher/students/groups" onClick={onClose} className="text-xs text-stone hover:text-rust inline-flex items-center gap-1 mr-auto"><UsersRound size={12} /> Manage groups</Link>
+          <Link href="/teacher/students/groups" onClick={onClose} className="text-xs text-stone hover:text-rust inline-flex items-center gap-1 mr-auto"><UsersRound size={12} /> Manage batches</Link>
           <button onClick={onClose} className={btn.ghost}>Cancel</button>
           <button onClick={save} disabled={!ok.length || busy || students.some((s) => s.status === "checking") || (target === "__new" && !newName.trim())} className={btn.primary}>
             {busy && <Loader size={16} />} Add {ok.length || ""} student{ok.length === 1 ? "" : "s"}{blocked ? ` (${blocked} blocked skipped)` : ""}

@@ -98,9 +98,9 @@ export default function AssignmentsPage() {
       {error && <p className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <select value={cls} onChange={(e) => setCls(e.target.value)} className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
-          <option value="">All classrooms & groups</option>
+          <option value="">All classrooms & batches</option>
           {[...(paged.extra?.targets || [])].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)).map((t) => (
-            <option key={t._id} value={t._id}>{t.kind === "group" ? "Group · " : ""}{t.name}</option>
+            <option key={t._id} value={t._id}>{t.kind === "group" ? "Batch · " : ""}{t.name}</option>
           ))}
         </select>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search assignments…" className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust w-64" />

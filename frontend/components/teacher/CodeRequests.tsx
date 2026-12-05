@@ -69,7 +69,7 @@ export default function CodeRequests() {
         <div>
           <p className={`${mono} text-[11px] uppercase tracking-[0.18em] text-stone`}>Your join code</p>
           <p className={`${mono} text-3xl font-bold tracking-[0.25em] mt-1`}>{code || "······"}</p>
-          <p className="text-xs text-stone mt-1">Share it with students — they enter it in Synexis to ask to join you. You choose the classroom or group when you approve.</p>
+          <p className="text-xs text-stone mt-1">Share it with students — they enter it in Synexis to ask to join you. You choose the classroom or batch when you approve.</p>
         </div>
         <div className="flex gap-2">
           <button onClick={copy} className={`${mono} inline-flex items-center gap-2 card px-4 py-2.5 text-sm hover:border-rust hover:text-rust cursor-pointer`}>

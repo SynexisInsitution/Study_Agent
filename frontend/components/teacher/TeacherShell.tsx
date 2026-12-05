@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
-  LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays, Radio, MessageSquare, Trash2, Pencil, Check,
+  LogOut, PanelLeftClose, Plus, Layers, Search, X, Menu, CalendarDays, Radio, MessageSquare, Trash2, Pencil, Check,
 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { LogoMark } from "@/components/brand/Logo";
@@ -52,6 +52,10 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
+    id: "batches", label: "Batches", Icon: Layers, base: `${T}/batches`,
+    groups: [{ links: [{ label: "Assigned batches", href: `${T}/batches` }] }],
+  },
+  {
     id: "docs", label: "Docs", Icon: FileText, base: `${T}/docs`,
     action: { label: "Upload doc", href: `${T}/docs/upload` },
     groups: [
@@ -67,7 +71,7 @@ export const SECTIONS: Section[] = [
         { label: "All students", href: `${T}/students` },
         { label: "Needs help", href: `${T}/students/needs-help` },
         { label: "Inactive", href: `${T}/students/inactive` },
-        { label: "Groups", href: `${T}/students/groups` },
+        { label: "My batches", href: `${T}/students/groups` },
         { label: "Join requests", href: `${T}/students/requests` },
         { label: "Compare", href: `${T}/students/compare` },
       ] },
@@ -296,7 +300,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
           : <LogoMark size={28} />}
       </Link>
       <ul className="flex-1 w-full flex flex-col items-center overflow-y-auto [scrollbar-width:none]">
-        {SECTIONS.map((s) => {
+        {SECTIONS.filter((s) => s.id !== "batches" || !policy.independent).map((s) => {
           const on = s.id === active.id;
           return (
             <li key={s.id} className="w-full px-2">
