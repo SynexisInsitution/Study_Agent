@@ -409,7 +409,7 @@ router.get("/teacher/teachers/:userId/profile", wrap(async (req, res) => {
       email: user?.email || entry.email || "",
       profilePicture: user?.profilePicture || null,
       joinedAt: entry.addedAt || user?.createdAt || null,
-      roleName: roleDoc?.name || "Teacher",
+      roleName: roleDoc?.name === "Restricted teacher" ? "Subject teacher" : (roleDoc?.name || "Teacher"),
     },
     subjects,
     advising,
@@ -794,6 +794,7 @@ router.post("/admin/batches", can("batches.manage"), wrap(async (req, res) => {
     teacherIds: [...new Set([...teacherIds.filter((t) => valid.has(t)), ...(advisorId ? [advisorId] : [])])],
     advisorId, groupIds: await validGroupIds(req, groupIds),
   });
+  await Promise.all((batch.teacherIds || []).map((tid) => syncAssignedClassrooms(req.admin.institutionId, tid)));
   res.status(201).json({ success: true, batch });
 }));
 
@@ -829,7 +830,10 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
     batch.teacherIds = [...new Set([...rows.map((r) => r.teacherId), ...(batch.advisorId ? [batch.advisorId] : [])])];
   }
   if ("teacherIds" in b && !("subjects" in b)) batch.subjects = (batch.subjects || []).filter((r) => batch.teacherIds.includes(r.teacherId));
+  const prevTeachers = new Set(batch.teacherIds || []);
   await batch.save();
+  const syncTeachers = [...new Set([...prevTeachers, ...(batch.teacherIds || [])])];
+  await Promise.all(syncTeachers.map((tid) => syncAssignedClassrooms(req.admin.institutionId, tid)));
   const [out] = await withGroups([batch.toObject()]);
   delete out.students;
   res.json({ success: true, batch: out });
@@ -1024,6 +1028,7 @@ router.put("/admin/teachers/:userId/batches", can("batches.manage"), wrap(async 
     } else return null;
     return b.save();
   }));
+  await syncAssignedClassrooms(req.admin.institutionId, uid);
   res.json({ success: true });
 }));
 

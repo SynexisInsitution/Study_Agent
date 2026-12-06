@@ -39,7 +39,11 @@ export default function WorkspaceSwitcher({ mode = "teacher" }: { mode?: "teache
     api.get(url).then((r) => {
       setList(r.data.workspaces);
       // removed from an institution (or stale id) → backend fell back to Personal; follow it
-      if (r.data.current !== current) { try { localStorage.setItem(WS_KEY, r.data.current); } catch {} }
+      if (r.data.current !== current) {
+        try { localStorage.setItem(WS_KEY, r.data.current); } catch {}
+        window.dispatchEvent(new Event("synexis:student-changed"));
+        window.dispatchEvent(new Event("synexis:classrooms-changed"));
+      }
     }).catch(() => setList([]));
   }, [current, url]);
 

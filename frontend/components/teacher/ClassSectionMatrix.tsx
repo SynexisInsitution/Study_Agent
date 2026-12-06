@@ -85,50 +85,49 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
   return (
     <>
       {dialog}
-      {!d.sectionStats.total ? (
-        <Empty title="Split this doc into sections first">
-          Sections are page ranges (e.g. Chapter 1: pp. 1–14).
-          <div className="mt-5"><Link href={`/access/${id}?view=sections`} className={btn.primary}><Settings2 size={15} /> Create sections</Link></div>
-        </Empty>
-      ) : (
-        <section className="card overflow-hidden">
-          <header className="px-5 py-4 border-b border-line flex flex-wrap items-center gap-3">
-            <h3 className="font-semibold flex-1">Assigned classrooms ({columns.length})</h3>
-            <AssignMenu classes={d.classrooms} assigned={new Set(columns.map((x) => x._id))} onPick={assignTo} />
-            <button onClick={sync} title="Re-apply after roster changes" className={btn.ghost}><RefreshCw size={14} /> Sync</button>
-          </header>
-          {!columns.length ? (
-            <div className="p-8 text-center text-sm text-stone">
-              {d.classrooms.length
-                ? <>Not assigned to any classroom yet. Use <b className="text-char">Assign to a classroom</b> above.</>
-                : <>You don&apos;t have any classrooms yet. <Link href="/teacher/classrooms/new" className="text-rust font-medium hover:underline">Create a classroom →</Link></>}
-            </div>
-          ) : (
-            <table className="w-full text-sm">
-              <thead className="bg-paper/60 text-left text-[11px] font-label text-stone uppercase tracking-wide">
-                <tr><th className="px-5 py-2.5 font-normal">Classroom</th><th className="px-5 py-2.5 font-normal">Assigned on</th><th className="w-12" /></tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {columns.map((c) => (
-                  <tr key={c._id}>
-                    <td className="px-5 py-3">
-                      <Link href={`/teacher/classrooms/${c._id}`} className="font-medium hover:text-rust">{c.name}</Link>
-                      {c.archived && <span className="ml-2 text-[10px] font-label text-stone">archived</span>}
-                    </td>
-                    <td className="px-5 py-3 text-stone">
-                      {saving === c._id ? <Loader2 size={14} className="animate-spin" /> : c.at ? new Date(c.at).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—"}
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      <button onClick={() => unassign(c)} title="Unassign" className="p-1.5 rounded-md text-stone hover:text-rust hover:bg-paper cursor-pointer"><Trash2 size={14} /></button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {msg && <p className="px-5 py-3 border-t border-line text-xs text-stone">{msg}</p>}
-        </section>
-      )}
+      <section className="card overflow-hidden">
+        <header className="px-5 py-4 border-b border-line flex flex-wrap items-center gap-3">
+          <h3 className="font-semibold flex-1">Assigned classrooms ({columns.length})</h3>
+          <AssignMenu classes={d.classrooms} assigned={new Set(columns.map((x) => x._id))} onPick={assignTo} />
+          <button onClick={sync} title="Re-apply after roster changes" className={btn.ghost}><RefreshCw size={14} /> Sync</button>
+        </header>
+        {!d.sectionStats.total && columns.length > 0 && (
+          <div className="px-5 py-2.5 border-b border-line bg-paper/60 flex flex-wrap items-center justify-between gap-2 text-xs text-stone">
+            <span>No sections created yet — create or import sections so students can chat or read this doc.</span>
+            <Link href={`/access/${id}?view=sections`} className="text-rust font-medium hover:underline">Manage sections →</Link>
+          </div>
+        )}
+        {!columns.length ? (
+          <div className="p-8 text-center text-sm text-stone">
+            {d.classrooms.length
+              ? <>Not assigned to any classroom yet. Use <b className="text-char">Assign to a classroom</b> above.</>
+              : <>You don&apos;t have any classrooms yet. <Link href="/teacher/classrooms/new" className="text-rust font-medium hover:underline">Create a classroom →</Link></>}
+          </div>
+        ) : (
+          <table className="w-full text-sm">
+            <thead className="bg-paper/60 text-left text-[11px] font-label text-stone uppercase tracking-wide">
+              <tr><th className="px-5 py-2.5 font-normal">Classroom</th><th className="px-5 py-2.5 font-normal">Assigned on</th><th className="w-12" /></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {columns.map((c) => (
+                <tr key={c._id}>
+                  <td className="px-5 py-3">
+                    <Link href={`/teacher/classrooms/${c._id}`} className="font-medium hover:text-rust">{c.name}</Link>
+                    {c.archived && <span className="ml-2 text-[10px] font-label text-stone">archived</span>}
+                  </td>
+                  <td className="px-5 py-3 text-stone">
+                    {saving === c._id ? <Loader2 size={14} className="animate-spin" /> : c.at ? new Date(c.at).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—"}
+                  </td>
+                  <td className="px-3 py-3 text-right">
+                    <button onClick={() => unassign(c)} title="Unassign" className="p-1.5 rounded-md text-stone hover:text-rust hover:bg-paper cursor-pointer"><Trash2 size={14} /></button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {msg && <p className="px-5 py-3 border-t border-line text-xs text-stone">{msg}</p>}
+      </section>
     </>
   );
 }

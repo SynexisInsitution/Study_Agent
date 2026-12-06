@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FileText, Upload, Search, School, Layers, Users, Loader2, AlertTriangle } from "lucide-react";
+import { FileText, Upload, Search, School, Layers, Users, Loader2, AlertTriangle, Trash2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { useServerPage } from "@/components/ui/Pager";
+import { useConfirm } from "./ConfirmDialog";
 import { PageHeader, Empty, errMsg, btn } from "./classrooms";
 
 export type DocRow = {
@@ -24,6 +25,7 @@ export function DocStatus({ d }: { d: Pick<DocRow, "sections" | "parsed" | "pars
 }
 
 export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly?: boolean }) {
+  const [confirm, confirmDialog] = useConfirm();
   const [classes, setClasses] = useState<{ _id: string; name: string; students: number }[]>([]);
   const [q, setQ] = useState("");
   const [qd, setQd] = useState("");
@@ -83,7 +85,33 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
                   <p className="font-semibold truncate group-hover:text-rust" title={d.fileName}>{d.fileName}</p>
                   <p className="text-xs text-stone mt-0.5">Uploaded {new Date(d.uploadedAt).toLocaleDateString()}{d.fileSize ? ` · ${fmtSize(d.fileSize)}` : ""}</p>
                 </div>
-                <DocStatus d={d} />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <DocStatus d={d} />
+                  <button
+                    type="button"
+                    title="Delete doc"
+                    aria-label={`Delete ${d.fileName}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      confirm({
+                        title: `Delete “${d.fileName}”?`,
+                        message: "This document and its sections/topics will be permanently deleted.",
+                        confirmLabel: "Delete doc",
+                        tone: "danger",
+                        icon: "delete",
+                        onConfirm: async () => {
+                          await api.delete(`/api/files/${d._id}`);
+                          reload();
+                          window.dispatchEvent(new Event("synexis:docs-changed"));
+                        },
+                      });
+                    }}
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-stone hover:bg-paper hover:text-rust transition-colors cursor-pointer"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-3 gap-2 mt-4 text-center">
                 {[[Layers, d.sections, "sections"], [FileText, d.topics, "topics"], [Users, d.students, "students"]].map(([I, v, l], i) => {
@@ -110,6 +138,7 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
         {paged.pager}
         </>
       )}
+      {confirmDialog}
     </div>
   );
 }

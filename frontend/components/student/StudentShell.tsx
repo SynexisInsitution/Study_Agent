@@ -6,12 +6,11 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, School, FileText, Award, CalendarDays, Bell, Check, X, CheckCheck,
   LogOut, PanelLeftClose, Search, Menu, Mail, UserMinus, Mic, MessageSquare, Plus,
-  BookOpen, ChevronRight, ChevronDown, Pencil, Trash2,
+  BookOpen, ChevronRight, ChevronDown, Pencil, Trash2, Settings,
 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { LogoMark, Loader } from "@/components/brand/Logo";
 import ThemeToggle from "@/components/landing/ThemeToggle";
-import WorkspaceSwitcher from "@/components/teacher/WorkspaceSwitcher";
 
 export const STUDENT_CHANGED = "synexis:student-changed";
 
@@ -91,6 +90,13 @@ export const STUDENT_SECTIONS: Section[] = [
     label: "Calendar",
     Icon: CalendarDays,
     base: `${S}/calendar`,
+    groups: [],
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    Icon: Settings,
+    base: `${S}/settings`,
     groups: [],
   },
 ];
@@ -409,7 +415,6 @@ export default function StudentShell({ children }: { children: React.ReactNode }
 
   const panel = (
     <aside aria-label={`${active.label} navigation`} className="w-[248px] shrink-0 h-full flex flex-col bg-paper-2 border-r border-line">
-      <div className="pb-3 border-b border-line"><WorkspaceSwitcher mode="student" /></div>
       <div className="h-14 px-4 flex items-center justify-between border-b border-line">
         <h2 className="font-label font-bold text-base">{active.label}</h2>
         <div className="flex items-center gap-1">

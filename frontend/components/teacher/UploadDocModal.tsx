@@ -65,17 +65,10 @@ export default function UploadDocModal() {
       const fid: string = data.file._id;
       if (picked.size) {
         setStep("Assigning to classrooms…");
-        // A class gets a doc section by section — create one covering the whole PDF if none exist yet
-        let { data: doc } = await api.get(`/api/teacher/docs/${fid}`);
-        if (!doc.sections?.length) {
-          const pages = data.totalPages || doc.doc?.pages || 1;
-          await api.post(`/api/access/${fid}/sections`, { title: "Full document", pageStart: 1, pageEnd: pages });
-          doc = (await api.get(`/api/teacher/docs/${fid}`)).data;
-        }
-        const sections = doc.sections.map((x: { _id: string }) => ({ sectionId: x._id, mode: "assign" }));
-        for (const cid of picked) await api.put(`/api/teacher/docs/${fid}/classes/${cid}`, { sections });
+        for (const cid of picked) await api.put(`/api/teacher/docs/${fid}/classes/${cid}`, { sections: [] });
       }
       notifyClassroomsChanged();
+      window.dispatchEvent(new Event("synexis:docs-changed"));
       setOpen(false);
       router.push(`/teacher/docs/${fid}?new=1`);
     } catch (e) {
@@ -123,7 +116,7 @@ export default function UploadDocModal() {
 
           <div>
             <p className="text-sm font-medium mb-1">Assign to classroom <span className="text-stone font-normal text-xs">(optional)</span></p>
-            <p className="text-xs text-stone mb-2">Students in these classes get the whole doc. Split it into sections later if you like.</p>
+            <p className="text-xs text-stone mb-2">Links this doc to the selected classes. Manage sections and access on the doc page.</p>
             {classes === null ? <div className="py-3 flex justify-center"><Loader size={18} /></div>
               : !classes.length ? <p className="text-xs text-stone">No classrooms yet.</p>
               : (

@@ -16,11 +16,14 @@ export const invalidateTeacherPolicy = (userId) => {
 };
 
 export async function seedTeacherRoles(institutionId) {
-  const have = await AdminRole.find({ institutionId, scope: "teacher" }).select("key").lean();
+  const have = await AdminRole.find({ institutionId, scope: "teacher" }).select("key name").lean();
   const keys = new Set(have.map((r) => r.key));
   const missing = TEACHER_ROLES.filter((r) => !keys.has(r.key));
   if (missing.length)
     await AdminRole.insertMany(missing.map((r) => ({ ...r, institutionId, system: true, scope: "teacher" })), { ordered: false }).catch(() => {});
+  if (have.some((r) => r.key === "restricted_teacher" && r.name === "Restricted teacher")) {
+    await AdminRole.updateOne({ institutionId, scope: "teacher", key: "restricted_teacher", name: "Restricted teacher" }, { $set: { name: "Subject teacher" } }).catch(() => {});
+  }
 }
 
 /**

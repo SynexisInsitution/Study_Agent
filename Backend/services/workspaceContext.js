@@ -79,11 +79,9 @@ export async function workspaceContext(req, res, next) {
   });
 }
 
-/** Extra filter for a student's class lists: {} for "all", else that workspace's classes. */
+/** Students see all their classes together (distinguished by institution/teacher badge). */
 export function studentClassFilter() {
-  const sw = als.getStore()?.studentWs;
-  if (!sw || sw === "all") return {};
-  return { workspaceId: sw === "personal" ? null : sw };
+  return {};
 }
 
 /** Run code inside a given workspace (scripts, background work). */

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { School, Users, FileText, Mic, ArrowRight } from "lucide-react";
+import { School, Users, FileText, Mic, ArrowRight, Building2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { STUDENT_CHANGED } from "@/components/student/StudentShell";
@@ -13,6 +13,7 @@ type Classroom = {
   name: string;
   description: string;
   teacher: string;
+  institution?: string | null;
   students: number;
   docsCount: number;
   assignmentsCount: number;
@@ -79,7 +80,15 @@ export default function StudentClassroomsPage() {
             return (
             <Link key={c._id} href={`/student/classrooms/${latest._id}`} className="card overflow-hidden hover:border-rust/40 transition group flex flex-col">
               <div className="h-24 px-5 py-4 text-white flex flex-col justify-between" style={{ background: `linear-gradient(135deg, ${COLORS[i % COLORS.length]}, ${COLORS[i % COLORS.length]}cc)` }}>
-                <p className="font-semibold text-lg truncate group-hover:underline">{c.name}</p>
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <p className="font-semibold text-lg truncate group-hover:underline">{c.name}</p>
+                  {c.institution && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-medium shrink-0 max-w-[45%]" title={c.institution}>
+                      <Building2 size={10} className="shrink-0" />
+                      <span className="truncate">{c.institution}</span>
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs opacity-90 truncate">
                   {c.teacher}
                   {c.rounds.length > 1 ? <span className="ml-2 font-label rounded-full bg-white/20 px-2 py-0.5">Round {latest.round}</span> : null}

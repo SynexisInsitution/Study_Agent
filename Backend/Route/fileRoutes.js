@@ -108,6 +108,7 @@ router.post("/files/upload", upload.single("file"), async (req, res) => {
 
       const userFile = await UserFile.create({
         userId,
+        workspaceId: req.workspace ?? null,
         fileName: dynamicFileName,
         s3Key: existingFile.s3Key, // Reuse S3 key (same bytes)
         fileSize: req.file.size,
@@ -148,6 +149,7 @@ router.post("/files/upload", upload.single("file"), async (req, res) => {
     const totalPages = await getPdfPageCount(req.file.buffer);
     const userFile = await UserFile.create({
       userId,
+      workspaceId: req.workspace ?? null,
       fileName: dynamicFileName,
       s3Key: key,
       fileSize: req.file.size,

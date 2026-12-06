@@ -666,4 +666,35 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
                 </div>
               </div>
               <button
-                type="b
+                type="button"
+                disabled={deletingDoc}
+                onClick={() => setDeleteDocTarget(null)}
+                className="rounded-lg p-1 text-stone hover:text-char hover:bg-paper cursor-pointer disabled:opacity-40"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deletingDoc}
+                onClick={() => setDeleteDocTarget(null)}
+                className="font-label text-xs rounded-lg border border-line bg-paper px-3.5 py-2 hover:border-char cursor-pointer disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingDoc}
+                onClick={confirmDeleteDoc}
+                className="font-label text-xs rounded-lg bg-rust text-white px-3.5 py-2 hover:opacity-90 cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+              >
+                {deletingDoc ? "Deleting…" : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

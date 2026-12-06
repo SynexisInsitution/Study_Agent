@@ -48,7 +48,7 @@ export const TEACHER_PERMISSIONS = [
 export const TEACHER_ROLES = [
   { key: "teacher", name: "Teacher", description: "Creates classrooms and groups; students join classrooms through groups.",
     permissions: ["classrooms.create", "classrooms.delete", "groups.manage", "students.external"] },
-  { key: "restricted_teacher", name: "Restricted teacher", description: "Teaches assigned classrooms; can only use students from the institution list.",
+  { key: "restricted_teacher", name: "Subject teacher", description: "Teaches assigned classrooms; can only use students from the institution list.",
     permissions: ["groups.manage"] },
 ];
 

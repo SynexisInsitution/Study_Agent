@@ -15,6 +15,7 @@ import { Homework, HomeworkSubmission } from "../models/homework.js";
 import Announcement from "../models/announcement.js";
 import ClassEvent from "../models/classEvent.js";
 import StreamComment from "../models/streamComment.js";
+import { Institution } from "../models/institution.js";
 import { ROUNDS_ENABLED, roundsVisibleFilter } from "../services/features.js";
 
 const router = express.Router();
@@ -78,9 +79,11 @@ router.get("/student/overview", async (req, res) => {
     const classes = await joinedClassrooms(email);
     const classIds = classes.map((c) => String(c._id));
     const ownerIds = [...new Set(classes.map((c) => c.ownerId).filter(isId))];
+    const wsIds = [...new Set(classes.map((c) => c.workspaceId).filter(isId))];
 
-    const [owners, docAssigns, hwList, vivaList, grants] = await Promise.all([
+    const [owners, insts, docAssigns, hwList, vivaList, grants] = await Promise.all([
       User.find({ _id: { $in: ownerIds } }).select("name profilePicture").lean(),
+      wsIds.length ? Institution.find({ _id: { $in: wsIds } }).select("name").lean() : [],
       ClassDocAssignment.find({ groupId: { $in: classIds } }).lean(),
       Homework.find(assignedFilter(email, classes)).sort({ dueAt: 1, createdAt: -1 }).lean(),
       VivaAssignment.find(assignedFilter(email, classes)).sort({ dueAt: 1, createdAt: -1 }).lean(),
@@ -101,6 +104,7 @@ router.get("/student/overview", async (req, res) => {
     ]);
 
     const ownerBy = Object.fromEntries(owners.map((o) => [String(o._id), o]));
+    const instBy = Object.fromEntries(insts.map((i) => [String(i._id), i.name]));
     const fileBy = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
     const subByHw = Object.fromEntries(hwSubs.map((s) => [String(s.homeworkId), s]));
     const classNameBy = Object.fromEntries(classes.map((c) => [String(c._id), c.name]));
@@ -189,6 +193,7 @@ router.get("/student/overview", async (req, res) => {
         description: c.description || "",
         teacher: ownerBy[c.ownerId]?.name || "Teacher",
         teacherPicture: ownerBy[c.ownerId]?.profilePicture || null,
+        institution: (c.workspaceId && instBy[String(c.workspaceId)]) || null,
         students: c.members.length,
         docsCount: clsDocs.length,
         assignmentsCount: clsAssigns.length,
