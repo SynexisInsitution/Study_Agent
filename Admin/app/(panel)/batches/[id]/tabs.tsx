@@ -233,7 +233,7 @@ export function TeachersTab({ b, teachers, full, patch }: {
                 {subjects.map((s, i) => (
                   <tr key={s._id || i} className="hover:bg-paper/50">
                     <td className="px-5 py-3"><p className="font-medium">{s.subject}</p>{s.subjectCode && <p className="text-xs text-stone">{s.subjectCode}</p>}</td>
-                    <td className="px-3 py-3"><Link href={`/teachers/${s.teacherId}`} className="hover:text-brand">{nameOf(s.teacherId)}</Link>{b.advisorId === s.teacherId && <span className="ml-1.5"><Badge tone="brand">Advisor</Badge></span>}</td>
+                    <td className="px-3 py-3"><Link href={`/teachers/${s.teacherId}`} className="hover:text-brand hover:underline font-medium">{nameOf(s.teacherId)}</Link>{b.advisorId === s.teacherId && <span className="ml-1.5"><Badge tone="brand">Advisor</Badge></span>}</td>
                     <td className="px-3 py-3 tabular-nums">{s.credits ?? "—"}</td>
                     <td className="px-3 py-3 tabular-nums">{s.hoursPerWeek ?? "—"}</td>
                     <td className="px-3 py-3 text-xs">{s.startDate || s.endDate ? <>{fmt(s.startDate) || "?"} – {fmt(s.endDate) || "?"}{weeks(s.startDate, s.endDate) && <span className="text-stone"> · {weeks(s.startDate, s.endDate)} wk</span>}</> : <span className="text-stone">—</span>}</td>
@@ -258,39 +258,46 @@ export function TeachersTab({ b, teachers, full, patch }: {
             const n = subjects.filter((s) => s.teacherId === t.userId).length;
             if (!n && b.advisorId !== t.userId && !b.teacherIds.includes(t.userId)) return null;
             return (
-              <li key={t.userId}><label className="flex items-center gap-2 text-sm">
-                <span className="flex-1 truncate">{t.name || t.email}</span>
+              <li key={t.userId}><div className="flex items-center gap-2 text-sm">
+                <Link href={`/teachers/${t.userId}`} className="flex-1 truncate hover:text-brand hover:underline font-medium">{t.name || t.email}</Link>
                 <span className="text-xs text-stone">{n ? `${n} subject${n > 1 ? "s" : ""}` : "no subject"}</span>
-                {full && !n && b.advisorId !== t.userId && <button onClick={() => toggle(t.userId)} className="text-xs text-stone hover:text-red-700">Remove</button>}
+                {full && !n && b.advisorId !== t.userId && <button onClick={() => toggle(t.userId)} className="text-xs text-stone hover:text-red-700 cursor-pointer">Remove</button>}
                 {b.advisorId === t.userId && <Badge tone="brand">Advisor</Badge>}
                 <Link href={`/teachers/${t.userId}`} className="text-xs text-stone hover:text-brand">View</Link>
-              </label></li>
+              </div></li>
             );
           })}
         </ul>
       </Card>
 
       <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.i == null ? "Add subject" : "Edit subject"}>
-        {r && <div className="space-y-3">
-          <div className="grid grid-cols-3 gap-2">
-            <div className="col-span-2"><Field label="Subject"><Input value={r.subject} onChange={(e) => set({ subject: e.target.value })} placeholder="Data Structures" autoFocus /></Field></div>
-            <Field label="Code"><Input value={r.subjectCode} onChange={(e) => set({ subjectCode: e.target.value })} placeholder="CS201" /></Field>
-          </div>
-          <Field label="Teacher"><Select value={r.teacherId} onChange={(e) => set({ teacherId: e.target.value })}>
-            {teachers.map((t) => <option key={t.userId} value={t.userId}>{t.name || t.email}</option>)}
-          </Select></Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="Credits"><Input type="number" min={0} step={0.5} value={r.credits ?? ""} onChange={(e) => set({ credits: e.target.value === "" ? null : +e.target.value })} /></Field>
-            <Field label="Hours per week"><Input type="number" min={0} value={r.hoursPerWeek ?? ""} onChange={(e) => set({ hoursPerWeek: e.target.value === "" ? null : +e.target.value })} /></Field>
-            <Field label="Start date"><Input type="date" value={d10(r.startDate)} onChange={(e) => set({ startDate: e.target.value || null })} /></Field>
-            <Field label="End date"><Input type="date" value={d10(r.endDate)} onChange={(e) => set({ endDate: e.target.value || null })} /></Field>
-          </div>
-          {weeks(r.startDate, r.endDate) && <p className="text-xs text-stone">Duration: {weeks(r.startDate, r.endDate)} weeks</p>}
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
-            <Button onClick={save} disabled={!r.subject.trim() || !r.teacherId}>Save</Button>
-          </div>
-        </div>}
+        {r && (() => {
+          const badDates = Boolean(r.startDate && r.endDate && new Date(r.endDate) < new Date(r.startDate));
+          const wk = !badDates ? weeks(r.startDate, r.endDate) : null;
+          return (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2"><Field label="Subject"><Input value={r.subject} onChange={(e) => set({ subject: e.target.value })} placeholder="Data Structures" autoFocus /></Field></div>
+                <Field label="Code"><Input value={r.subjectCode} onChange={(e) => set({ subjectCode: e.target.value })} placeholder="CS201" /></Field>
+              </div>
+              <Field label="Teacher"><Select value={r.teacherId} onChange={(e) => set({ teacherId: e.target.value })}>
+                {teachers.map((t) => <option key={t.userId} value={t.userId}>{t.name || t.email}</option>)}
+              </Select></Field>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="Credits"><Input type="number" min={0} step={0.5} value={r.credits ?? ""} onChange={(e) => set({ credits: e.target.value === "" ? null : +e.target.value })} /></Field>
+                <Field label="Hours per week"><Input type="number" min={0} value={r.hoursPerWeek ?? ""} onChange={(e) => set({ hoursPerWeek: e.target.value === "" ? null : +e.target.value })} /></Field>
+                <Field label="Start date"><Input type="date" max={d10(r.endDate) || undefined} value={d10(r.startDate)} onChange={(e) => set({ startDate: e.target.value || null })} /></Field>
+                <Field label="End date"><Input type="date" min={d10(r.startDate) || undefined} value={d10(r.endDate)} onChange={(e) => set({ endDate: e.target.value || null })} /></Field>
+              </div>
+              {badDates && <p className="text-xs text-red-700 font-medium">End date cannot be earlier than start date.</p>}
+              {wk && <p className="text-xs text-stone">Duration: {wk} {wk === 1 ? "week" : "weeks"}</p>}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
+                <Button onClick={save} disabled={!r.subject.trim() || !r.teacherId || badDates}>Save</Button>
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );

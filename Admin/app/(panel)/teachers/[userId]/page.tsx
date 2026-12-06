@@ -2,7 +2,7 @@
 
 import { use, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Mail, Layers, School, UsersRound, GraduationCap, Mic, ClipboardList, FileText, ShieldCheck, Search, Check, X } from "lucide-react";
+import { ArrowLeft, Mail, Layers, School, GraduationCap, Mic, ClipboardList, FileText, ShieldCheck, Search, Check, X } from "lucide-react";
 import { useAdmin, useGet, type Batch } from "@/lib/admin";
 import api, { errMsg } from "@/lib/api";
 import { refreshPanel } from "@/components/AdminShell";
@@ -12,7 +12,7 @@ type Detail = {
   teacher: { userId: string; name: string; email: string; profilePicture: string | null; joinedAt: string; role: { name: string; permissions: string[] } | null };
   stats: { batches: number; classrooms: number; groups: number; students: number; docs: number; vivas: number; vivaCompletions: number; vivaAvg: number | null; homework: number; toGrade: number };
   batches: { _id: string; name: string; code: string; year: string; isAdvisor: boolean; advisor: string | null; groups: number; students: number }[];
-  classrooms: { _id: string; name: string; archived: boolean; members: number; joined: number; linkedGroups: number; updatedAt: string }[];
+  classrooms: { _id: string; name: string; batchId?: string | null; archived: boolean; members: number; joined: number; linkedGroups: number; assignedAt?: string | null; updatedAt: string }[];
   groups: { _id: string; name: string; members: number; linkedTo: string[] }[];
   students: { email: string; name: string; classes: string[]; joined: boolean }[];
   vivas: { _id: string; title: string; doc: string; section: string; difficulty: string; dueAt: string | null; createdAt: string; assigned: number; completed: number; avg: number | null }[];
@@ -26,7 +26,7 @@ const PERM_LABEL: Record<string, string> = {
 };
 const d = (x: string | null) => (x ? new Date(x).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "—");
 const tone = (p: number | null) => (p == null ? "text-stone" : p >= 85 ? "text-green-700" : p >= 70 ? "text-char" : p >= 50 ? "text-amber-700" : "text-red-700");
-type Tab = "batches" | "classes" | "students" | "vivas" | "homework" | "docs";
+type Tab = "batches" | "students" | "vivas" | "homework" | "docs";
 
 export default function TeacherDetail({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = use(params);
@@ -54,14 +54,13 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
 
   const tiles = [
     { label: "Classes", value: stats.batches, icon: Layers },
-    { label: "Classrooms", value: stats.classrooms, icon: School },
     { label: "Students", value: stats.students, icon: GraduationCap },
     { label: "Vivas raised", value: stats.vivas, icon: Mic },
     { label: "Viva average", value: stats.vivaAvg == null ? "—" : `${stats.vivaAvg}%`, icon: Mic, cls: tone(stats.vivaAvg) },
     { label: "To grade", value: stats.toGrade, icon: ClipboardList, cls: stats.toGrade ? "text-amber-700" : "" },
   ];
   const tabs: [Tab, string][] = [
-    ["batches", `Classes (${data.batches.length})`], ["classes", `Classrooms & groups (${data.classrooms.length + data.groups.length})`],
+    ["batches", `Classes (${data.batches.length})`],
     ["students", `Students (${data.students.length})`], ["vivas", `Vivas (${data.vivas.length})`],
     ["homework", `Assignments (${data.homework.length})`], ["docs", `Docs (${stats.docs})`],
   ];
@@ -98,7 +97,7 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
         )}
       </Card>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mb-6">
         {tiles.map(({ label, value, icon: I, cls }) => (
           <Stat key={label} label={label} value={value} icon={I} className={cls} />
         ))}
@@ -110,54 +109,82 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
         ))}
       </div>
 
-      {tab === "batches" && (
-        <Card>
-          {!data.batches.length ? <Empty>Not assigned to any class yet.{canAssign && <> <button onClick={openAssign} className="text-brand underline cursor-pointer">Assign to classes</button></>}</Empty> : (
-            <Table head={["Class", "Role in class", "Batches", "Students"]}>
-              {data.batches.map((b) => (
-                <tr key={b._id} className="hover:bg-paper/50">
-                  <td className="px-5 py-3"><Link href={`/batches/${b._id}`} className="font-medium hover:text-brand">{b.name}</Link><p className="text-xs text-stone">{[b.code, b.year].filter(Boolean).join(" · ")}</p></td>
-                  <td className="px-5 py-3">{b.isAdvisor ? <Badge tone="brand">Faculty advisor</Badge> : <span className="text-stone">Teacher{b.advisor ? ` · advisor ${b.advisor}` : ""}</span>}</td>
-                  <td className="px-5 py-3 tabular-nums text-stone">{b.groups}</td>
-                  <td className="px-5 py-3 text-right tabular-nums">{b.students}</td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Card>
-      )}
+      {tab === "batches" && (() => {
+        const advising = data.batches.filter((b) => b.isAdvisor);
+        const nonAdvisorBatches = data.batches.filter((b) => !b.isAdvisor);
+        if (!data.batches.length && !data.classrooms.length) {
+          return (
+            <Card>
+              <Empty>
+                Not assigned to any class yet.{canAssign && <> <button onClick={openAssign} className="text-brand underline cursor-pointer">Assign to classes</button></>}
+              </Empty>
+            </Card>
+          );
+        }
+        return (
+          <div className="space-y-4">
+            {advising.length > 0 && (
+              <Card>
+                <h3 className="font-label font-semibold px-5 py-4 border-b border-line flex items-center gap-2">
+                  <ShieldCheck className="size-4 text-brand" /> Faculty advisor ({advising.length})
+                </h3>
+                <Table head={["Class", "Code / Year", "Batches", "Students"]}>
+                  {advising.map((b) => (
+                    <tr key={b._id} className="hover:bg-paper/50">
+                      <td className="px-5 py-3">
+                        <Link href={`/batches/${b._id}`} className="font-medium hover:text-brand hover:underline">{b.name}</Link>
+                      </td>
+                      <td className="px-5 py-3 text-stone">{[b.code, b.year].filter(Boolean).join(" · ") || "—"}</td>
+                      <td className="px-5 py-3 tabular-nums text-stone">{b.groups}</td>
+                      <td className="px-5 py-3 text-right tabular-nums">{b.students}</td>
+                    </tr>
+                  ))}
+                </Table>
+              </Card>
+            )}
 
-      {tab === "classes" && (
-        <div className="grid lg:grid-cols-2 gap-4">
-          <Card>
-            <h3 className="font-label font-semibold px-5 py-4 border-b border-line flex items-center gap-2"><School className="size-4 text-stone" />Classrooms</h3>
-            {!data.classrooms.length ? <Empty>No classrooms.</Empty> : (
-              <ul className="divide-y divide-line">
-                {data.classrooms.map((c) => (
-                  <li key={c._id} className="px-5 py-3 text-sm flex items-center justify-between gap-3">
-                    <span className="min-w-0"><span className="font-medium block truncate">{c.name}</span>
-                      <span className="text-xs text-stone">{c.joined}/{c.members} joined · {c.linkedGroups} linked group(s)</span></span>
-                    {c.archived && <Badge>Archived</Badge>}
-                  </li>
-                ))}
-              </ul>
+            {data.classrooms.length > 0 && (
+              <Card>
+                <h3 className="font-label font-semibold px-5 py-4 border-b border-line flex items-center gap-2">
+                  <School className="size-4 text-stone" /> Classes &amp; Subjects ({data.classrooms.length})
+                </h3>
+                <Table head={["Class / Subject", "Assigned", "Students", "Joined"]}>
+                  {data.classrooms.map((c) => (
+                    <tr key={c._id} className="hover:bg-paper/50">
+                      <td className="px-5 py-3 font-medium">
+                        {c.batchId ? (
+                          <Link href={`/batches/${c.batchId}`} className="hover:text-brand hover:underline">{c.name}</Link>
+                        ) : c.name}
+                      </td>
+                      <td className="px-5 py-3 text-stone">{d(c.assignedAt || null)}</td>
+                      <td className="px-5 py-3 tabular-nums text-stone">{c.members}</td>
+                      <td className="px-5 py-3 text-right tabular-nums">{c.joined}/{c.members}</td>
+                    </tr>
+                  ))}
+                </Table>
+              </Card>
             )}
-          </Card>
-          <Card>
-            <h3 className="font-label font-semibold px-5 py-4 border-b border-line flex items-center gap-2"><UsersRound className="size-4 text-stone" />Batches</h3>
-            {!data.groups.length ? <Empty>No batches.</Empty> : (
-              <ul className="divide-y divide-line">
-                {data.groups.map((g) => (
-                  <li key={g._id} className="px-5 py-3 text-sm">
-                    <div className="flex justify-between"><span className="font-medium">{g.name}</span><span className="text-xs text-stone tabular-nums">{g.members} students</span></div>
-                    <p className="text-xs text-stone mt-0.5">{g.linkedTo.length ? `Linked to ${g.linkedTo.join(", ")}` : "Not linked to a classroom"}</p>
-                  </li>
-                ))}
-              </ul>
+
+            {nonAdvisorBatches.length > 0 && (
+              <Card>
+                <h3 className="font-label font-semibold px-5 py-4 border-b border-line flex items-center gap-2">
+                  <Layers className="size-4 text-stone" /> Assigned classes ({nonAdvisorBatches.length})
+                </h3>
+                <Table head={["Class", "Advisor", "Batches", "Students"]}>
+                  {nonAdvisorBatches.map((b) => (
+                    <tr key={b._id} className="hover:bg-paper/50">
+                      <td className="px-5 py-3"><Link href={`/batches/${b._id}`} className="font-medium hover:text-brand">{b.name}</Link><p className="text-xs text-stone">{[b.code, b.year].filter(Boolean).join(" · ")}</p></td>
+                      <td className="px-5 py-3 text-stone">{b.advisor || "—"}</td>
+                      <td className="px-5 py-3 tabular-nums text-stone">{b.groups}</td>
+                      <td className="px-5 py-3 text-right tabular-nums">{b.students}</td>
+                    </tr>
+                  ))}
+                </Table>
+              </Card>
             )}
-          </Card>
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {tab === "students" && (
         <Card>

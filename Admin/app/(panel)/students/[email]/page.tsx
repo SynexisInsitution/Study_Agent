@@ -11,7 +11,7 @@ type Detail = {
   stats: { vivasAssigned: number; vivasCompleted: number; vivaAvg: number | null; homeworkAssigned: number; homeworkSubmitted: number; homeworkMissing: number; lastActive: string | null };
   groups: { _id: string; name: string; members: number }[];
   batches: { _id: string; name: string; code: string; advisor: string | null }[];
-  classrooms: { _id: string; name: string; teacher: string; archived: boolean; members: number }[];
+  classrooms: { _id: string; name: string; batchId?: string | null; teacherId?: string | null; teacher: string; archived: boolean; members: number }[];
   vivas: { _id: string; title: string; doc: string; section: string; difficulty: string; teacher: string; dueAt: string | null; status: string; score: number | null; completedAt: string | null }[];
   practice: { _id: string; doc: string; score: number | null; completedAt: string }[];
   homework: { _id: string; title: string; teacher: string; dueAt: string | null; maxMarks: number; status: string; marks: number | null; submittedAt: string | null }[];
@@ -157,13 +157,20 @@ export default function StudentDetail({ params }: { params: Promise<{ email: str
       {tab === "classes" && (
         <Card>
           {!data.classrooms.length ? <Empty>Not in any teacher&apos;s classroom.</Empty> : (
-            <Table head={["Classroom", "Teacher", "Students", ""]}>
+            <Table head={["Classroom", "Teacher", "Students"]}>
               {data.classrooms.map((c) => (
-                <tr key={c._id}>
-                  <td className="px-5 py-3 font-medium">{c.name}</td>
-                  <td className="px-5 py-3 text-stone">{c.teacher}</td>
+                <tr key={c._id} className="hover:bg-paper/50">
+                  <td className="px-5 py-3 font-medium">
+                    {c.batchId ? (
+                      <Link href={`/batches/${c.batchId}`} className="hover:text-brand hover:underline">{c.name}</Link>
+                    ) : c.name}
+                  </td>
+                  <td className="px-5 py-3 text-stone">
+                    {c.teacherId ? (
+                      <Link href={`/teachers/${c.teacherId}`} className="hover:text-brand hover:underline">{c.teacher}</Link>
+                    ) : c.teacher}
+                  </td>
                   <td className="px-5 py-3 text-stone tabular-nums">{c.members}</td>
-                  <td className="px-5 py-3 text-right">{c.archived && <Badge>Archived</Badge>}</td>
                 </tr>
               ))}
             </Table>

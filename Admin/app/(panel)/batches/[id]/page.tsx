@@ -1,13 +1,13 @@
 "use client";
 
-import { use, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PerformanceTab, StreamTab, TeachersTab } from "./tabs";
-import { ArrowLeft, Trash2, Plus, X, Search, UsersRound } from "lucide-react";
+import { ArrowLeft, Trash2, Plus, X, Search, UsersRound, Check, GraduationCap, Users } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
-import { Card, Button, Input, Select, Field, Spinner, ErrorNote, Badge, Modal, Empty } from "@/components/ui";
+import { PageHeader, Card, Button, Input, Select, Field, Spinner, ErrorNote, Badge, Modal, Empty } from "@/components/ui";
 
 type BatchStudent = { name: string; email: string; groups: string[] };
 
@@ -23,8 +23,23 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
   const { teachers, nameOf } = useTeachers();
   const [pickOpen, setPickOpen] = useState(false);
   const [pick, setPick] = useState<string[]>([]);
+  const [delOpen, setDelOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [sq, setSq] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [formName, setFormName] = useState("");
+  const [formCode, setFormCode] = useState("");
+  const [formYear, setFormYear] = useState("");
+  const [savingDetails, setSavingDetails] = useState(false);
+  const [savedDetails, setSavedDetails] = useState(false);
+
+  useEffect(() => {
+    if (data?.batch) {
+      setFormName(data.batch.name || "");
+      setFormCode(data.batch.code || "");
+      setFormYear(data.batch.year || "");
+    }
+  }, [data?.batch]);
 
   const students = useMemo(() => {
     const s = sq.toLowerCase();
@@ -49,25 +64,41 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
   };
 
   const del = async () => {
-    if (!confirm(`Delete batch "${b.name}"? Batches and students are kept.`)) return;
-    await api.delete(`/api/admin/batches/${id}`);
-    window.dispatchEvent(new Event(BATCHES_CHANGED));
-    router.replace("/batches");
+    setDeleting(true);
+    try {
+      await api.delete(`/api/admin/batches/${id}`);
+      window.dispatchEvent(new Event(BATCHES_CHANGED));
+      router.replace("/batches");
+    } catch (e) {
+      setErr(errMsg(e));
+      setDeleting(false);
+      setDelOpen(false);
+    }
   };
 
+  const detailsDirty = formName !== (b.name || "") || formCode !== (b.code || "") || formYear !== (b.year || "");
+  const saveDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detailsDirty || !formName.trim()) return;
+    setSavingDetails(true);
+    const ok = await patch({ name: formName.trim(), code: formCode.trim(), year: formYear.trim() });
+    setSavingDetails(false);
+    if (ok) {
+      setSavedDetails(true);
+      setTimeout(() => setSavedDetails(false), 2000);
+    }
+  };
+
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   return (
     <>
-      <Link href="/batches" className="md:hidden inline-flex items-center gap-1 text-sm text-stone hover:text-char mb-4"><ArrowLeft className="size-4" /> Classes</Link>
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
-        <div>
-          <h1 className="text-2xl font-semibold">{b.name}</h1>
-          <p className="text-sm text-stone">{[b.code, b.year].filter(Boolean).join(" · ") || "—"} · {b.groups.length} groups · {b.studentCount} students</p>
-        </div>
-        <div className="flex gap-2">
-          {full && <Button variant="danger" onClick={del}><Trash2 className="size-4" /> Delete</Button>}
-        </div>
-      </div>
+      <PageHeader
+        crumbs={[{ label: "Classes", href: "/batches" }, { label: b.name }]}
+        title={b.name}
+        sub={`${[b.code, b.year].filter(Boolean).join(" · ") || "No code or year"} · ${plural(b.groups.length, "batch", "batches")} · ${plural(b.studentCount, "student", "students")}`}
+        action={full ? <Button variant="danger" onClick={() => setDelOpen(true)}><Trash2 className="size-4" /> Delete</Button> : undefined}
+      />
       <div className="flex gap-6 border-b border-line mb-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {([["overview", "Overview"], ["teachers", `Teachers (${b.teacherIds.length})`], ["students", `Students (${b.studentCount})`], ["performance", "Performance"], ["stream", "Stream"]] as const).map(([k, l]) => (
           <Link key={k} href={k === "overview" ? `/batches/${id}` : `/batches/${id}?tab=${k}`}
@@ -80,16 +111,30 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
       {tab === "stream" && <StreamTab batchId={id} />}
       {tab === "teachers" && <TeachersTab b={b} teachers={teachers} full={full} patch={patch} />}
       {tab === "overview" && (
-      <div className="grid lg:grid-cols-3 gap-4">
+      <div className="grid lg:grid-cols-3 gap-5 items-start">
         <div className="space-y-4">
           {full && (
-            <Card className="p-5 space-y-3">
-              <h2 className="font-label font-semibold">Details</h2>
-              <Field label="Name"><Input defaultValue={b.name} onBlur={(e) => e.target.value !== b.name && patch({ name: e.target.value })} /></Field>
-              <div className="grid grid-cols-2 gap-2">
-                <Field label="Code"><Input defaultValue={b.code} onBlur={(e) => e.target.value !== b.code && patch({ code: e.target.value })} /></Field>
-                <Field label="Year"><Input defaultValue={b.year} onBlur={(e) => e.target.value !== b.year && patch({ year: e.target.value })} /></Field>
-              </div>
+            <Card className="p-5">
+              <form onSubmit={saveDetails} className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-label font-semibold">Details</h2>
+                  {savedDetails && (
+                    <span className="inline-flex items-center gap-1 text-xs text-[#2f6f6a] font-medium">
+                      <Check className="size-3.5" /> Saved
+                    </span>
+                  )}
+                </div>
+                <Field label="Name"><Input value={formName} onChange={(e) => setFormName(e.target.value)} required /></Field>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Code"><Input value={formCode} onChange={(e) => setFormCode(e.target.value)} placeholder="e.g. cse-b" /></Field>
+                  <Field label="Year"><Input value={formYear} onChange={(e) => setFormYear(e.target.value)} placeholder="e.g. 2026-27" /></Field>
+                </div>
+                {detailsDirty && (
+                  <div className="pt-1 flex justify-end">
+                    <Button type="submit" loading={savingDetails} className="w-full">Save changes</Button>
+                  </div>
+                )}
+              </form>
             </Card>
           )}
 
@@ -103,7 +148,6 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
               </Select>
             ) : <p className="text-sm font-medium">{b.advisorId ? nameOf(b.advisorId) : "None"}</p>}
           </Card>
-
         </div>
 
         <div className="lg:col-span-2 space-y-4">
@@ -115,21 +159,69 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
             {!b.groups.length ? <Empty>No batches assigned. Students join a class only through batches.</Empty> : (
               <ul className="divide-y divide-line">
                 {b.groups.map((g) => (
-                  <li key={g._id} className="flex items-center justify-between px-5 py-3 text-sm hover:bg-paper/50">
-                    <Link href={`/students/groups?g=${g._id}`} className="flex items-center gap-3 min-w-0">
-                      <span className="size-8 grid place-items-center border border-line text-stone"><UsersRound className="size-4" /></span>
+                  <li key={g._id} className="flex items-center justify-between px-5 py-3 text-sm hover:bg-paper/50 transition-colors">
+                    <Link href={`/students/groups?g=${g._id}`} className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="size-8 rounded-lg grid place-items-center border border-line bg-paper text-stone shrink-0"><UsersRound className="size-4" /></span>
                       <span className="font-medium truncate">{g.name}</span>
-                      <span className="text-xs text-stone">{g.members} students</span>
+                      <span className="text-xs text-stone shrink-0">{plural(g.members, "student", "students")}</span>
                     </Link>
                     {full && (
                       <button onClick={() => patch({ groupIds: b.groupIds.filter((x) => x !== String(g._id)) })}
-                        className="text-stone hover:text-red-700" aria-label="Unassign batch"><X className="size-4" /></button>
+                        className="p-1 text-stone hover:text-red-700 cursor-pointer" aria-label="Unassign batch" title="Unassign batch"><X className="size-4" /></button>
                     )}
                   </li>
                 ))}
               </ul>
             )}
           </Card>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Card className="p-5 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="size-8 rounded-lg bg-brand/10 text-brand grid place-items-center"><GraduationCap className="size-4" /></span>
+                  <h3 className="font-label font-semibold text-sm">Teachers ({b.teacherIds.length})</h3>
+                </div>
+                <Link href={`/batches/${id}?tab=teachers`} className="text-xs text-brand hover:underline">Manage →</Link>
+              </div>
+              {b.teacherIds.length === 0 ? (
+                <p className="text-xs text-stone">No teachers assigned yet.</p>
+              ) : (
+                <ul className="space-y-1.5 text-sm">
+                  {b.teacherIds.slice(0, 4).map((tid) => (
+                    <li key={tid} className="flex items-center justify-between gap-2">
+                      <Link href={`/teachers/${tid}`} className="truncate hover:text-brand hover:underline font-medium">{nameOf(tid)}</Link>
+                      {b.advisorId === tid && <Badge tone="brand">Advisor</Badge>}
+                    </li>
+                  ))}
+                  {b.teacherIds.length > 4 && <li className="text-xs text-stone">+{b.teacherIds.length - 4} more</li>}
+                </ul>
+              )}
+            </Card>
+
+            <Card className="p-5 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="size-8 rounded-lg bg-brand/10 text-brand grid place-items-center"><Users className="size-4" /></span>
+                  <h3 className="font-label font-semibold text-sm">Students ({b.studentCount})</h3>
+                </div>
+                <Link href={`/batches/${id}?tab=students`} className="text-xs text-brand hover:underline">View all →</Link>
+              </div>
+              {(data.students || []).length === 0 ? (
+                <p className="text-xs text-stone">No students in this class yet.</p>
+              ) : (
+                <ul className="space-y-1.5 text-sm">
+                  {(data.students || []).slice(0, 4).map((s) => (
+                    <li key={s.email} className="flex items-center justify-between gap-2">
+                      <span className="truncate">{s.name || s.email.split("@")[0]}</span>
+                      <span className="text-xs text-stone truncate max-w-[140px]">{s.email}</span>
+                    </li>
+                  ))}
+                  {(data.students || []).length > 4 && <li className="text-xs text-stone">+{(data.students || []).length - 4} more</li>}
+                </ul>
+              )}
+            </Card>
+          </div>
         </div>
       </div>
       )}
@@ -184,6 +276,15 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
         <div className="flex justify-end gap-2 mt-4">
           <Button variant="ghost" onClick={() => setPickOpen(false)}>Cancel</Button>
           <Button disabled={!pick.length} onClick={async () => { if (await patch({ groupIds: [...b.groupIds, ...pick] })) setPickOpen(false); }}>Assign {pick.length || ""}</Button>
+        </div>
+      </Modal>
+      <Modal open={delOpen} title="Delete class?" onClose={() => !deleting && setDelOpen(false)}>
+        <p className="text-sm text-stone">
+          Delete <strong className="text-char">{b.name}</strong>? Its batches and students will be kept.
+        </p>
+        <div className="flex justify-end gap-2 mt-5">
+          <Button variant="ghost" disabled={deleting} onClick={() => setDelOpen(false)}>Cancel</Button>
+          <Button variant="danger" loading={deleting} onClick={del}>Delete class</Button>
         </div>
       </Modal>
     </>

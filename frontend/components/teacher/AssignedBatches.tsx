@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Building2, Star, Users, BookOpen, Clock } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Building2, Star, Users, BookOpen, Clock, User } from "lucide-react";
 import api from "@/lib/axios/api";
 
-type Teach = { classroomId: string; subjectId: string | null; subject: string | null; subjectCode: string; credits: number | null; hoursPerWeek: number | null; startDate: string | null; endDate: string | null };
-type B = { _id: string; teaching: Teach[]; name: string; code: string; year: string; isAdvisor: boolean; advisor: string | null; groups: { _id: string }[]; studentCount: number; teachers: string[] };
+type Teach = { classroomId: string; subjectId: string | null; subject: string | null; subjectCode: string; teacherId?: string | null; teacherName?: string | null; credits: number | null; hoursPerWeek: number | null; startDate: string | null; endDate: string | null };
+type B = { _id: string; teaching: Teach[]; name: string; code: string; year: string; isAdvisor: boolean; advisorId?: string | null; advisor: string | null; groups: { _id: string }[]; studentCount: number; teachers: string[] };
 type Card = { key: string; href: string; role: "subject" | "advisor"; b: B; t?: Teach };
 
 const fmt = (v: string | null) => (v ? new Date(v).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "?");
@@ -16,6 +17,7 @@ const fmt = (v: string | null) => (v ? new Date(v).toLocaleDateString(undefined,
  * being faculty advisor is a separate card that opens the whole-class view (all subjects).
  */
 export default function AssignedBatches({ q = "", onCount }: { q?: string; onCount?: (n: number) => void }) {
+  const router = useRouter();
   const [data, setData] = useState<{ batches: B[]; institution: { name: string } | null } | null>(null);
   useEffect(() => { api.get("/api/teacher/batches").then((r) => setData(r.data)).catch(() => setData(null)); }, []);
 
@@ -53,11 +55,28 @@ export default function AssignedBatches({ q = "", onCount }: { q?: string; onCou
               {role === "subject" && t?.subject ? [b.name, t.subjectCode].filter(Boolean).join(" · ") : [b.code, b.year].filter(Boolean).join(" · ") || "Class"}
             </p>
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-label text-xs text-stone">
-              <span className="inline-flex items-center gap-1.5"><Users size={13} /><b className="text-char">{b.studentCount}</b> students</span>
+              <span className="inline-flex items-center gap-1.5"><Users size={13} /><b className="text-char">{b.studentCount}</b> {b.studentCount === 1 ? "student" : "students"}</span>
               {role === "subject" && t?.credits != null && <span><b className="text-char">{t.credits}</b> credits</span>}
               {role === "subject" && t?.hoursPerWeek != null && <span className="inline-flex items-center gap-1"><Clock size={12} /><b className="text-char">{t.hoursPerWeek}</b> h/wk</span>}
             </div>
-            <p className="mt-3 text-xs text-stone truncate">
+            {role === "subject" && t?.teacherName && (
+              <div className="mt-2.5 flex items-center gap-1.5 text-xs text-stone truncate">
+                <User size={12} className="shrink-0 text-rust" />
+                <span>Teacher:</span>
+                {t.teacherId ? (
+                  <button
+                    type="button"
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(`/teacher/teachers/${t.teacherId}`); }}
+                    className="font-medium text-char hover:text-rust hover:underline truncate cursor-pointer"
+                  >
+                    {t.teacherName}
+                  </button>
+                ) : (
+                  <span className="font-medium text-char truncate">{t.teacherName}</span>
+                )}
+              </div>
+            )}
+            <p className="mt-2 text-xs text-stone truncate">
               {role === "advisor" ? "Whole class · results across every subject"
                 : t?.startDate || t?.endDate ? `${fmt(t.startDate)} – ${fmt(t.endDate)}` : b.advisor ? `Advisor: ${b.advisor}` : "No advisor yet"}
             </p>
