@@ -376,7 +376,7 @@ router.get("/teacher/teachers/:userId/profile", wrap(async (req, res) => {
       .select("name code year advisorId subjects")
       .sort({ name: 1 })
       .lean(),
-    entry.roleId && isId(entry.roleId) ? Role.findById(entry.roleId).select("name").lean() : null,
+    entry.roleId && isId(entry.roleId) ? AdminRole.findById(entry.roleId).select("name").lean() : null,
   ]);
 
   const subjects = batches.flatMap((b) =>

@@ -20,7 +20,7 @@ import CreateHomeworkModal, { openCreateHomework } from "./CreateHomeworkModal";
 
 // ─── Navigation map: rail section → panel links ────────────────────────────
 type PanelLink = { label: string; href: string };
-type PanelKind = "classrooms" | "docs" | "recent";
+type PanelKind = "classrooms" | "assigned" | "docs" | "recent";
 type PanelGroup = { title?: string; links: PanelLink[]; dynamic?: PanelKind };
 type Section = {
   id: string;
@@ -50,6 +50,7 @@ export const SECTIONS: Section[] = [
     groups: [
       { links: [{ label: "All classrooms", href: `${T}/classrooms` }, { label: "Assigned classes", href: `${T}/batches` }, { label: "Archived", href: `${T}/classrooms/archived` }] },
       { title: "Your classrooms", links: [], dynamic: "classrooms" },
+      { title: "Assigned classes", links: [], dynamic: "assigned" },
     ],
   },
   {
@@ -72,6 +73,7 @@ export const SECTIONS: Section[] = [
         { label: "Join requests", href: `${T}/students/requests` },
       ] },
       { title: "By classroom", links: [], dynamic: "classrooms" },
+      { title: "By class", links: [], dynamic: "assigned" },
     ],
   },
   {
@@ -130,14 +132,15 @@ const emptyList: PanelList = { list: null, page: 0, pages: 1, total: 0, loading:
 // Each sidebar list: endpoint + how to turn a row into an item. All use ?page&limit&q (infinite scroll + server search).
 const PANEL_SOURCES: Record<PanelKind, { url: string; key: string; map: (x: Record<string, unknown>) => Item }> = {
   classrooms: { url: "/api/groups", key: "groups", map: (g) => ({ _id: String(g._id), name: String(g.name), meta: `${g.memberCount ?? 0}` }) },
-  docs: { url: "/api/files", key: "files", map: (f) => ({ _id: String(f._id), name: String(f.fileName) }) },
+  assigned: { url: "/api/teacher/batches", key: "batches", map: (b) => ({ _id: String(b._id), name: String(b.name), meta: `${b.studentCount ?? 0}` }) },
+  docs: { url: "/api/teacher/docs", key: "docs", map: (f) => ({ _id: String(f._id), name: String(f.fileName) }) },
   // vivas + written assignments together, newest first; _id carries the kind so the link knows where to go
   recent: { url: "/api/teacher/recent-work", key: "items", map: (x) => ({ _id: `${x.kind}:${x._id}`, name: String(x.title), meta: x.kind === "viva" ? "Viva" : "Written" }) },
 };
 
 /** Sidebar lists — only the kinds the open section shows are fetched; 12 at a time, filtered server-side. */
 function usePanelData(filter: string, kinds: PanelKind[]) {
-  const [lists, setLists] = useState<Record<PanelKind, PanelList>>({ classrooms: emptyList, docs: emptyList, recent: emptyList });
+  const [lists, setLists] = useState<Record<PanelKind, PanelList>>({ classrooms: emptyList, assigned: emptyList, docs: emptyList, recent: emptyList });
   const [q, setQ] = useState("");
   useEffect(() => { const t = setTimeout(() => setQ(filter.trim()), 300); return () => clearTimeout(t); }, [filter]);
 
@@ -146,8 +149,32 @@ function usePanelData(filter: string, kinds: PanelKind[]) {
     setLists((L) => ({ ...L, [kind]: { ...L[kind], loading: true } }));
     api.get(src.url, { params: { page, limit: PANEL_LIMIT, ...(q ? { q } : {}) } })
       .then((r) => {
-        const rows: Item[] = (r.data[src.key] || []).map(src.map);
-        setLists((L) => ({ ...L, [kind]: { list: appendPage(page, L[kind].list, rows), page, pages: r.data.pagination?.pages ?? 1, total: r.data.pagination?.total ?? rows.length, loading: false } }));
+        const rawRows: Item[] = kind === "assigned"
+          ? ((r.data.batches || []) as Array<{ _id: string; name: string; studentCount?: number; isAdvisor?: boolean; teaching?: Array<{ classroomId: string; subject?: string | null }> }>).flatMap((b) => [
+              ...(b.isAdvisor ? [{ _id: `batch:${b._id}`, name: b.name, meta: "FA" }] : []),
+              ...(b.teaching || []).map((t) => ({
+                _id: `room:${t.classroomId}`,
+                name: t.subject ? `${b.name} · ${t.subject}` : b.name,
+                meta: `${b.studentCount ?? 0}`,
+              })),
+            ])
+          : (r.data[src.key] || []).map(src.map);
+        setLists((L) => {
+          const merged = appendPage(page, L[kind].list, rawRows);
+          const seenIds = new Set<string>();
+          const seenNames = new Set<string>();
+          const deduped = merged.filter((it) => {
+            if (seenIds.has(it._id)) return false;
+            seenIds.add(it._id);
+            if (kind === "docs") {
+              const norm = it.name.trim().toLowerCase();
+              if (seenNames.has(norm)) return false;
+              seenNames.add(norm);
+            }
+            return true;
+          });
+          return { ...L, [kind]: { list: deduped, page, pages: r.data.pagination?.pages ?? 1, total: r.data.pagination?.total ?? deduped.length, loading: false } };
+        });
       })
       .catch(() => setLists((L) => ({ ...L, [kind]: { ...L[kind], list: L[kind].list || [], loading: false } })));
   }, [q]);
@@ -156,19 +183,22 @@ function usePanelData(filter: string, kinds: PanelKind[]) {
   useEffect(() => {
     kinds.forEach((k) => load(k, 1));
     const r = () => kinds.includes("classrooms") && load("classrooms", 1);
+    const d = () => kinds.includes("docs") && load("docs", 1);
     const w = () => kinds.includes("recent") && load("recent", 1); // new / edited viva or assignment
     window.addEventListener(CLASSROOMS_CHANGED, r);
+    window.addEventListener("synexis:docs-changed", d);
     window.addEventListener("synexis:assignments-changed", w);
     window.addEventListener("synexis:homework-changed", w);
     return () => {
       window.removeEventListener(CLASSROOMS_CHANGED, r);
+      window.removeEventListener("synexis:docs-changed", d);
       window.removeEventListener("synexis:assignments-changed", w);
       window.removeEventListener("synexis:homework-changed", w);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, kindsKey]);
 
-  return { lists, more: (k: PanelKind) => load(k, lists[k].page + 1) };
+  return { lists, more: (k: PanelKind) => load(k, lists[k].page + 1), reload: (k: PanelKind) => load(k, 1) };
 }
 
 // ─── Shell ─────────────────────────────────────────────────────────────────
@@ -179,14 +209,39 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   const [panelOpen, setPanelOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [filter, setFilter] = useState("");
-  const panelKinds = useMemo(() => [...new Set(active.groups.map((g) => g.dynamic).filter(Boolean) as PanelKind[])], [active]);
-  const { lists, more } = usePanelData(filter, panelKinds);
+  const policy = useTeacherPolicy();
+  const panelKinds = useMemo(
+    () =>
+      [...new Set(active.groups.map((g) => g.dynamic).filter(Boolean) as PanelKind[])].filter(
+        (k) => !(k === "classrooms" && policy.institution) && !(k === "assigned" && !policy.institution)
+      ),
+    [active, policy.institution]
+  );
+  const { lists, more, reload } = usePanelData(filter, panelKinds);
   type TeacherChatRow = { chatId: string; title: string; updatedAt?: string };
   const [teacherChats, setTeacherChats] = useState<TeacherChatRow[] | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [renameChatValue, setRenameChatValue] = useState("");
   const [deleteChatTarget, setDeleteChatTarget] = useState<{ chatId: string; title: string } | null>(null);
   const [deletingChat, setDeletingChat] = useState(false);
+  const [deleteDocTarget, setDeleteDocTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deletingDoc, setDeletingDoc] = useState(false);
+
+  const confirmDeleteDoc = async () => {
+    if (!deleteDocTarget) return;
+    setDeletingDoc(true);
+    try {
+      await api.delete(`/api/files/${deleteDocTarget.id}`);
+      reload("docs");
+      window.dispatchEvent(new Event("synexis:docs-changed"));
+      if (pathname.startsWith(`${T}/docs/${deleteDocTarget.id}`)) router.push(`${T}/docs`);
+      setDeleteDocTarget(null);
+    } catch {
+      // ignore
+    } finally {
+      setDeletingDoc(false);
+    }
+  };
 
   const loadTeacherChats = useCallback(() => {
     api.get("/api/chats")
@@ -261,7 +316,6 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   };
 
   // Institution teachers: role-based actions + the institution's white label
-  const policy = useTeacherPolicy();
   const brand = policy.branding;
   useEffect(() => {
     const root = document.documentElement.style;
@@ -284,6 +338,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
 
   const PANEL_HREF: Record<PanelKind, (id: string) => string> = {
     classrooms: (id) => (active.id === "students" ? `${T}/students/class/${id}` : `${T}/classrooms/${id}`),
+    assigned: (key) => { const [kind, id] = key.split(":"); return kind === "batch" ? `${T}/batches/${id}` : `${T}/classrooms/${id}`; },
     docs: (id) => `${T}/docs/${id}`,
     recent: (key) => { const [kind, id] = key.split(":"); return kind === "viva" ? `${T}/vivas/results/${id}` : `${T}/assignments/${id}`; },
   };
@@ -453,6 +508,8 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
           </>
         ) : (
         active.groups.map((g, gi) => {
+          if (g.dynamic === "classrooms" && policy.institution) return null;
+          if (g.dynamic === "assigned" && !policy.institution) return null;
           const items = g.dynamic ? dynamicItems(g.dynamic) : null;
           return (
             <div key={gi}>
@@ -476,13 +533,23 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
                 {items?.list?.filter((it) => match(it.name)).map((it) => {
                   const href = items.href(it._id);
                   return (
-                    <li key={it._id}>
-                      <Link href={href} title={it.name} className={`group flex items-center gap-2 px-2.5 py-2 text-sm transition-colors ${
-                        pathname.startsWith(href) ? "bg-rust/10 text-rust font-medium rounded-md" : "text-char hover:bg-paper rounded-md"
+                    <li key={it._id} className="group/item flex items-center gap-1 rounded-md hover:bg-paper pr-1">
+                      <Link href={href} title={it.name} className={`flex-1 min-w-0 flex items-center gap-2 px-2.5 py-2 text-sm transition-colors ${
+                        pathname.startsWith(href) ? "bg-rust/10 text-rust font-medium rounded-md" : "text-char rounded-md"
                       }`}>
                         <span className="truncate flex-1">{it.name}</span>
                         {it.meta && <span className="font-label text-[11px] text-stone">{it.meta}</span>}
                       </Link>
+                      {g.dynamic === "docs" && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteDocTarget({ id: it._id, name: it.name })}
+                          title="Delete doc"
+                          className="opacity-0 group-hover/item:opacity-100 p-1 text-stone hover:text-rust cursor-pointer shrink-0"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
                     </li>
                   );
                 })}
@@ -579,6 +646,24 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
           </div>
         </div>
       )}
-    </div>
-  );
-}
+
+      {deleteDocTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => !deletingDoc && setDeleteDocTarget(null)}
+        >
+          <div className="card w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0">
+                  <Trash2 size={16} />
+                </span>
+                <div>
+                  <h3 className="font-semibold text-sm">Delete doc?</h3>
+                  <p className="text-xs text-stone mt-0.5">
+                    &ldquo;{deleteDocTarget.name}&rdquo; and its sections will be permanently deleted.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="b

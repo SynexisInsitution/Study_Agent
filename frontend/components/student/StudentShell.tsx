@@ -197,15 +197,30 @@ export default function StudentShell({ children }: { children: React.ReactNode }
       })
       .catch(() => setClasses([]));
     api.get("/api/student/docs")
-      .then((r) => setDocs((r.data.docs || []).map((d: { _id: string; fileName: string; sections?: ModalSection[] }) => {
-        const parsed = (d.sections || []).filter((s) => s.parseStatus === "parsed" && (s.topics || []).length > 0);
-        return {
-          _id: d._id,
-          name: d.fileName,
-          meta: `${parsed.length}s`,
-          sections: parsed,
-        };
-      }).filter((d: Item) => (d.sections || []).length > 0)))
+      .then((r) => {
+        const seenIds = new Set<string>();
+        const seenNames = new Set<string>();
+        const mapped = (r.data.docs || [])
+          .map((d: { _id: string; fileName: string; sections?: ModalSection[] }) => {
+            const parsed = (d.sections || []).filter((s) => s.parseStatus === "parsed" && (s.topics || []).length > 0);
+            return {
+              _id: d._id,
+              name: d.fileName,
+              meta: `${parsed.length}s`,
+              sections: parsed,
+            };
+          })
+          .filter((d: Item) => {
+            if ((d.sections || []).length === 0) return false;
+            if (seenIds.has(d._id)) return false;
+            seenIds.add(d._id);
+            const norm = d.name.trim().toLowerCase();
+            if (seenNames.has(norm)) return false;
+            seenNames.add(norm);
+            return true;
+          });
+        setDocs(mapped);
+      })
       .catch(() => setDocs([]));
     api.get("/api/chats")
       .then((r) => setChats(r.data.chats || []))
