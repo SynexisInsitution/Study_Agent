@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  LayoutDashboard, GraduationCap, Layers, Users, MessageSquare, Settings, LogOut, PanelLeftClose, Plus, Search, X, Menu, Sparkles, Pencil, Trash2, Check,
+  LayoutDashboard, Building2, GraduationCap, Layers, Users, MessageSquare, Settings, LogOut, PanelLeftClose, Plus, Search, X, Menu, Sparkles, Pencil, Trash2, Check,
 } from "lucide-react";
 import api, { TOKEN_KEY } from "@/lib/api";
-import { useAdmin, type Permission } from "@/lib/admin";
+import { DEPARTMENTS_CHANGED, useAdmin, type Permission } from "@/lib/admin";
 import { LogoMark } from "@/components/brand/Logo";
 import ThemeToggle from "@/components/landing/ThemeToggle";
 
@@ -32,6 +32,15 @@ const asArr = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[
 
 const SECTIONS: Section[] = [
   { id: "home", label: "Home", Icon: LayoutDashboard, base: ["/dashboard"], perm: "dashboard.view", links: [{ label: "Overview", href: "/dashboard" }] },
+  {
+    id: "departments", label: "Departments", Icon: Building2, base: ["/departments"], perm: "departments.view",
+    action: { label: "New department", href: "/departments?new=1", perm: "departments.manage" },
+    links: [{ label: "All departments", href: "/departments" }],
+    dynamic: [{
+      title: "Departments", url: "/api/admin/departments", href: (id) => `/departments/${id}`,
+      map: (d) => asArr(d.departments).map((dep) => ({ _id: String(dep._id), name: String(dep.name), meta: dep.code ? String(dep.code) : String(dep.studentCount ?? "") })),
+    }],
+  },
   {
     id: "students", label: "Students", Icon: GraduationCap, base: ["/students"], perm: "students.view",
     action: { label: "New batch", href: "/students/groups?new=1", perm: "students.manage" },
@@ -121,7 +130,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const h = () => loadItems();
     window.addEventListener(ADMIN_DATA_CHANGED, h);
     window.addEventListener("admin:batches-changed", h);
-    return () => { window.removeEventListener(ADMIN_DATA_CHANGED, h); window.removeEventListener("admin:batches-changed", h); };
+    window.addEventListener(DEPARTMENTS_CHANGED, h);
+    return () => {
+      window.removeEventListener(ADMIN_DATA_CHANGED, h);
+      window.removeEventListener("admin:batches-changed", h);
+      window.removeEventListener(DEPARTMENTS_CHANGED, h);
+    };
   }, [loadItems]);
 
   const current = search ? `${pathname}?${search}` : pathname;

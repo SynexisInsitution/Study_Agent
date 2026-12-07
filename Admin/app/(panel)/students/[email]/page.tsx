@@ -2,12 +2,13 @@
 
 import { use, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Mail, Layers, UsersRound, School, Mic, ClipboardList, TrendingUp, TrendingDown, CalendarClock } from "lucide-react";
-import { useGet } from "@/lib/admin";
-import { Card, Spinner, ErrorNote, Empty, Badge, Table, Stat } from "@/components/ui";
+import { ArrowLeft, Mail, Layers, UsersRound, School, Mic, ClipboardList, TrendingUp, TrendingDown, CalendarClock, Building2 } from "lucide-react";
+import api, { errMsg } from "@/lib/api";
+import { useAdmin, useDepartments, useGet } from "@/lib/admin";
+import { Card, Spinner, ErrorNote, Empty, Badge, Table, Stat, Select, Button } from "@/components/ui";
 
 type Detail = {
-  student: { email: string; name: string; profilePicture: string | null; hasAccount: boolean; accountSince: string | null; rollNo: string; status: "invited" | "active"; inDirectory: boolean; invitedAt: string | null; joinedAt: string | null; source: string | null };
+  student: { email: string; name: string; profilePicture: string | null; hasAccount: boolean; accountSince: string | null; rollNo: string; departmentId: string | null; departmentName: string | null; year: number | null; status: "invited" | "active"; inDirectory: boolean; invitedAt: string | null; joinedAt: string | null; source: string | null };
   stats: { vivasAssigned: number; vivasCompleted: number; vivaAvg: number | null; homeworkAssigned: number; homeworkSubmitted: number; homeworkMissing: number; lastActive: string | null };
   groups: { _id: string; name: string; members: number }[];
   batches: { _id: string; name: string; code: string; advisor: string | null }[];
@@ -29,8 +30,23 @@ type Tab = "overview" | "vivas" | "homework" | "classes";
 
 export default function StudentDetail({ params }: { params: Promise<{ email: string }> }) {
   const email = decodeURIComponent(use(params).email);
-  const { data, loading, error } = useGet<Detail>(`/api/admin/students/${encodeURIComponent(email)}/detail`);
+  const { can } = useAdmin();
+  const { departments } = useDepartments();
+  const { data, loading, error, reload } = useGet<Detail>(`/api/admin/students/${encodeURIComponent(email)}/detail`);
   const [tab, setTab] = useState<Tab>("overview");
+  const [saving, setSaving] = useState(false);
+
+  const updateMeta = async (patch: { departmentId?: string | null; year?: number | null }) => {
+    setSaving(true);
+    try {
+      await api.patch(`/api/admin/students/${encodeURIComponent(email)}`, patch);
+      await reload();
+    } catch (e) {
+      alert(errMsg(e));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   if (loading) return <Spinner />;
   if (error || !data) return <><Back /><ErrorNote>{error}</ErrorNote></>;
@@ -68,11 +84,45 @@ export default function StudentDetail({ params }: { params: Promise<{ email: str
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-1.5 mt-5 pt-5 border-t border-line">
+        <div className="flex flex-wrap items-center gap-2 mt-5 pt-5 border-t border-line">
+          {s.departmentId && (
+            <Link href={`/departments/${s.departmentId}`}>
+              <Badge tone="brand"><Building2 className="size-3 mr-1" />{s.departmentName || "Department"}</Badge>
+            </Link>
+          )}
+          {s.year && <Badge tone="brand">{s.year === 1 ? "1st" : s.year === 2 ? "2nd" : s.year === 3 ? "3rd" : `${s.year}th`} Year</Badge>}
           {data.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge tone="brand"><Layers className="size-3 mr-1" />{b.name}</Badge></Link>)}
           {data.groups.map((g) => <Link key={g._id} href={`/students/groups?g=${g._id}`}><Badge><UsersRound className="size-3 mr-1" />{g.name}</Badge></Link>)}
-          {!data.batches.length && !data.groups.length && <span className="text-xs text-stone">Not in any class or batch</span>}
+          {!s.departmentId && !data.batches.length && !data.groups.length && <span className="text-xs text-stone">Not in any department, class or batch</span>}
         </div>
+        {can("students.manage") && s.inDirectory && (
+          <div className="flex flex-wrap items-center gap-3 mt-4 pt-4 border-t border-line text-xs">
+            <span className="text-stone font-medium">Department & Year:</span>
+            <Select
+              value={s.departmentId || ""}
+              disabled={saving}
+              onChange={(e) => updateMeta({ departmentId: e.target.value || null })}
+              className="w-auto min-w-[180px] py-1"
+            >
+              <option value="">No department</option>
+              {departments.map((dep) => <option key={dep._id} value={dep._id}>{dep.name}</option>)}
+            </Select>
+            <Select
+              value={s.year ? String(s.year) : ""}
+              disabled={saving}
+              onChange={(e) => updateMeta({ year: e.target.value ? Number(e.target.value) : null })}
+              className="w-auto min-w-[130px] py-1"
+            >
+              <option value="">No year</option>
+              <option value="1">1st Year</option>
+              <option value="2">2nd Year</option>
+              <option value="3">3rd Year</option>
+              <option value="4">4th Year</option>
+              <option value="5">5th Year</option>
+            </Select>
+            {saving && <span className="text-stone">Saving…</span>}
+          </div>
+        )}
       </Card>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   School, FileText, ClipboardList, Award, Mail, Check, X,
-  Mic, FilePen, ArrowRight, Users,
+  Mic, FilePen, ArrowRight, Users, Building2,
 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
@@ -24,6 +24,7 @@ type ClassItem = {
   name: string;
   description: string;
   teacher: string;
+  institution?: string | null;
   students: number;
   docsCount: number;
   assignmentsCount: number;
@@ -186,7 +187,15 @@ export default function StudentOverviewPage() {
             {classrooms.map((c, i) => (
               <Link key={c._id} href={`/student/classrooms/${c._id}`} className="card overflow-hidden hover:border-rust/40 transition group">
                 <div className="h-20 px-4 py-3 text-white flex flex-col justify-between" style={{ background: `linear-gradient(135deg, ${COLORS[i % COLORS.length]}, ${COLORS[i % COLORS.length]}cc)` }}>
-                  <p className="font-semibold truncate group-hover:underline">{c.name}</p>
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <p className="font-semibold truncate group-hover:underline">{c.name}</p>
+                    {c.institution && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-medium shrink-0 max-w-[45%]" title={c.institution}>
+                        <Building2 size={10} className="shrink-0" />
+                        <span className="truncate">{c.institution}</span>
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs opacity-90 truncate">{c.teacher}</p>
                 </div>
                 <div className="p-4 flex items-center justify-between text-xs text-stone">

@@ -57,9 +57,8 @@ export function LandingNav() {
         </div>
         <div className="flex items-center gap-5">
           <ThemeToggle />
-          <AuthLink className={`${mono} hidden sm:block text-char hover:text-rust cursor-pointer`}>Log in</AuthLink>
           <AuthLink className={`${mono} bg-rust text-paper-2 px-5 py-3 hover:bg-rust-dark transition-colors cursor-pointer`}>
-            Sign up
+            Sign in
           </AuthLink>
         </div>
       </nav>

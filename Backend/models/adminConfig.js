@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   "students.view", "students.manage",
   "teachers.view", "teachers.manage",
   "batches.view", "batches.manage",
+  "departments.view", "departments.manage",
   "roles.manage",
   "branding.manage",
   "email.manage",
@@ -25,6 +26,11 @@ export const PERMISSIONS = [
 export const SYSTEM_ROLES = [
   { key: "owner", name: "Owner", permissions: PERMISSIONS },
   { key: "admin", name: "Admin", permissions: PERMISSIONS.filter((p) => p !== "roles.manage") },
+  {
+    key: "hod",
+    name: "Head of Department",
+    permissions: ["dashboard.view", "students.view", "students.manage", "teachers.view", "batches.view", "batches.manage", "departments.view", "chat.use"],
+  },
   {
     key: "faculty_advisor",
     name: "Faculty Advisor",
@@ -79,9 +85,23 @@ const adminMemberSchema = new mongoose.Schema(
 adminMemberSchema.index({ institutionId: 1, email: 1 }, { unique: true });
 adminMemberSchema.index({ email: 1 });
 
+const departmentSchema = new mongoose.Schema(
+  {
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    code: { type: String, trim: true, default: "", maxlength: 40 },
+    durationYears: { type: Number, default: 4, min: 1, max: 6 },
+    hodId: { type: String, default: null },
+    description: { type: String, default: "", maxlength: 500 },
+  },
+  { timestamps: true }
+);
+departmentSchema.index({ institutionId: 1, name: 1 }, { unique: true });
+
 const batchSchema = new mongoose.Schema(
   {
     institutionId: { type: mongoose.Schema.Types.ObjectId, ref: "Institution", required: true, index: true },
+    departmentId: { type: String, default: null, index: true },
     name: { type: String, required: true, trim: true, maxlength: 120 },
     code: { type: String, trim: true, default: "", maxlength: 40 },
     year: { type: String, trim: true, default: "" },
@@ -122,6 +142,8 @@ const institutionStudentSchema = new mongoose.Schema(
     name: { type: String, trim: true, default: "" },
     email: { type: String, required: true, lowercase: true, trim: true },
     rollNo: { type: String, trim: true, default: "" },
+    departmentId: { type: String, default: null, index: true },
+    year: { type: Number, default: null, min: 1, max: 6 },
     addedBy: { type: String, default: null },
     // invited = added by an admin, hasn't signed in yet; active = has a Synexis account
     status: { type: String, enum: ["invited", "active"], default: "invited" },
@@ -267,6 +289,7 @@ const adminAiChatSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+export const Department = m("Department", departmentSchema);
 export const AdminAiChat = m("AdminAiChat", adminAiChatSchema);
 export const JoinRequest = m("JoinRequest", joinRequestSchema);
 export const TeacherCode = m("TeacherCode", teacherCodeSchema);

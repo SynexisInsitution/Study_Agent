@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import api, { errMsg } from "./api";
 
 export type Permission =
-  | "dashboard.view" | "students.view" | "students.manage" | "teachers.view" | "teachers.manage"
+  | "dashboard.view" | "departments.view" | "departments.manage"
+  | "students.view" | "students.manage" | "teachers.view" | "teachers.manage"
   | "batches.view" | "batches.manage" | "roles.manage" | "branding.manage" | "email.manage"
   | "integrations.manage" | "chat.use";
 
@@ -21,8 +22,25 @@ export type Me = {
   branding: Branding | null;
 };
 
+export type Department = {
+  _id: string;
+  name: string;
+  code: string;
+  durationYears: number;
+  hodId: string | null;
+  hodName: string | null;
+  description: string;
+  studentCount: number;
+  batchCount: number;
+  classCount: number;
+  teacherCount: number;
+  updatedAt: string;
+};
+
 export type Teacher = {
   userId: string; name: string; email: string; joinedAt: string;
+  departmentId: string | null; departmentName: string | null;
+  hodOf: { _id: string; name: string; code: string }[];
   batches: { _id: string; name: string }[]; advises: { _id: string; name: string }[];
 };
 
@@ -32,6 +50,7 @@ export type Subject = { _id?: string; teacherId: string; subject: string; subjec
 
 export type Batch = {
   _id: string; name: string; code: string; year: string; description: string;
+  departmentId: string | null; departmentName: string | null;
   teacherIds: string[]; advisorId: string | null; groupIds: string[]; archived: boolean; updatedAt: string;
   subjects?: Subject[];
   groups: { _id: string; name: string; members: number }[]; studentCount: number;
@@ -39,11 +58,13 @@ export type Batch = {
 
 export type Group = {
   _id: string; name: string; description: string; members: Student[]; updatedAt: string;
+  departmentId: string | null; departmentName: string | null; year: number | null;
   batches: { _id: string; name: string }[];
 };
 
 export type DirStudent = {
   _id: string; name: string; email: string; rollNo: string; createdAt: string;
+  departmentId: string | null; departmentName: string | null; year: number | null;
   status: "invited" | "active"; source: "admin" | "join_request"; invitedAt: string; joinedAt: string | null;
   groups: { _id: string; name: string }[]; batches: { _id: string; name: string }[];
 };
@@ -94,5 +115,14 @@ export function useTeachers() {
   return { teachers, nameOf, reload };
 }
 
+/** Departments list shared by several pages (students, teachers, batches, classes). */
+export function useDepartments() {
+  const { data, reload } = useGet<{ departments: Department[] }>("/api/admin/departments");
+  const departments = data?.departments || [];
+  const deptNameOf = (id: string | null | undefined) => departments.find((d) => d._id === id)?.name || "—";
+  return { departments, deptNameOf, reload };
+}
+
 /** Fired after a batch is created/renamed/deleted so the batch side list refreshes. */
 export const BATCHES_CHANGED = "admin:batches-changed";
+export const DEPARTMENTS_CHANGED = "admin:departments-changed";

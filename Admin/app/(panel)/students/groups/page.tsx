@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Trash2, Search, UsersRound, X } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
-import { useAdmin, useGet, type DirStudent, type Group } from "@/lib/admin";
+import { useAdmin, useDepartments, useGet, type DirStudent, type Group } from "@/lib/admin";
 import { refreshPanel } from "@/components/AdminShell";
-import { Card, PageHeader, Button, Input, Field, Modal, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
+import { Card, PageHeader, Button, Input, Select, Field, Modal, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
 
 // Groups are named lists of students. Only groups are assigned to batches.
 function GroupsInner() {
@@ -18,12 +18,24 @@ function GroupsInner() {
   const params = useSearchParams();
   const groups = useGet<{ groups: Group[] }>("/api/admin/groups");
   const dir = useGet<{ students: DirStudent[] }>(manage ? "/api/admin/students" : null);
-  const list = groups.data?.groups || [];
+  const { departments } = useDepartments();
+  const [deptFilter, setDeptFilter] = useState("");
+  const [yearFilter, setYearFilter] = useState("");
+  const allList = groups.data?.groups || [];
+  const list = useMemo(() => allList.filter((x) => {
+    if (deptFilter === "__none" && x.departmentId) return false;
+    if (deptFilter && deptFilter !== "__none" && x.departmentId !== deptFilter) return false;
+    if (yearFilter === "__none" && x.year) return false;
+    if (yearFilter && yearFilter !== "__none" && String(x.year || "") !== yearFilter) return false;
+    return true;
+  }), [allList, deptFilter, yearFilter]);
   const activeId = params.get("g") || list[0]?._id;
-  const g = list.find((x) => x._id === activeId);
+  const g = allList.find((x) => x._id === activeId);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
+  const [newDeptId, setNewDeptId] = useState("");
+  const [newYear, setNewYear] = useState("");
   const [pickOpen, setPickOpen] = useState(false);
   const [pick, setPick] = useState<Set<string>>(new Set());
   const [pq, setPq] = useState("");
@@ -45,8 +57,12 @@ function GroupsInner() {
   };
 
   const create = () => run(async () => {
-    const { data } = await api.post("/api/admin/groups", { name });
-    setCreateOpen(false); setName("");
+    const { data } = await api.post("/api/admin/groups", {
+      name,
+      departmentId: newDeptId || null,
+      year: newYear ? Number(newYear) : null,
+    });
+    setCreateOpen(false); setName(""); setNewDeptId(""); setNewYear("");
     router.push(`/students/groups?g=${data.group._id}`);
   });
 
@@ -68,19 +84,38 @@ function GroupsInner() {
       />
       <div className="mb-4"><ErrorNote>{err || groups.error}</ErrorNote></div>
 
-      {!list.length ? (
+      {!allList.length ? (
         <Card><Empty>No batches yet. Create one, or select students on the <Link href="/students" className="text-brand underline">Students</Link> page and add them to a new batch.</Empty></Card>
       ) : (
-        <div className="grid lg:grid-cols-[280px_1fr] gap-6">
+        <>
+          <div className="flex flex-wrap gap-3 mb-4">
+            <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="w-auto min-w-[170px]">
+              <option value="">All departments</option>
+              <option value="__none">No department</option>
+              {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+            </Select>
+            <Select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="w-auto min-w-[140px]">
+              <option value="">All years</option>
+              <option value="__none">No year</option>
+              <option value="1">1st Year</option>
+              <option value="2">2nd Year</option>
+              <option value="3">3rd Year</option>
+              <option value="4">4th Year</option>
+            </Select>
+          </div>
+          <div className="grid lg:grid-cols-[280px_1fr] gap-6">
           <Card className="divide-y divide-line h-fit">
-            {list.map((x) => (
+            {!list.length ? <div className="p-4 text-xs text-stone">No batches match these filters.</div> : list.map((x) => (
               <button key={x._id} onClick={() => router.push(`/students/groups?g=${x._id}`)}
                 className={`w-full text-left px-4 py-3 border-l-2 transition ${x._id === activeId ? "border-brand bg-brand/5" : "border-transparent hover:bg-paper"}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={`text-sm font-medium truncate ${x._id === activeId ? "text-brand" : ""}`}>{x.name}</span>
                   <span className="text-xs text-stone tabular-nums">{x.members.length}</span>
                 </div>
-                <p className="text-xs text-stone mt-0.5 truncate">{x.batches.length ? x.batches.map((b) => b.name).join(", ") : "Not in a class"}</p>
+                <p className="text-xs text-stone mt-0.5 truncate">
+                  {x.departmentName ? `${x.departmentName}${x.year ? ` · Yr ${x.year}` : ""} · ` : x.year ? `Year ${x.year} · ` : ""}
+                  {x.batches.length ? x.batches.map((b) => b.name).join(", ") : "Not in a class"}
+                </p>
               </button>
             ))}
           </Card>
@@ -95,8 +130,25 @@ function GroupsInner() {
                   ) : <h2 className="text-lg font-semibold">{g.name}</h2>}
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs text-stone">
                     <UsersRound className="size-3.5" /> {g.members.length} students ·
+                    {g.departmentId && <Link href={`/departments/${g.departmentId}`}><Badge>{g.departmentName || "Department"}</Badge></Link>}
+                    {g.year && <Badge tone="brand">{g.year === 1 ? "1st" : g.year === 2 ? "2nd" : g.year === 3 ? "3rd" : `${g.year}th`} Year</Badge>}
                     {g.batches.length ? g.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge tone="brand">{b.name}</Badge></Link>) : <Badge tone="warn">Not in a class</Badge>}
                   </div>
+                  {manage && !isAdvisor && (
+                    <div className="flex flex-wrap items-center gap-2 mt-3">
+                      <Select value={g.departmentId || ""} onChange={(e) => run(() => api.patch(`/api/admin/groups/${g._id}`, { departmentId: e.target.value || null }))} className="w-auto min-w-[160px] py-1 text-xs">
+                        <option value="">No department</option>
+                        {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+                      </Select>
+                      <Select value={g.year ? String(g.year) : ""} onChange={(e) => run(() => api.patch(`/api/admin/groups/${g._id}`, { year: e.target.value ? Number(e.target.value) : null }))} className="w-auto min-w-[120px] py-1 text-xs">
+                        <option value="">No year</option>
+                        <option value="1">1st Year</option>
+                        <option value="2">2nd Year</option>
+                        <option value="3">3rd Year</option>
+                        <option value="4">4th Year</option>
+                      </Select>
+                    </div>
+                  )}
                 </div>
                 <div className="flex gap-2">
                   {manage && <Button onClick={() => { setPick(new Set()); setPq(""); setPickOpen(true); }}><Plus className="size-4" /> Add students</Button>}
@@ -133,11 +185,31 @@ function GroupsInner() {
               )}
             </Card>
           )}
-        </div>
+          </div>
+        </>
       )}
 
       <Modal open={createOpen} title="New batch" onClose={() => { setCreateOpen(false); if (params.get("new")) router.replace("/students/groups"); }}>
-        <Field label="Batch name"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. CSE A – Lab 1" /></Field>
+        <div className="space-y-3">
+          <Field label="Batch name"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. CSE A – Lab 1" /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Department">
+              <Select value={newDeptId} onChange={(e) => setNewDeptId(e.target.value)}>
+                <option value="">No department</option>
+                {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Year">
+              <Select value={newYear} onChange={(e) => setNewYear(e.target.value)}>
+                <option value="">No year</option>
+                <option value="1">1st Year</option>
+                <option value="2">2nd Year</option>
+                <option value="3">3rd Year</option>
+                <option value="4">4th Year</option>
+              </Select>
+            </Field>
+          </div>
+        </div>
         <div className="flex justify-end gap-2 mt-4">
           <Button variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button>
           <Button onClick={create} disabled={!name.trim()}>Create</Button>

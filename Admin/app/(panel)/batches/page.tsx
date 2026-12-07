@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { Plus } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
-import { useAdmin, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
+import { useAdmin, useDepartments, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
 import { Card, PageHeader, Button, Modal, Input, Select, Field, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
 
 export default function BatchesPage() {
@@ -14,13 +14,15 @@ export default function BatchesPage() {
   const router = useRouter();
   const { data, error, loading } = useGet<{ batches: Batch[] }>("/api/admin/batches");
   const { teachers, nameOf } = useTeachers();
+  const { departments } = useDepartments();
+  const [deptFilter, setDeptFilter] = useState("");
   const groups = useGet<{ groups: Group[] }>(can("batches.manage") ? "/api/admin/groups" : null);
   const [pickedGroups, setPickedGroups] = useState<string[]>([]);
   const params = useSearchParams();
   const [open, setOpenState] = useState(false);
   useEffect(() => { if (params.get("new") === "1") setOpenState(true); }, [params]);
   const setOpen = (v: boolean) => { setOpenState(v); if (!v && params.get("new")) router.replace("/batches"); };
-  const [form, setForm] = useState({ name: "", code: "", year: "", advisorId: "" });
+  const [form, setForm] = useState({ name: "", code: "", year: "", advisorId: "", departmentId: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -30,6 +32,7 @@ export default function BatchesPage() {
     try {
       const { data } = await api.post("/api/admin/batches", {
         ...form,
+        departmentId: form.departmentId || null,
         advisorId: form.advisorId || null,
         teacherIds: form.advisorId ? [form.advisorId] : [],
         groupIds: pickedGroups,
@@ -50,16 +53,30 @@ export default function BatchesPage() {
         action={can("batches.manage") && <Button onClick={() => setOpen(true)}><Plus className="size-4" /> New class</Button>}
       />
       <ErrorNote>{error}</ErrorNote>
+      {!loading && !!data?.batches.length && (
+        <div className="mb-4 max-w-xs">
+          <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+            <option value="">All departments</option>
+            <option value="__none">No department</option>
+            {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+          </Select>
+        </div>
+      )}
       {loading ? <Spinner /> : !data?.batches.length ? <Card><Empty>No classes yet.</Empty></Card> : (
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
-          {data.batches.map((b) => (
+          {data.batches
+            .filter((b) => !deptFilter || (deptFilter === "__none" ? !b.departmentId : b.departmentId === deptFilter))
+            .map((b) => (
             <Link key={b._id} href={`/batches/${b._id}`}>
               <Card className="p-4 h-full hover:border-brand/40 transition">
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-medium">{b.name}</p>
                   {b.code && <Badge>{b.code}</Badge>}
                 </div>
-                {b.year && <p className="text-xs text-stone mt-0.5">{b.year}</p>}
+                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                  {b.year && <span className="text-xs text-stone">{b.year}</span>}
+                  {b.departmentName && <Badge tone="brand">{b.departmentName}</Badge>}
+                </div>
                 <p className="text-sm text-stone mt-3">{b.groups.length} groups · {b.studentCount} students · {b.teacherIds.length} teachers</p>
                 <p className="text-xs mt-2">
                   {b.advisorId ? <>Advisor: <span className="font-medium">{nameOf(b.advisorId)}</span></> : <Badge tone="warn">No advisor</Badge>}
@@ -77,6 +94,12 @@ export default function BatchesPage() {
             <Field label="Code"><Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="CSE-A" /></Field>
             <Field label="Year / term"><Input value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} placeholder="2026–27" /></Field>
           </div>
+          <Field label="Department">
+            <Select value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })}>
+              <option value="">— None —</option>
+              {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+            </Select>
+          </Field>
           <Field label="Faculty advisor" hint="Can be changed later.">
             <Select value={form.advisorId} onChange={(e) => setForm({ ...form, advisorId: e.target.value })}>
               <option value="">— None —</option>

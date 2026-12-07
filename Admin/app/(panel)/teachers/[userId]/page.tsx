@@ -2,14 +2,14 @@
 
 import { use, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Mail, Layers, School, GraduationCap, Mic, ClipboardList, FileText, ShieldCheck, Search, Check, X } from "lucide-react";
-import { useAdmin, useGet, type Batch } from "@/lib/admin";
+import { ArrowLeft, Mail, Layers, School, GraduationCap, Mic, ClipboardList, FileText, ShieldCheck, Search, Check, X, Building2 } from "lucide-react";
+import { useAdmin, useDepartments, useGet, type Batch } from "@/lib/admin";
 import api, { errMsg } from "@/lib/api";
 import { refreshPanel } from "@/components/AdminShell";
-import { Card, Spinner, ErrorNote, Empty, Badge, Table, Input, Stat, Button, Modal } from "@/components/ui";
+import { Card, Spinner, ErrorNote, Empty, Badge, Table, Input, Select, Stat, Button, Modal } from "@/components/ui";
 
 type Detail = {
-  teacher: { userId: string; name: string; email: string; profilePicture: string | null; joinedAt: string; role: { name: string; permissions: string[] } | null };
+  teacher: { userId: string; name: string; email: string; profilePicture: string | null; joinedAt: string; departmentId: string | null; departmentName: string | null; hodOf: { _id: string; name: string; code: string }[]; role: { name: string; permissions: string[] } | null };
   stats: { batches: number; classrooms: number; groups: number; students: number; docs: number; vivas: number; vivaCompletions: number; vivaAvg: number | null; homework: number; toGrade: number };
   batches: { _id: string; name: string; code: string; year: string; isAdvisor: boolean; advisor: string | null; groups: number; students: number }[];
   classrooms: { _id: string; name: string; batchId?: string | null; archived: boolean; members: number; joined: number; linkedGroups: number; assignedAt?: string | null; updatedAt: string }[];
@@ -32,7 +32,21 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
   const { userId } = use(params);
   const { data, loading, error, reload } = useGet<Detail>(`/api/admin/teachers/${userId}/detail`);
   const { can } = useAdmin();
+  const { departments } = useDepartments();
   const canAssign = can("batches.manage");
+  const canManageTeachers = can("teachers.manage");
+  const [savingDept, setSavingDept] = useState(false);
+  const saveDept = async (departmentId: string) => {
+    setSavingDept(true);
+    try {
+      await api.patch(`/api/admin/teachers/${userId}/department`, { departmentId: departmentId || null });
+      await reload();
+    } catch (e) {
+      alert(errMsg(e));
+    } finally {
+      setSavingDept(false);
+    }
+  };
   const allBatches = useGet<{ batches: Batch[] }>(canAssign ? "/api/admin/batches" : null);
   const [assignOpen, setAssignOpen] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -78,11 +92,36 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-semibold">{t.name || t.email}</h1>
               {t.role && <Badge tone="brand"><ShieldCheck className="size-3 mr-1" />{t.role.name}</Badge>}
+              {t.hodOf?.map((h) => (
+                <Link key={h._id} href={`/departments/${h._id}`}>
+                  <Badge tone="brand">HOD · {h.code || h.name}</Badge>
+                </Link>
+              ))}
+              {t.departmentId && (
+                <Link href={`/departments/${t.departmentId}`}>
+                  <Badge><Building2 className="size-3 mr-1" />{t.departmentName || "Department"}</Badge>
+                </Link>
+              )}
             </div>
             <div className="flex flex-wrap gap-x-5 gap-y-1 mt-1.5 text-sm text-stone">
               <span className="inline-flex items-center gap-1.5"><Mail className="size-3.5" />{t.email}</span>
               <span>Joined institution {d(t.joinedAt)}</span>
             </div>
+            {canManageTeachers && (
+              <div className="flex items-center gap-2 mt-3 text-xs">
+                <span className="text-stone">Department:</span>
+                <Select
+                  value={t.departmentId || ""}
+                  disabled={savingDept}
+                  onChange={(e) => saveDept(e.target.value)}
+                  className="w-auto min-w-[180px] py-1"
+                >
+                  <option value="">No department</option>
+                  {departments.map((dep) => <option key={dep._id} value={dep._id}>{dep.name}</option>)}
+                </Select>
+                {savingDept && <span className="text-stone">Saving…</span>}
+              </div>
+            )}
           </div>
           {canAssign && <Button onClick={openAssign}><Layers className="size-4" /> Assign to classes</Button>}
         </div>

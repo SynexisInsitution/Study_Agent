@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { PerformanceTab, StreamTab, TeachersTab } from "./tabs";
 import { ArrowLeft, Trash2, Plus, X, Search, UsersRound, Check, GraduationCap, Users } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
-import { useAdmin, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
+import { useAdmin, useDepartments, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
 import { PageHeader, Card, Button, Input, Select, Field, Spinner, ErrorNote, Badge, Modal, Empty } from "@/components/ui";
 
 type BatchStudent = { name: string; email: string; groups: string[] };
@@ -21,6 +21,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
   const { data, error, loading, reload } = useGet<{ batch: Batch; students: BatchStudent[] }>(`/api/admin/batches/${id}`);
   const allGroups = useGet<{ groups: Group[] }>(full ? "/api/admin/groups" : null);
   const { teachers, nameOf } = useTeachers();
+  const { departments } = useDepartments();
   const [pickOpen, setPickOpen] = useState(false);
   const [pick, setPick] = useState<string[]>([]);
   const [delOpen, setDelOpen] = useState(false);
@@ -30,6 +31,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
   const [formName, setFormName] = useState("");
   const [formCode, setFormCode] = useState("");
   const [formYear, setFormYear] = useState("");
+  const [formDeptId, setFormDeptId] = useState("");
   const [savingDetails, setSavingDetails] = useState(false);
   const [savedDetails, setSavedDetails] = useState(false);
 
@@ -38,6 +40,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
       setFormName(data.batch.name || "");
       setFormCode(data.batch.code || "");
       setFormYear(data.batch.year || "");
+      setFormDeptId(data.batch.departmentId || "");
     }
   }, [data?.batch]);
 
@@ -76,12 +79,12 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
     }
   };
 
-  const detailsDirty = formName !== (b.name || "") || formCode !== (b.code || "") || formYear !== (b.year || "");
+  const detailsDirty = formName !== (b.name || "") || formCode !== (b.code || "") || formYear !== (b.year || "") || formDeptId !== (b.departmentId || "");
   const saveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!detailsDirty || !formName.trim()) return;
     setSavingDetails(true);
-    const ok = await patch({ name: formName.trim(), code: formCode.trim(), year: formYear.trim() });
+    const ok = await patch({ name: formName.trim(), code: formCode.trim(), year: formYear.trim(), departmentId: formDeptId || null });
     setSavingDetails(false);
     if (ok) {
       setSavedDetails(true);
@@ -96,7 +99,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
       <PageHeader
         crumbs={[{ label: "Classes", href: "/batches" }, { label: b.name }]}
         title={b.name}
-        sub={`${[b.code, b.year].filter(Boolean).join(" · ") || "No code or year"} · ${plural(b.groups.length, "batch", "batches")} · ${plural(b.studentCount, "student", "students")}`}
+        sub={`${[b.departmentName, b.code, b.year].filter(Boolean).join(" · ") || "No code or year"} · ${plural(b.groups.length, "batch", "batches")} · ${plural(b.studentCount, "student", "students")}`}
         action={full ? <Button variant="danger" onClick={() => setDelOpen(true)}><Trash2 className="size-4" /> Delete</Button> : undefined}
       />
       <div className="flex gap-6 border-b border-line mb-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -129,6 +132,12 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
                   <Field label="Code"><Input value={formCode} onChange={(e) => setFormCode(e.target.value)} placeholder="e.g. cse-b" /></Field>
                   <Field label="Year"><Input value={formYear} onChange={(e) => setFormYear(e.target.value)} placeholder="e.g. 2026-27" /></Field>
                 </div>
+                <Field label="Department">
+                  <Select value={formDeptId} onChange={(e) => setFormDeptId(e.target.value)}>
+                    <option value="">No department</option>
+                    {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+                  </Select>
+                </Field>
                 {detailsDirty && (
                   <div className="pt-1 flex justify-end">
                     <Button type="submit" loading={savingDetails} className="w-full">Save changes</Button>

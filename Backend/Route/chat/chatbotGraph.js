@@ -8,10 +8,10 @@ export const model = new ChatGroq({
   timeout: 30000,
 });
 
-// Book chats answer from retrieved material — lower temperature = fewer invented details.
+// Grounded chats (books + workspace analytics) — low temperature = no invented details.
 export const groundedModel = new ChatGroq({
   model: "openai/gpt-oss-20b",
-  temperature: 0.3,
+  temperature: 0.15,
   maxRetries: 1,
   timeout: 30000,
 });

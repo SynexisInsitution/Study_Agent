@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Search, UserPlus, Trash2, UsersRound, Upload } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
-import { useAdmin, useGet, type DirStudent, type Group } from "@/lib/admin";
+import { useAdmin, useDepartments, useGet, type DirStudent, type Group } from "@/lib/admin";
 import { Card, PageHeader, Button, Input, Select, Field, Textarea, Modal, Spinner, ErrorNote, Empty, Badge, parseEmails } from "@/components/ui";
 
 // Institution student directory → put students into groups → groups go into batches.
@@ -14,7 +14,11 @@ export default function StudentsPage() {
   const manage = can("students.manage") && me.role.key !== "faculty_advisor";
   const { data, error, loading, reload } = useGet<{ students: DirStudent[]; total: number }>("/api/admin/students");
   const groups = useGet<{ groups: Group[] }>("/api/admin/groups");
+  const { departments } = useDepartments();
   const [q, setQ] = useState("");
+  const [deptFilter, setDeptFilter] = useState("");
+  const [yearFilter, setYearFilter] = useState("");
+  const [batchFilter, setBatchFilter] = useState("");
   const params = useSearchParams();
   const router = useRouter();
   const filter: "all" | "ungrouped" = params.get("view") === "ungrouped" ? "ungrouped" : "all";
@@ -32,8 +36,11 @@ export default function StudentsPage() {
     const s = q.toLowerCase().trim();
     return (data?.students || [])
       .filter((x) => filter === "all" || !x.groups.length)
+      .filter((x) => !deptFilter || (deptFilter === "__none" ? !x.departmentId : x.departmentId === deptFilter))
+      .filter((x) => !yearFilter || (yearFilter === "__none" ? !x.year : String(x.year || "") === yearFilter))
+      .filter((x) => !batchFilter || x.groups.some((g) => g._id === batchFilter))
       .filter((x) => !s || x.email.includes(s) || x.name.toLowerCase().includes(s) || x.rollNo.toLowerCase().includes(s));
-  }, [data, q, filter]);
+  }, [data, q, filter, deptFilter, yearFilter, batchFilter]);
 
   const allSel = rows.length > 0 && rows.every((r) => sel.has(r.email));
   const toggle = (e: string) => setSel((p) => { const n = new Set(p); if (n.has(e)) n.delete(e); else n.add(e); return n; });
@@ -96,6 +103,23 @@ export default function StudentsPage() {
             <button key={k} onClick={() => setFilter(k)} className={`px-3 py-2 ${filter === k ? "bg-brand/10 text-brand" : "text-stone hover:text-char"}`}>{l}</button>
           ))}
         </div>
+        <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="w-auto min-w-[160px]">
+          <option value="">All departments</option>
+          <option value="__none">No department</option>
+          {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+        </Select>
+        <Select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="w-auto min-w-[130px]">
+          <option value="">All years</option>
+          <option value="__none">No year</option>
+          <option value="1">1st Year</option>
+          <option value="2">2nd Year</option>
+          <option value="3">3rd Year</option>
+          <option value="4">4th Year</option>
+        </Select>
+        <Select value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} className="w-auto min-w-[150px]">
+          <option value="">All batches</option>
+          {(groups.data?.groups || []).map((g) => <option key={g._id} value={g._id}>{g.name}</option>)}
+        </Select>
         {manage && sel.size > 0 && (
           <div className="flex items-center gap-2 ml-auto">
             <span className="text-sm text-stone">{sel.size} selected</span>
@@ -118,6 +142,8 @@ export default function StudentsPage() {
                   {manage && <th className="pl-5 py-3 w-10"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((r) => r.email)))} className="accent-[var(--color-brand)]" /></th>}
                   <th className="px-5 py-3 font-medium">Student</th>
                   <th className="px-5 py-3 font-medium w-28">Roll no.</th>
+                  <th className="px-5 py-3 font-medium">Department</th>
+                  <th className="px-5 py-3 font-medium w-24">Year</th>
                   <th className="px-5 py-3 font-medium w-28">Status</th>
                   <th className="px-5 py-3 font-medium">Batches</th>
                   <th className="px-5 py-3 font-medium">Classes</th>
@@ -132,6 +158,14 @@ export default function StudentsPage() {
                       <p className="text-xs text-stone">{s.email}</p>
                     </td>
                     <td className="px-5 py-3 text-stone">{s.rollNo || "—"}</td>
+                    <td className="px-5 py-3">
+                      {s.departmentId ? (
+                        <Link href={`/departments/${s.departmentId}`}><Badge>{s.departmentName || "Dept"}</Badge></Link>
+                      ) : <span className="text-xs text-stone">—</span>}
+                    </td>
+                    <td className="px-5 py-3 text-xs">
+                      {s.year ? <Badge tone="brand">{s.year === 1 ? "1st" : s.year === 2 ? "2nd" : s.year === 3 ? "3rd" : `${s.year}th`} Yr</Badge> : <span className="text-stone">—</span>}
+                    </td>
                     <td className="px-5 py-3">
                       <span className="inline-flex items-center gap-1.5 text-xs">
                         <span className={`size-1.5 rounded-full ${s.status === "active" ? "bg-green-600" : "bg-amber-500"}`} />

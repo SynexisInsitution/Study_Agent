@@ -40,6 +40,9 @@ const studentGroupSchema = new mongoose.Schema(
     // Set on a classroom that mirrors an institution class (Batch) assigned to this teacher
     batchId: { type: String, default: null, index: true },
     subjectId: { type: String, default: null }, // the Batch.subjects row this classroom teaches
+    // Institution department + course year (1st..Nth year) for batches/classes
+    departmentId: { type: String, default: null, index: true },
+    year: { type: Number, default: null, min: 1, max: 6 },
   },
   { timestamps: true }
 );

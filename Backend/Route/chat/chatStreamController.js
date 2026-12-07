@@ -13,6 +13,7 @@ import VivaAssignment from "../../evaluation/vivaAssignment.js";
 import EvaluationSession from "../../evaluation/evaluationSession.js";
 import { Homework, HomeworkSubmission } from "../../models/homework.js";
 import ClassEvent from "../../models/classEvent.js";
+import { Institution } from "../../models/institution.js";
 
 import {
   HumanMessage,
@@ -75,7 +76,7 @@ function renderChunks(chunks) {
 // "hi" / follow-up in General Chat does not rebuild it.
 // Keyed by workspace too: a teacher's assistant only knows the workspace they're in.
 function cachedGlobalContext(kind, userId, build) {
-  return remember(chatContextCache, `${kind}:${userId}:${currentWorkspace() || "personal"}`, () => build(userId));
+  return remember(chatContextCache, `v2:${kind}:${userId}:${currentWorkspace() || "personal"}`, () => build(userId));
 }
 
 async function buildStudentGlobalContext(userId) {
@@ -86,13 +87,19 @@ async function buildStudentGlobalContext(userId) {
     const email = String(user.email).trim().toLowerCase();
 
     const [groups, grants] = await Promise.all([
-      StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } }).select("name").lean(),
+      StudentGroup.find({ kind: { $ne: "group" }, "members.email": email, archived: { $ne: true } })
+        .select("name ownerId workspaceId members")
+        .lean(),
       SectionGrant.find({ grantedToEmail: email, status: "active" }).lean(),
     ]);
     const classIds = groups.map((g) => String(g._id));
     const fileIds = [...new Set(grants.map((g) => String(g.fileId)).filter(Boolean))];
+    const ownerIds = [...new Set(groups.map((g) => String(g.ownerId)).filter((id) => /^[a-f0-9]{24}$/i.test(id)))];
+    const wsIds = [...new Set(groups.map((g) => String(g.workspaceId)).filter((id) => /^[a-f0-9]{24}$/i.test(id)))];
 
-    const [files, sections, topics, vivas, sessions, homeworks, subs, events] = await Promise.all([
+    const [classTeachers, classInsts, files, sections, topics, vivas, sessions, homeworks, subs, events] = await Promise.all([
+      ownerIds.length ? User.find({ _id: { $in: ownerIds } }).select("name email").lean() : [],
+      wsIds.length ? Institution.find({ _id: { $in: wsIds } }).select("name").lean() : [],
       fileIds.length ? UserFile.find({ _id: { $in: fileIds } }).select("fileName totalPages").lean() : [],
       fileIds.length ? PermissionSection.find({ fileId: { $in: fileIds }, parseStatus: "parsed" }).select("fileId title pageStart pageEnd").lean() : [],
       fileIds.length ? Topic.find({ fileId: { $in: fileIds }, level: 0 }).select("sectionId title").lean() : [],
@@ -174,11 +181,19 @@ async function buildStudentGlobalContext(userId) {
       return `- ${tag} Event "${ev.title}" (${cls}): ${at ? at.toLocaleString() : "TBD"}${loc}${desc}`;
     });
 
+    const teacherById = Object.fromEntries(classTeachers.map((t) => [String(t._id), t.name || t.email]));
+    const instById = Object.fromEntries(classInsts.map((i) => [String(i._id), i.name]));
+    const classLines = groups.map((g) => {
+      const tName = teacherById[String(g.ownerId)] || "Teacher";
+      const instName = g.workspaceId ? instById[String(g.workspaceId)] || "Institution" : "Independent";
+      return `- "${g.name}" | Teacher: ${tName} | From: ${instName} | Students: ${(g.members || []).length}`;
+    });
+
     return [
       `\n## STUDENT WORKSPACE CONTEXT (Synexis)`,
       `Current date/time: ${new Date().toLocaleString()}`,
       `Student: ${user.name || email} (${email})`,
-      `Classrooms: ${groups.length ? groups.map((g) => g.name).join(", ") : "None yet"}`,
+      `\nClassrooms (${groups.length}):\n${classLines.length ? classLines.join("\n") : "- None yet"}`,
       `\nAssigned Books & Accessible Sections:\n${booksLines.length ? booksLines.join("\n") : "- None assigned yet"}`,
       `\nCalendar Events:\n${eventLines.length ? eventLines.join("\n") : "- None scheduled"}`,
       `\nVoice Vivas:\n${vivaLines.length ? vivaLines.join("\n") : "- None assigned yet"}`,
@@ -439,21 +454,23 @@ async function buildSystemPrompt({ userId, message, fileId, access, conversation
     const actor = userId ? await User.findById(userId).select("role").lean() : null;
     if (actor && (actor.role === "teacher" || actor.role === "institution_admin")) {
       const teacherCtx = await cachedGlobalContext("teacher", userId, buildTeacherGlobalContext);
+      console.log(`📊 [GeneralChat] role=${actor.role} ctx=${teacherCtx.length} chars`);
       return [...header, teacherCtx, `
 ## YOUR RULES
 1. You are the teacher's **Class & Student Performance Analytics Assistant** on Synexis.
-2. Use the TEACHER WORKSPACE & CLASS PERFORMANCE CONTEXT above to answer questions about individual student performance, compare classrooms/batches, rank top performers, identify struggling students, analyze viva weak topics & missed points, and summarize written assignment grades.
+2. Use ONLY the TEACHER WORKSPACE & CLASS PERFORMANCE CONTEXT above to answer questions about individual student performance, compare classrooms/batches, rank top performers, identify struggling students, analyze viva weak topics & missed points, and summarize written assignment grades.
 3. Present comparisons (student-vs-student or class-vs-class) using clean Markdown tables and clear percentages/marks.
-4. Never invent students, scores, or submissions not present in the context. If a student hasn't completed a viva or submitted an assignment, state that clearly.
+4. NEVER GUESS OR INVENT: Never invent students, scores, classes, or submissions not present in the context. If the requested data is not in the context above, say clearly: "I don't have that information in your Synexis records."
 5. Stay focused on teaching, student performance, classrooms, vivas, assignments, and uploaded course materials. Politely decline unrelated off-topic requests.
 `].filter(Boolean).join("\n");
     }
 
     const studentCtx = await cachedGlobalContext("student", userId, buildStudentGlobalContext);
+    console.log(`📊 [GeneralChat] role=${actor?.role || "student"} ctx=${studentCtx.length} chars`);
     return [...header, studentCtx, `
 ## YOUR RULES
-1. You are the student's **Performance & Study Overview Assistant**. Focus on their classrooms, viva marks and per-question missed points, written assignment grades and teacher feedback, weak topics, deadlines, study planning, and which books/sections they have access to.
-2. Use the STUDENT WORKSPACE CONTEXT above accurately. Never say you cannot see their account or tell them to check external platforms like Canvas, Blackboard, or Moodle.
+1. You are the student's **Performance & Study Overview Assistant**. Focus on their classrooms, teachers, viva marks and per-question missed points, written assignment grades and teacher feedback, weak topics, deadlines, study planning, and which books/sections they have access to.
+2. STRICT GROUNDING — NEVER GUESS OR INVENT: Only report the exact classrooms, teachers, books, vivas, events, and assignments listed in STUDENT WORKSPACE CONTEXT above. If something is not in the context (or a list says "None yet"), say plainly: "I don't have that information in your Synexis records." NEVER invent fake class names (like CSCI 1010, MATH 1200), fake teachers, or estimated scores. Never mention external platforms like Canvas, Blackboard, or Moodle.
 3. DO NOT TEACH BOOK/PDF CONTENT HERE: If the student asks to explain a concept, walk through a chapter, solve coding/book problems, or answer detailed questions about a book or PDF, do NOT teach it in General Chat. Instead, point them to the matching book and section from their Assigned Books list above and tell them to start a **Book Chat** (+ Chat → select that book) for full book-grounded answers.
 4. STAY STRICTLY ON-TOPIC: If the student asks about anything unrelated to their courses, marks, vivas, assignments, or study plan (e.g., celebrities, investors, entertainment, general trivia, personal advice), politely decline in 1–2 sentences and invite them to ask about their performance, vivas, assignments, or study plan instead.
 `].filter(Boolean).join("\n");
@@ -681,7 +698,7 @@ export const chatStreamHandler = async (req, res) => {
     }
 
     // ─── Stream LLM response ──────────────────────────────────────────────
-    const stream = await (resolvedFileId ? groundedModel : model).stream(messages, { ...lf, runName: "chat_reply" });
+    const stream = await groundedModel.stream(messages, { ...lf, runName: "chat_reply" });
     let assistantText = "";
 
     for await (const chunk of stream) {

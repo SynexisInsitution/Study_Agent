@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { UserPlus, Trash2, Search } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
-import { useAdmin, useGet, type Teacher } from "@/lib/admin";
+import { useAdmin, useDepartments, useGet, type Teacher } from "@/lib/admin";
 import { Card, PageHeader, Button, Modal, Input, Textarea, Select, Spinner, ErrorNote, Empty, Badge, Table, parseEmails } from "@/components/ui";
 
 type Invite = { _id: string; email: string; expiresAt: string };
@@ -16,6 +16,7 @@ export default function TeachersPage() {
   const { can } = useAdmin();
   const manage = can("teachers.manage");
   const { data, error, loading, reload } = useGet<{ teachers: (Teacher & { roleId?: string | null })[]; invites: Invite[] }>("/api/admin/teachers");
+  const { departments } = useDepartments();
   const troles = useGet<{ roles: { _id: string; key: string; name: string }[] }>(manage && can("roles.manage") ? "/api/admin/roles?scope=teacher" : null);
   const defaultRole = troles.data?.roles.find((r) => r.key === "teacher")?._id || "";
   const setRole = async (userId: string, roleId: string) => {
@@ -32,6 +33,7 @@ export default function TeachersPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [classFilter, setClassFilter] = useState("all");
+  const [deptFilter, setDeptFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
 
   const classOptions = useMemo(() => {
@@ -57,9 +59,11 @@ export default function TeachersPage() {
         if (!has) return false;
       }
       if (roleFilter !== "all" && (t.roleId || defaultRole) !== roleFilter) return false;
+      if (deptFilter === "none" && t.departmentId) return false;
+      if (deptFilter !== "all" && deptFilter !== "none" && t.departmentId !== deptFilter) return false;
       return true;
     });
-  }, [data?.teachers, q, classFilter, roleFilter, defaultRole]);
+  }, [data?.teachers, q, classFilter, deptFilter, roleFilter, defaultRole]);
 
   const invite = async () => {
     const emails = parseEmails(text).map((e) => e.email);
@@ -105,6 +109,13 @@ export default function TeachersPage() {
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search teachers…" className="pl-9 py-1.5" />
             </div>
             <div className="w-44 shrink-0">
+              <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="py-1.5" title="Filter by department">
+                <option value="all">All departments</option>
+                <option value="none">No department</option>
+                {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+              </Select>
+            </div>
+            <div className="w-44 shrink-0">
               <Select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="py-1.5" title="Filter by class">
                 <option value="all">All classes</option>
                 <option value="advisor">Faculty advisors only</option>
@@ -146,8 +157,18 @@ export default function TeachersPage() {
                           {t.name || t.email}
                         </Link>
                         <p className="text-xs text-stone truncate">{t.email}</p>
-                        {t.advises.length > 0 && (
+                        {(t.departmentId || (t.hodOf && t.hodOf.length > 0) || t.advises.length > 0) && (
                           <div className="flex flex-wrap gap-1 mt-1">
+                            {t.hodOf?.map((h) => (
+                              <Link key={h._id} href={`/departments/${h._id}`}>
+                                <Badge tone="brand">HOD · {h.code || h.name}</Badge>
+                              </Link>
+                            ))}
+                            {t.departmentId && (
+                              <Link href={`/departments/${t.departmentId}`}>
+                                <Badge>{t.departmentName || "Department"}</Badge>
+                              </Link>
+                            )}
                             {t.advises.map((b) => (
                               <Link key={b._id} href={`/batches/${b._id}`}>
                                 <Badge tone="brand">FA · {b.name}</Badge>

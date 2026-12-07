@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MessageSquare, Plus, BookOpen, FileText, ChevronDown, ArrowRight, X, ChevronLeft } from "lucide-react";
+import { MessageSquare, Plus, BookOpen, FileText, ChevronDown, ArrowRight, X, ChevronLeft, Trash2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
+import { STUDENT_CHANGED } from "@/components/student/StudentShell";
 
 type DocSection = {
   _id: string;
@@ -41,6 +42,25 @@ export default function StudentChatHomePage() {
   const [openDoc, setOpenDoc] = useState<string | null>(null);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [pickedBook, setPickedBook] = useState<DocRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ chatId: string; title: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const confirmDeleteChat = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const { data } = await api.delete(`/api/chat/${deleteTarget.chatId}`);
+      if (data?.success) {
+        setChats((prev) => (prev || []).filter((c) => c.chatId !== deleteTarget.chatId));
+        window.dispatchEvent(new Event(STUDENT_CHANGED));
+        setDeleteTarget(null);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   useEffect(() => {
     api.get("/api/student/docs").then((r) => {
@@ -201,7 +221,22 @@ export default function StudentChatHomePage() {
                     </p>
                   </div>
                 </div>
-                <ArrowRight size={14} className="text-stone shrink-0" />
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    title="Delete chat"
+                    aria-label={`Delete ${c.title || "chat"}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setDeleteTarget({ chatId: c.chatId, title: c.title || "New Chat" });
+                    }}
+                    className="p-1.5 rounded-lg text-stone hover:text-rust hover:bg-paper transition-colors cursor-pointer"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                  <ArrowRight size={14} className="text-stone shrink-0" />
+                </div>
               </Link>
             ))}
           </div>
@@ -312,6 +347,54 @@ export default function StudentChatHomePage() {
                 className="font-label text-xs text-stone hover:text-rust cursor-pointer"
               >
                 Or start a general chat without a book →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => !deleting && setDeleteTarget(null)}
+        >
+          <div className="card w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0">
+                  <Trash2 size={16} />
+                </span>
+                <div>
+                  <h3 className="font-semibold text-sm">Delete chat?</h3>
+                  <p className="text-xs text-stone mt-0.5">
+                    &ldquo;{deleteTarget.title}&rdquo; and all its messages will be permanently deleted.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg p-1 text-stone hover:text-char hover:bg-paper cursor-pointer disabled:opacity-40"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="font-label text-xs rounded-lg border border-line bg-paper px-3.5 py-2 hover:border-char cursor-pointer disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={confirmDeleteChat}
+                className="font-label text-xs rounded-lg bg-rust text-white px-3.5 py-2 hover:opacity-90 cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+              >
+                {deleting ? "Deleting…" : "Delete"}
               </button>
             </div>
           </div>
