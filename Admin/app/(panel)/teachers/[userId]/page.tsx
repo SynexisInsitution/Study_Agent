@@ -110,15 +110,17 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
             {canManageTeachers && (
               <div className="flex items-center gap-2 mt-3 text-xs">
                 <span className="text-stone">Department:</span>
-                <Select
-                  value={t.departmentId || ""}
-                  disabled={savingDept}
-                  onChange={(e) => saveDept(e.target.value)}
-                  className="w-auto min-w-[180px] py-1"
-                >
-                  <option value="">No department</option>
-                  {departments.map((dep) => <option key={dep._id} value={dep._id}>{dep.name}</option>)}
-                </Select>
+                <div className="w-48 shrink-0">
+                  <Select
+                    value={t.departmentId || ""}
+                    disabled={savingDept}
+                    onChange={(e) => saveDept(e.target.value)}
+                    className="py-1"
+                  >
+                    <option value="">No department</option>
+                    {departments.map((dep) => <option key={dep._id} value={dep._id}>{dep.name}</option>)}
+                  </Select>
+                </div>
                 {savingDept && <span className="text-stone">Saving…</span>}
               </div>
             )}

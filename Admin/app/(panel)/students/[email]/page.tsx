@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Mail, Layers, UsersRound, School, Mic, ClipboardList, TrendingUp, TrendingDown, CalendarClock, Building2 } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useDepartments, useGet } from "@/lib/admin";
-import { Card, Spinner, ErrorNote, Empty, Badge, Table, Stat, Select, Button } from "@/components/ui";
+import { Card, Spinner, ErrorNote, Empty, Badge, Table, Stat, Select, Button, Input } from "@/components/ui";
 
 type Detail = {
   student: { email: string; name: string; profilePicture: string | null; hasAccount: boolean; accountSince: string | null; rollNo: string; departmentId: string | null; departmentName: string | null; year: number | null; status: "invited" | "active"; inDirectory: boolean; invitedAt: string | null; joinedAt: string | null; source: string | null };
@@ -36,7 +36,7 @@ export default function StudentDetail({ params }: { params: Promise<{ email: str
   const [tab, setTab] = useState<Tab>("overview");
   const [saving, setSaving] = useState(false);
 
-  const updateMeta = async (patch: { departmentId?: string | null; year?: number | null }) => {
+  const updateMeta = async (patch: { departmentId?: string | null; year?: number | null; rollNo?: string }) => {
     setSaving(true);
     try {
       await api.patch(`/api/admin/students/${encodeURIComponent(email)}`, patch);
@@ -97,29 +97,47 @@ export default function StudentDetail({ params }: { params: Promise<{ email: str
         </div>
         {can("students.manage") && s.inDirectory && (
           <div className="flex flex-wrap items-center gap-3 mt-4 pt-4 border-t border-line text-xs">
-            <span className="text-stone font-medium">Department & Year:</span>
-            <Select
-              value={s.departmentId || ""}
-              disabled={saving}
-              onChange={(e) => updateMeta({ departmentId: e.target.value || null })}
-              className="w-auto min-w-[180px] py-1"
-            >
-              <option value="">No department</option>
-              {departments.map((dep) => <option key={dep._id} value={dep._id}>{dep.name}</option>)}
-            </Select>
-            <Select
-              value={s.year ? String(s.year) : ""}
-              disabled={saving}
-              onChange={(e) => updateMeta({ year: e.target.value ? Number(e.target.value) : null })}
-              className="w-auto min-w-[130px] py-1"
-            >
-              <option value="">No year</option>
-              <option value="1">1st Year</option>
-              <option value="2">2nd Year</option>
-              <option value="3">3rd Year</option>
-              <option value="4">4th Year</option>
-              <option value="5">5th Year</option>
-            </Select>
+            <span className="text-stone font-medium">Roll no., Dept & Year:</span>
+            <div className="w-32 shrink-0">
+              <Input
+                key={`${s.email}:${s.rollNo}`}
+                defaultValue={s.rollNo || ""}
+                placeholder="Roll no."
+                disabled={saving}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v !== (s.rollNo || "")) updateMeta({ rollNo: v });
+                }}
+                onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                className="py-1 text-xs"
+              />
+            </div>
+            <div className="w-48 shrink-0">
+              <Select
+                value={s.departmentId || ""}
+                disabled={saving}
+                onChange={(e) => updateMeta({ departmentId: e.target.value || null })}
+                className="py-1"
+              >
+                <option value="">No department</option>
+                {departments.map((dep) => <option key={dep._id} value={dep._id}>{dep.name}</option>)}
+              </Select>
+            </div>
+            <div className="w-32 shrink-0">
+              <Select
+                value={s.year ? String(s.year) : ""}
+                disabled={saving}
+                onChange={(e) => updateMeta({ year: e.target.value ? Number(e.target.value) : null })}
+                className="py-1"
+              >
+                <option value="">No year</option>
+                <option value="1">1st Year</option>
+                <option value="2">2nd Year</option>
+                <option value="3">3rd Year</option>
+                <option value="4">4th Year</option>
+                <option value="5">5th Year</option>
+              </Select>
+            </div>
             {saving && <span className="text-stone">Saving…</span>}
           </div>
         )}

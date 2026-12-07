@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Plus, Trash2, Lock, ChevronDown, ShieldCheck, Users, Search, LayoutDashboard, GraduationCap,
+  Plus, Trash2, Lock, ChevronDown, ShieldCheck, Users, Search, LayoutDashboard, Building2, GraduationCap,
   Layers, Palette, Mail, Plug, Check, Minus,
 } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
@@ -13,10 +13,11 @@ type Role = { _id: string; key: string; name: string; description: string; permi
 type Member = { _id: string; email: string; userId: string | null; createdAt: string; roleId: { _id: string; name: string; key: string } };
 type Owner = { _id: string; name: string; email: string; profilePicture?: string };
 
-const ORDER: Record<string, number> = { owner: 0, admin: 1, faculty_advisor: 2, viewer: 3 };
+const ORDER: Record<string, number> = { owner: 0, admin: 1, hod: 2, faculty_advisor: 3, viewer: 4 };
 const DEFAULT_DESC: Record<string, string> = {
   owner: "Full control of the institution, including roles and billing.",
   admin: "Runs day-to-day operations. Can't change roles.",
+  hod: "Manages their assigned department: students, batches, classes, and teachers.",
   faculty_advisor: "Maintains the classes they advise: rosters, students and stream.",
   viewer: "Read-only access to students, teachers and classes.",
 };
@@ -24,6 +25,7 @@ const DEFAULT_DESC: Record<string, string> = {
 // One row per module; view / manage columns (null = not applicable)
 const MODULES: { label: string; desc: string; icon: typeof Users; view: Permission | null; manage: Permission | null }[] = [
   { label: "Dashboard", desc: "Institution overview and stats", icon: LayoutDashboard, view: "dashboard.view", manage: null },
+  { label: "Departments", desc: "Departments, HODs, course duration and year-wise views", icon: Building2, view: "departments.view", manage: "departments.manage" },
   { label: "Students & batches", desc: "Student list, batches and batch membership", icon: GraduationCap, view: "students.view", manage: "students.manage" },
   { label: "Teachers", desc: "Invite and remove teachers", icon: Users, view: "teachers.view", manage: "teachers.manage" },
   { label: "Classes", desc: "Create classes, assign batches, teachers and advisor", icon: Layers, view: "batches.view", manage: "batches.manage" },
@@ -503,6 +505,7 @@ function PeopleTab({ list, owners, members, run }: {
   const troles = useGet<{ roles: TRole[] }>("/api/admin/roles?scope=teacher");
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"all" | "owner" | "admin" | "teacher">("all");
+  const [roleFilter, setRoleFilter] = useState("all");
   const [open, setOpen] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -523,7 +526,18 @@ function PeopleTab({ list, owners, members, run }: {
     }),
   ], [owners, members, list, ownerRole, teachers.data, troles.data, defaultT]);
 
-  const shown = rows.filter((r) => (kind === "all" || r.kind === kind) && (!q || r.email.includes(q.toLowerCase()) || r.name.toLowerCase().includes(q.toLowerCase())));
+  const roleOptions = useMemo(() => {
+    const out: { id: string; name: string }[] = [];
+    for (const r of list) out.push({ id: r._id, name: r.name });
+    for (const r of troles.data?.roles || []) out.push({ id: r._id, name: `${r.name} (Teacher)` });
+    return out;
+  }, [list, troles.data]);
+
+  const shown = rows.filter((r) =>
+    (kind === "all" || r.kind === kind) &&
+    (roleFilter === "all" || r.roleId === roleFilter) &&
+    (!q || r.email.includes(q.toLowerCase()) || r.name.toLowerCase().includes(q.toLowerCase()))
+  );
   const count = (k: Row["kind"]) => rows.filter((r) => r.kind === k).length;
 
   const changeRole = (r: Row, id: string) => run(async () => {
@@ -549,6 +563,14 @@ function PeopleTab({ list, owners, members, run }: {
           {([["all", `Everyone (${rows.length})`], ["owner", `Owners (${count("owner")})`], ["admin", `Admin panel (${count("admin")})`], ["teacher", `Teachers (${count("teacher")})`]] as const).map(([k, l]) => (
             <button key={k} onClick={() => setKind(k)} className={`px-3 py-2 cursor-pointer ${kind === k ? "bg-brand/10 text-brand" : "text-stone hover:text-char"}`}>{l}</button>
           ))}
+        </div>
+        <div className="w-48 shrink-0">
+          <Select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="py-1.5" title="Filter by role">
+            <option value="all">All roles</option>
+            {roleOptions.map((r) => (
+              <option key={r.id} value={r.id}>{r.name}</option>
+            ))}
+          </Select>
         </div>
         <Button className="ml-auto" onClick={() => { setRoleId(assignable.find((r) => r.key === "admin")?._id || assignable[0]?._id || ""); setAddOpen(true); }}>
           <Plus className="size-4" /> Add admin user

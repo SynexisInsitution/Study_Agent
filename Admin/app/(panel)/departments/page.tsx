@@ -79,7 +79,7 @@ export default function DepartmentsPage() {
 
       {departments.length > 0 && (
         <div className="mb-4 max-w-sm relative">
-          <Search className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-stone absolute left-3 top-1/2 -translate-y-1/2" />
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -101,48 +101,48 @@ export default function DepartmentsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((d) => (
             <Link key={d._id} href={`/departments/${d._id}`}>
-              <Card className="p-4 h-full hover:border-[var(--brand)] transition cursor-pointer flex flex-col justify-between">
+              <Card className="p-4 h-full hover:border-brand/40 transition cursor-pointer flex flex-col justify-between">
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-8 h-8 rounded-[6px] bg-[var(--brand-soft)] text-[var(--brand)] flex items-center justify-center shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-brand/10 text-brand flex items-center justify-center shrink-0">
                         <Building2 className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-semibold text-[var(--ink)] truncate">{d.name}</div>
-                        <div className="text-[11px] text-[var(--muted)]">{d.durationYears}-Year Course (1st–{ORDINAL(d.durationYears)} Year)</div>
+                        <div className="font-semibold text-char truncate">{d.name}</div>
+                        <div className="text-[11px] text-stone">{d.durationYears}-Year Course (1st–{ORDINAL(d.durationYears)} Year)</div>
                       </div>
                     </div>
                     {d.code && <Badge tone="brand">{d.code}</Badge>}
                   </div>
 
                   {d.description && (
-                    <p className="text-xs text-[var(--muted)] mt-2.5 line-clamp-2">{d.description}</p>
+                    <p className="text-xs text-stone mt-2.5 line-clamp-2">{d.description}</p>
                   )}
 
                   <div className="mt-3 flex items-center gap-1.5 text-xs">
-                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
-                    <span className="text-[var(--muted)]">HOD:</span>
-                    <span className="font-medium text-[var(--ink)] truncate">{d.hodName || "Unassigned"}</span>
+                    <ShieldCheck className="w-3.5 h-3.5 text-brand shrink-0" />
+                    <span className="text-stone">HOD:</span>
+                    <span className="font-medium text-char truncate">{d.hodName || "Unassigned"}</span>
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-[var(--line)] grid grid-cols-4 gap-2 text-center text-[11px]">
+                <div className="mt-4 pt-3 border-t border-line grid grid-cols-4 gap-2 text-center text-[11px]">
                   <div>
-                    <div className="font-semibold text-[var(--ink)] flex items-center justify-center gap-1"><GraduationCap className="w-3 h-3 text-[var(--muted)]" />{d.studentCount}</div>
-                    <div className="text-[var(--muted)]">Students</div>
+                    <div className="font-semibold text-char flex items-center justify-center gap-1"><GraduationCap className="w-3 h-3 text-stone" />{d.studentCount}</div>
+                    <div className="text-stone">Students</div>
                   </div>
                   <div>
-                    <div className="font-semibold text-[var(--ink)]">{d.batchCount}</div>
-                    <div className="text-[var(--muted)]">Batches</div>
+                    <div className="font-semibold text-char">{d.batchCount}</div>
+                    <div className="text-stone">Batches</div>
                   </div>
                   <div>
-                    <div className="font-semibold text-[var(--ink)] flex items-center justify-center gap-1"><Layers className="w-3 h-3 text-[var(--muted)]" />{d.classCount}</div>
-                    <div className="text-[var(--muted)]">Classes</div>
+                    <div className="font-semibold text-char flex items-center justify-center gap-1"><Layers className="w-3 h-3 text-stone" />{d.classCount}</div>
+                    <div className="text-stone">Classes</div>
                   </div>
                   <div>
-                    <div className="font-semibold text-[var(--ink)] flex items-center justify-center gap-1"><Users className="w-3 h-3 text-[var(--muted)]" />{d.teacherCount}</div>
-                    <div className="text-[var(--muted)]">Teachers</div>
+                    <div className="font-semibold text-char flex items-center justify-center gap-1"><Users className="w-3 h-3 text-stone" />{d.teacherCount}</div>
+                    <div className="text-stone">Teachers</div>
                   </div>
                 </div>
               </Card>

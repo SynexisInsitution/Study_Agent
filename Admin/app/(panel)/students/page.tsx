@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Search, UserPlus, Trash2, UsersRound, Upload } from "lucide-react";
+import { Search, UserPlus, Trash2, UsersRound, Upload, Pencil } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useDepartments, useGet, type DirStudent, type Group } from "@/lib/admin";
 import { Card, PageHeader, Button, Input, Select, Field, Textarea, Modal, Spinner, ErrorNote, Empty, Badge, parseEmails } from "@/components/ui";
@@ -31,6 +31,66 @@ export default function StudentsPage() {
   const [newGroup, setNewGroup] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editStudent, setEditStudent] = useState<DirStudent | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", rollNo: "", departmentId: "", year: "" });
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkDept, setBulkDept] = useState("");
+  const [bulkYear, setBulkYear] = useState("");
+
+  const patchStudent = async (email: string, patch: Record<string, unknown>) => {
+    try {
+      await api.patch(`/api/admin/students/${encodeURIComponent(email)}`, patch);
+      reload();
+    } catch (e) {
+      alert(errMsg(e));
+    }
+  };
+
+  const openEdit = (s: DirStudent) => {
+    setEditStudent(s);
+    setEditForm({
+      name: s.name || "",
+      rollNo: s.rollNo || "",
+      departmentId: s.departmentId || "",
+      year: s.year ? String(s.year) : "",
+    });
+  };
+
+  const saveEdit = async () => {
+    if (!editStudent) return;
+    setBusy(true);
+    try {
+      await api.patch(`/api/admin/students/${encodeURIComponent(editStudent.email)}`, {
+        name: editForm.name,
+        rollNo: editForm.rollNo,
+        departmentId: editForm.departmentId || null,
+        year: editForm.year ? Number(editForm.year) : null,
+      });
+      setEditStudent(null);
+      reload();
+    } catch (e) {
+      alert(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const applyBulkDeptYear = async () => {
+    setBusy(true);
+    try {
+      const patch: Record<string, unknown> = {};
+      if (bulkDept !== "__keep") patch.departmentId = bulkDept || null;
+      if (bulkYear !== "__keep") patch.year = bulkYear ? Number(bulkYear) : null;
+      await Promise.all([...sel].map((email) => api.patch(`/api/admin/students/${encodeURIComponent(email)}`, patch)));
+      setBulkOpen(false);
+      setSel(new Set());
+      reload();
+    } catch (e) {
+      alert(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const rows = useMemo(() => {
     const s = q.toLowerCase().trim();
@@ -103,26 +163,35 @@ export default function StudentsPage() {
             <button key={k} onClick={() => setFilter(k)} className={`px-3 py-2 ${filter === k ? "bg-brand/10 text-brand" : "text-stone hover:text-char"}`}>{l}</button>
           ))}
         </div>
-        <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="w-auto min-w-[160px]">
-          <option value="">All departments</option>
-          <option value="__none">No department</option>
-          {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
-        </Select>
-        <Select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="w-auto min-w-[130px]">
-          <option value="">All years</option>
-          <option value="__none">No year</option>
-          <option value="1">1st Year</option>
-          <option value="2">2nd Year</option>
-          <option value="3">3rd Year</option>
-          <option value="4">4th Year</option>
-        </Select>
-        <Select value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} className="w-auto min-w-[150px]">
-          <option value="">All batches</option>
-          {(groups.data?.groups || []).map((g) => <option key={g._id} value={g._id}>{g.name}</option>)}
-        </Select>
+        <div className="w-44 shrink-0">
+          <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="py-1.5">
+            <option value="">All departments</option>
+            <option value="__none">No department</option>
+            {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+          </Select>
+        </div>
+        <div className="w-32 shrink-0">
+          <Select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="py-1.5">
+            <option value="">All years</option>
+            <option value="__none">No year</option>
+            <option value="1">1st Year</option>
+            <option value="2">2nd Year</option>
+            <option value="3">3rd Year</option>
+            <option value="4">4th Year</option>
+          </Select>
+        </div>
+        <div className="w-40 shrink-0">
+          <Select value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} className="py-1.5">
+            <option value="">All batches</option>
+            {(groups.data?.groups || []).map((g) => <option key={g._id} value={g._id}>{g.name}</option>)}
+          </Select>
+        </div>
         {manage && sel.size > 0 && (
           <div className="flex items-center gap-2 ml-auto">
             <span className="text-sm text-stone">{sel.size} selected</span>
+            <Button variant="ghost" onClick={() => { setBulkDept("__keep"); setBulkYear("__keep"); setBulkOpen(true); }}>
+              Set dept / year
+            </Button>
             <Button variant="ghost" onClick={() => { setTarget(groups.data?.groups[0]?._id || "__new"); setGroupOpen(true); setMsg(null); }}>
               <UsersRound className="size-4" /> Add to batch
             </Button>
@@ -141,12 +210,13 @@ export default function StudentsPage() {
                 <tr className="font-label text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
                   {manage && <th className="pl-5 py-3 w-10"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((r) => r.email)))} className="accent-[var(--color-brand)]" /></th>}
                   <th className="px-5 py-3 font-medium">Student</th>
-                  <th className="px-5 py-3 font-medium w-28">Roll no.</th>
-                  <th className="px-5 py-3 font-medium">Department</th>
-                  <th className="px-5 py-3 font-medium w-24">Year</th>
-                  <th className="px-5 py-3 font-medium w-28">Status</th>
+                  <th className="px-5 py-3 font-medium w-32">Roll no.</th>
+                  <th className="px-5 py-3 font-medium w-40">Department</th>
+                  <th className="px-5 py-3 font-medium w-28">Year</th>
+                  <th className="px-5 py-3 font-medium w-24">Status</th>
                   <th className="px-5 py-3 font-medium">Batches</th>
                   <th className="px-5 py-3 font-medium">Classes</th>
+                  {manage && <th className="px-3 py-3 w-10" />}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -157,14 +227,54 @@ export default function StudentsPage() {
                       <Link href={`/students/${encodeURIComponent(s.email)}`} className="font-medium hover:text-brand">{s.name || s.email.split("@")[0]}</Link>
                       <p className="text-xs text-stone">{s.email}</p>
                     </td>
-                    <td className="px-5 py-3 text-stone">{s.rollNo || "—"}</td>
                     <td className="px-5 py-3">
-                      {s.departmentId ? (
+                      {manage ? (
+                        <input
+                          key={`${s.email}:${s.rollNo}`}
+                          defaultValue={s.rollNo || ""}
+                          placeholder="—"
+                          onBlur={(e) => {
+                            const v = e.target.value.trim();
+                            if (v !== (s.rollNo || "")) patchStudent(s.email, { rollNo: v });
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                          }}
+                          className="w-24 bg-transparent border border-transparent hover:border-line focus:border-brand focus:bg-paper rounded px-1.5 py-1 text-xs outline-none"
+                        />
+                      ) : (
+                        <span className="text-stone">{s.rollNo || "—"}</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3">
+                      {manage ? (
+                        <Select
+                          value={s.departmentId || ""}
+                          onChange={(e) => patchStudent(s.email, { departmentId: e.target.value || null })}
+                          className="py-1 text-xs"
+                        >
+                          <option value="">—</option>
+                          {departments.map((d) => <option key={d._id} value={d._id}>{d.code || d.name}</option>)}
+                        </Select>
+                      ) : s.departmentId ? (
                         <Link href={`/departments/${s.departmentId}`}><Badge>{s.departmentName || "Dept"}</Badge></Link>
                       ) : <span className="text-xs text-stone">—</span>}
                     </td>
                     <td className="px-5 py-3 text-xs">
-                      {s.year ? <Badge tone="brand">{s.year === 1 ? "1st" : s.year === 2 ? "2nd" : s.year === 3 ? "3rd" : `${s.year}th`} Yr</Badge> : <span className="text-stone">—</span>}
+                      {manage ? (
+                        <Select
+                          value={s.year ? String(s.year) : ""}
+                          onChange={(e) => patchStudent(s.email, { year: e.target.value ? Number(e.target.value) : null })}
+                          className="py-1 text-xs"
+                        >
+                          <option value="">—</option>
+                          <option value="1">1st Yr</option>
+                          <option value="2">2nd Yr</option>
+                          <option value="3">3rd Yr</option>
+                          <option value="4">4th Yr</option>
+                          <option value="5">5th Yr</option>
+                        </Select>
+                      ) : s.year ? <Badge tone="brand">{s.year === 1 ? "1st" : s.year === 2 ? "2nd" : s.year === 3 ? "3rd" : `${s.year}th`} Yr</Badge> : <span className="text-stone">—</span>}
                     </td>
                     <td className="px-5 py-3">
                       <span className="inline-flex items-center gap-1.5 text-xs">
@@ -180,6 +290,13 @@ export default function StudentsPage() {
                     <td className="px-5 py-3">
                       <div className="flex flex-wrap gap-1">{s.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge>{b.name}</Badge></Link>)}</div>
                     </td>
+                    {manage && (
+                      <td className="px-3 py-3 text-right">
+                        <button onClick={() => openEdit(s)} title="Edit student" className="text-stone hover:text-brand p-1">
+                          <Pencil className="size-3.5" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -218,6 +335,61 @@ export default function StudentsPage() {
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setGroupOpen(false)}>Cancel</Button>
             <Button onClick={addToGroup} loading={busy} disabled={target === "__new" && !newGroup.trim()}>Add</Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal open={!!editStudent} title={`Edit ${editStudent?.name || editStudent?.email || "student"}`} onClose={() => setEditStudent(null)}>
+        <div className="space-y-3">
+          <Field label="Name"><Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} /></Field>
+          <Field label="Roll no."><Input value={editForm.rollNo} onChange={(e) => setEditForm({ ...editForm, rollNo: e.target.value })} placeholder="e.g. 22CS041" /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Department">
+              <Select value={editForm.departmentId} onChange={(e) => setEditForm({ ...editForm, departmentId: e.target.value })}>
+                <option value="">No department</option>
+                {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Year">
+              <Select value={editForm.year} onChange={(e) => setEditForm({ ...editForm, year: e.target.value })}>
+                <option value="">No year</option>
+                <option value="1">1st Year</option>
+                <option value="2">2nd Year</option>
+                <option value="3">3rd Year</option>
+                <option value="4">4th Year</option>
+                <option value="5">5th Year</option>
+              </Select>
+            </Field>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="ghost" onClick={() => setEditStudent(null)}>Cancel</Button>
+            <Button onClick={saveEdit} loading={busy}>Save</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={bulkOpen} title={`Set department / year for ${sel.size} student(s)`} onClose={() => setBulkOpen(false)}>
+        <div className="space-y-3">
+          <Field label="Department">
+            <Select value={bulkDept} onChange={(e) => setBulkDept(e.target.value)}>
+              <option value="__keep">Keep unchanged</option>
+              <option value="">No department</option>
+              {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="Year">
+            <Select value={bulkYear} onChange={(e) => setBulkYear(e.target.value)}>
+              <option value="__keep">Keep unchanged</option>
+              <option value="">No year</option>
+              <option value="1">1st Year</option>
+              <option value="2">2nd Year</option>
+              <option value="3">3rd Year</option>
+              <option value="4">4th Year</option>
+              <option value="5">5th Year</option>
+            </Select>
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="ghost" onClick={() => setBulkOpen(false)}>Cancel</Button>
+            <Button onClick={applyBulkDeptYear} loading={busy}>Apply</Button>
           </div>
         </div>
       </Modal>

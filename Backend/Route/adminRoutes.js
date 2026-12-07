@@ -1878,7 +1878,7 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
 
   const [deptBatches, deptClasses, dirStudents] = await Promise.all([
     StudentGroup.find({ ownerId: instOwner(iid), kind: "group", departmentId: did }).sort({ year: 1, name: 1 }).lean(),
-    Batch.find({ institutionId: iid, archived: false, departmentId: did }).select("name code year advisorId teacherIds groupIds").sort({ name: 1 }).lean(),
+    Batch.find({ institutionId: iid, archived: false, departmentId: did }).select("name code year advisorId teacherIds groupIds subjects").sort({ name: 1 }).lean(),
     InstitutionStudent.find({ institutionId: iid }).select("name email rollNo status departmentId year").lean(),
   ]);
 
@@ -1889,7 +1889,7 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
     institutionId: iid,
     archived: false,
     $or: [{ departmentId: did }, ...(deptBatchIds.size ? [{ groupIds: { $in: [...deptBatchIds] } }] : [])],
-  }).select("name code year advisorId teacherIds groupIds").lean();
+  }).select("name code year advisorId teacherIds groupIds subjects").lean();
 
   const allClassIds = [...new Set([...deptClassIds, ...linkedClasses.map((c) => String(c._id))])];
   const deptClassrooms = allClassIds.length
@@ -1976,14 +1976,20 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
     department: { ...dept, hodName: dept.hodId ? tName.get(String(dept.hodId)) || null : null },
     students,
     batches: deptBatches.map((g) => ({ _id: g._id, name: g.name, year: g.year || null, memberCount: (g.members || []).length })),
-    classes: linkedClasses.map((c) => ({
-      _id: c._id,
-      name: c.name,
-      code: c.code,
-      year: c.year,
-      advisorName: c.advisorId ? tName.get(String(c.advisorId)) || null : null,
-      teacherCount: (c.teacherIds || []).length,
-    })),
+    classes: linkedClasses.map((c) => {
+      const subs = c.subjects || [];
+      const hasCredits = subs.some((s) => s.credits != null);
+      const totalCredits = hasCredits ? subs.reduce((acc, s) => acc + (Number(s.credits) || 0), 0) : null;
+      return {
+        _id: c._id,
+        name: c.name,
+        code: c.code,
+        year: c.year,
+        advisorName: c.advisorId ? tName.get(String(c.advisorId)) || null : null,
+        teacherCount: (c.teacherIds || []).length,
+        totalCredits,
+      };
+    }),
     teachers,
     docs,
   });
@@ -2004,6 +2010,7 @@ router.patch("/admin/students/:email", can("students.manage"), wrap(async (req, 
   const email = String(req.params.email || "").trim().toLowerCase();
   if (!email) return fail(res, 400, "Email is required");
   const update = {};
+  if ("name" in (req.body || {})) update.name = String(req.body.name || "").trim();
   if ("departmentId" in (req.body || {})) update.departmentId = req.body.departmentId || null;
   if ("year" in (req.body || {})) update.year = req.body.year != null && req.body.year !== "" ? Number(req.body.year) : null;
   if ("rollNo" in (req.body || {})) update.rollNo = String(req.body.rollNo || "").trim();

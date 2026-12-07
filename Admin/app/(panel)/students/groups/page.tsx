@@ -88,20 +88,24 @@ function GroupsInner() {
         <Card><Empty>No batches yet. Create one, or select students on the <Link href="/students" className="text-brand underline">Students</Link> page and add them to a new batch.</Empty></Card>
       ) : (
         <>
-          <div className="flex flex-wrap gap-3 mb-4">
-            <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="w-auto min-w-[170px]">
-              <option value="">All departments</option>
-              <option value="__none">No department</option>
-              {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
-            </Select>
-            <Select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="w-auto min-w-[140px]">
-              <option value="">All years</option>
-              <option value="__none">No year</option>
-              <option value="1">1st Year</option>
-              <option value="2">2nd Year</option>
-              <option value="3">3rd Year</option>
-              <option value="4">4th Year</option>
-            </Select>
+          <div className="flex flex-wrap items-center gap-3 mb-4">
+            <div className="w-48 shrink-0">
+              <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="py-1.5">
+                <option value="">All departments</option>
+                <option value="__none">No department</option>
+                {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+              </Select>
+            </div>
+            <div className="w-36 shrink-0">
+              <Select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="py-1.5">
+                <option value="">All years</option>
+                <option value="__none">No year</option>
+                <option value="1">1st Year</option>
+                <option value="2">2nd Year</option>
+                <option value="3">3rd Year</option>
+                <option value="4">4th Year</option>
+              </Select>
+            </div>
           </div>
           <div className="grid lg:grid-cols-[280px_1fr] gap-6">
           <Card className="divide-y divide-line h-fit">
@@ -136,17 +140,21 @@ function GroupsInner() {
                   </div>
                   {manage && !isAdvisor && (
                     <div className="flex flex-wrap items-center gap-2 mt-3">
-                      <Select value={g.departmentId || ""} onChange={(e) => run(() => api.patch(`/api/admin/groups/${g._id}`, { departmentId: e.target.value || null }))} className="w-auto min-w-[160px] py-1 text-xs">
-                        <option value="">No department</option>
-                        {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
-                      </Select>
-                      <Select value={g.year ? String(g.year) : ""} onChange={(e) => run(() => api.patch(`/api/admin/groups/${g._id}`, { year: e.target.value ? Number(e.target.value) : null }))} className="w-auto min-w-[120px] py-1 text-xs">
-                        <option value="">No year</option>
-                        <option value="1">1st Year</option>
-                        <option value="2">2nd Year</option>
-                        <option value="3">3rd Year</option>
-                        <option value="4">4th Year</option>
-                      </Select>
+                      <div className="w-44 shrink-0">
+                        <Select value={g.departmentId || ""} onChange={(e) => run(() => api.patch(`/api/admin/groups/${g._id}`, { departmentId: e.target.value || null }))} className="py-1 text-xs">
+                          <option value="">No department</option>
+                          {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+                        </Select>
+                      </div>
+                      <div className="w-32 shrink-0">
+                        <Select value={g.year ? String(g.year) : ""} onChange={(e) => run(() => api.patch(`/api/admin/groups/${g._id}`, { year: e.target.value ? Number(e.target.value) : null }))} className="py-1 text-xs">
+                          <option value="">No year</option>
+                          <option value="1">1st Year</option>
+                          <option value="2">2nd Year</option>
+                          <option value="3">3rd Year</option>
+                          <option value="4">4th Year</option>
+                        </Select>
+                      </div>
                     </div>
                   )}
                 </div>
