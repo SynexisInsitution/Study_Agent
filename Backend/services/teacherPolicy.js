@@ -1,6 +1,6 @@
 import User from "../models/user.js";
 import { Institution } from "../models/institution.js";
-import { AdminRole, Department, InstitutionSettings, InstitutionStudent, TEACHER_ROLES } from "../models/adminConfig.js";
+import { AdminRole, Batch, Department, InstitutionSettings, InstitutionStudent, TEACHER_ROLES } from "../models/adminConfig.js";
 import { currentWorkspace } from "./workspaceContext.js";
 
 /**
@@ -16,13 +16,19 @@ export const invalidateTeacherPolicy = (userId) => {
 };
 
 export async function seedTeacherRoles(institutionId) {
-  const have = await AdminRole.find({ institutionId, scope: "teacher" }).select("key name").lean();
+  const have = await AdminRole.find({ institutionId, scope: "teacher" }).select("_id key name").lean();
   const keys = new Set(have.map((r) => r.key));
   const missing = TEACHER_ROLES.filter((r) => !keys.has(r.key));
   if (missing.length)
     await AdminRole.insertMany(missing.map((r) => ({ ...r, institutionId, system: true, scope: "teacher" })), { ordered: false }).catch(() => {});
-  if (have.some((r) => r.key === "restricted_teacher" && r.name === "Restricted teacher")) {
-    await AdminRole.updateOne({ institutionId, scope: "teacher", key: "restricted_teacher", name: "Restricted teacher" }, { $set: { name: "Subject teacher" } }).catch(() => {});
+  const restricted = have.find((r) => r.key === "restricted_teacher");
+  if (restricted) {
+    await Institution.updateOne(
+      { _id: institutionId },
+      { $set: { "teachers.$[t].roleId": null } },
+      { arrayFilters: [{ "t.roleId": String(restricted._id) }] }
+    ).catch(() => {});
+    await AdminRole.deleteOne({ _id: restricted._id, institutionId, scope: "teacher", key: "restricted_teacher" }).catch(() => {});
   }
   await AdminRole.updateOne(
     { institutionId, scope: "teacher", key: "teacher", system: true },
@@ -42,10 +48,12 @@ export async function getTeacherPolicy(userId, ws = currentWorkspace()) {
 
   let value = { independent: true, workspace: "personal", institution: null, role: null, permissions: null, branding: null, isHod: false, hodDepartments: [] };
   if (ws) {
-    const [inst, hodDepts] = await Promise.all([
+    const [inst, hodDepts, advisedBatches] = await Promise.all([
       Institution.findById(ws).select("name teachers admins").lean(),
       Department.find({ institutionId: ws, hodId: uid }).select("_id name code durationYears").lean(),
+      Batch.find({ institutionId: ws, archived: false, advisorId: uid }).select("_id").lean(),
     ]);
+    const isAdvisor = advisedBatches.length > 0;
     const hodDepartments = hodDepts.map((d) => ({ _id: String(d._id), name: d.name, code: d.code || "", durationYears: d.durationYears || 4 }));
     const isHod = hodDepartments.length > 0;
     const member = inst?.teachers.find((t) => t.userId === uid);
@@ -54,6 +62,7 @@ export async function getTeacherPolicy(userId, ws = currentWorkspace()) {
       const role =
         (member.roleId && (await AdminRole.findOne({ _id: member.roleId, institutionId: inst._id, scope: "teacher" }).lean())) ||
         (isHod && (await AdminRole.findOne({ institutionId: inst._id, scope: "teacher", key: "hod_teacher" }).lean())) ||
+        (isAdvisor && (await AdminRole.findOne({ institutionId: inst._id, scope: "teacher", key: "faculty_advisor_teacher" }).lean())) ||
         (await AdminRole.findOne({ institutionId: inst._id, scope: "teacher", key: "teacher" }).lean());
       const settings = await InstitutionSettings.findOne({ institutionId: inst._id }).select("branding").lean();
       const basePerms = (role?.permissions || []).filter((p) => p !== "classrooms.create");

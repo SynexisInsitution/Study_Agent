@@ -19,7 +19,7 @@ export default function NewClassroomPage() {
   const [students, setStudents] = useState<PickedStudent[]>([]);
 
   useEffect(() => {
-    if (!departmentId && (policy.hodDepartments || []).length === 1) {
+    if (!departmentId && (policy.hodDepartments || []).length > 0) {
       setDepartmentId(policy.hodDepartments![0]._id);
     }
   }, [policy.hodDepartments, departmentId]);
@@ -87,15 +87,23 @@ export default function NewClassroomPage() {
             <span className={label}>Description</span>
             <input maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Subject, term, anything students should know" className={input} />
           </label>
-          {(policy.hodDepartments || []).length > 0 && (
+          {(policy.hodDepartments || []).length === 1 && (
+            <div className="md:col-span-2">
+              <span className={label}>Department</span>
+              <div className={`${input} bg-paper/60 text-char font-medium`}>
+                {policy.hodDepartments![0].name}{policy.hodDepartments![0].code ? ` (${policy.hodDepartments![0].code})` : ""}
+              </div>
+            </div>
+          )}
+          {(policy.hodDepartments || []).length > 1 && (
             <label className="block md:col-span-2">
-              <span className={label}>Add directly to department <span className="font-normal">(optional)</span></span>
+              <span className={label}>Department *</span>
               <select
+                required
                 value={departmentId}
                 onChange={(e) => setDepartmentId(e.target.value)}
                 className={input}
               >
-                <option value="">Personal classroom only (don&apos;t add to a department)</option>
                 {(policy.hodDepartments || []).map((d) => (
                   <option key={d._id} value={d._id}>
                     {d.name}{d.code ? ` (${d.code})` : ""}

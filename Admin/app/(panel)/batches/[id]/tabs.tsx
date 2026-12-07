@@ -191,8 +191,8 @@ export function TeachersTab({ b, teachers, full, patch }: {
 }) {
   const subjects = b.subjects || [];
   const [edit, setEdit] = useState<{ i: number | null; row: Subject } | null>(null);
-  const nameOf = (id: string) => { const t = teachers.find((x) => x.userId === id); return t?.name || t?.email || "Removed teacher"; };
-  const strip = (r: Subject): Subject => ({ teacherId: r.teacherId, subject: r.subject, subjectCode: r.subjectCode, credits: r.credits, hoursPerWeek: r.hoursPerWeek, startDate: r.startDate, endDate: r.endDate });
+  const [delIdx, setDelIdx] = useState<number | null>(null);
+  const strip = (r: Subject): Subject => ({ teacherId: r.teacherId || "", subject: r.subject, subjectCode: r.subjectCode, credits: r.credits, hoursPerWeek: r.hoursPerWeek, startDate: r.startDate, endDate: r.endDate });
 
   const save = async () => {
     if (!edit) return;
@@ -200,32 +200,34 @@ export function TeachersTab({ b, teachers, full, patch }: {
     if (edit.i == null) next.push(edit.row); else next[edit.i] = edit.row;
     if (await patch({ subjects: next })) setEdit(null);
   };
-  const remove = (i: number) => confirm(`Remove "${subjects[i].subject}"?`) && patch({ subjects: subjects.filter((_, j) => j !== i).map(strip) });
-  const toggle = (uid: string) => {
-    const on = b.teacherIds.includes(uid);
-    if (on && b.advisorId === uid) return alert("Change the advisor before removing them from the class");
-    if (on && subjects.some((s) => s.teacherId === uid) && !confirm("This also removes their subjects. Continue?")) return;
-    patch({ teacherIds: on ? b.teacherIds.filter((t) => t !== uid) : [...b.teacherIds, uid] });
+  const confirmRemove = async () => {
+    if (delIdx === null) return;
+    if (await patch({ subjects: subjects.filter((_, j) => j !== delIdx).map(strip) })) setDelIdx(null);
+  };
+  const changeTeacher = (i: number, teacherId: string) => {
+    const next = subjects.map(strip);
+    next[i] = { ...next[i], teacherId };
+    patch({ subjects: next });
   };
   const totalCredits = subjects.reduce((n, s) => n + (s.credits || 0), 0);
   const r = edit?.row;
   const set = (p: Partial<Subject>) => edit && setEdit({ ...edit, row: { ...edit.row, ...p } });
 
   return (
-    <div className="grid lg:grid-cols-3 gap-4 items-start">
-      <Card className="lg:col-span-2">
+    <div>
+      <Card>
         <div className="flex items-center justify-between px-5 py-4 border-b border-line">
           <div>
-            <h2 className="font-label font-semibold flex items-center gap-2"><BookOpen className="size-4 text-brand" /> Subjects</h2>
-            <p className="text-xs text-stone mt-0.5">{subjects.length} subjects · {totalCredits} credits</p>
+            <h2 className="font-label font-semibold flex items-center gap-2"><BookOpen className="size-4 text-brand" /> Courses</h2>
+            <p className="text-xs text-stone mt-0.5">{subjects.length} {subjects.length === 1 ? "course" : "courses"} · {totalCredits} credits</p>
           </div>
-          {full && <Button onClick={() => setEdit({ i: null, row: blank(teachers[0]?.userId) })} disabled={!teachers.length}><Plus className="size-4" /> Add subject</Button>}
+          {full && <Button onClick={() => setEdit({ i: null, row: blank("") })}><Plus className="size-4" /> Add course</Button>}
         </div>
-        {!subjects.length ? <Empty>No subjects yet. Add a subject and choose who teaches it, its credits and duration.</Empty> : (
+        {!subjects.length ? <Empty>No courses yet. Add a course and optionally assign a teacher, credits, and duration.</Empty> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-[11px] uppercase tracking-wider text-stone border-b border-line bg-paper/60">
-                <th className="px-5 py-2.5 font-medium">Subject</th><th className="px-3 py-2.5 font-medium">Teacher</th>
+                <th className="px-5 py-2.5 font-medium">Course</th><th className="px-3 py-2.5 font-medium w-56">Teacher</th>
                 <th className="px-3 py-2.5 font-medium">Credits</th><th className="px-3 py-2.5 font-medium">Hours/wk</th>
                 <th className="px-3 py-2.5 font-medium">Duration</th>{full && <th className="w-20" />}
               </tr></thead>
@@ -233,16 +235,36 @@ export function TeachersTab({ b, teachers, full, patch }: {
                 {subjects.map((s, i) => (
                   <tr key={s._id || i} className="hover:bg-paper/50">
                     <td className="px-5 py-3">
-                      <Link href={`/teachers/${s.teacherId}`} className="font-medium hover:text-brand hover:underline">{s.subject}</Link>
+                      {s.teacherId ? (
+                        <Link href={`/teachers/${s.teacherId}`} className="font-medium hover:text-brand hover:underline">{s.subject}</Link>
+                      ) : (
+                        <span className="font-medium">{s.subject}</span>
+                      )}
                       {s.subjectCode && <p className="text-xs text-stone">{s.subjectCode}</p>}
                     </td>
-                    <td className="px-3 py-3"><Link href={`/teachers/${s.teacherId}`} className="text-brand hover:underline font-medium">{nameOf(s.teacherId)}</Link>{b.advisorId === s.teacherId && <span className="ml-1.5"><Badge tone="brand">Advisor</Badge></span>}</td>
+                    <td className="px-3 py-3">
+                      {full ? (
+                        <div className="flex items-center gap-1.5">
+                          <Select value={s.teacherId || ""} onChange={(e) => changeTeacher(i, e.target.value)} className="py-1 text-xs">
+                            <option value="">Not assigned</option>
+                            {teachers.map((t) => <option key={t.userId} value={t.userId}>{t.name || t.email}</option>)}
+                          </Select>
+                          {s.teacherId && b.advisorId === s.teacherId && <Badge tone="brand">Advisor</Badge>}
+                        </div>
+                      ) : s.teacherId ? (
+                        <Link href={`/teachers/${s.teacherId}`} className="text-brand hover:underline font-medium">
+                          {teachers.find((x) => x.userId === s.teacherId)?.name || teachers.find((x) => x.userId === s.teacherId)?.email || "Teacher"}
+                        </Link>
+                      ) : (
+                        <span className="text-xs text-stone">Not assigned</span>
+                      )}
+                    </td>
                     <td className="px-3 py-3 tabular-nums">{s.credits ?? "—"}</td>
                     <td className="px-3 py-3 tabular-nums">{s.hoursPerWeek ?? "—"}</td>
                     <td className="px-3 py-3 text-xs">{s.startDate || s.endDate ? <>{fmt(s.startDate) || "?"} – {fmt(s.endDate) || "?"}{weeks(s.startDate, s.endDate) && <span className="text-stone"> · {weeks(s.startDate, s.endDate)} wk</span>}</> : <span className="text-stone">—</span>}</td>
                     {full && <td className="px-3 py-3 text-right whitespace-nowrap">
-                      <button onClick={() => setEdit({ i, row: strip(s) })} className="p-1.5 text-stone hover:text-brand" aria-label="Edit"><Pencil className="size-4" /></button>
-                      <button onClick={() => remove(i)} className="p-1.5 text-stone hover:text-red-700" aria-label="Remove"><Trash2 className="size-4" /></button>
+                      <button onClick={() => setEdit({ i, row: strip(s) })} className="p-1.5 text-stone hover:text-brand cursor-pointer" aria-label="Edit"><Pencil className="size-4" /></button>
+                      <button onClick={() => setDelIdx(i)} className="p-1.5 text-stone hover:text-red-700 cursor-pointer" aria-label="Remove"><Trash2 className="size-4" /></button>
                     </td>}
                   </tr>
                 ))}
@@ -252,38 +274,18 @@ export function TeachersTab({ b, teachers, full, patch }: {
         )}
       </Card>
 
-      <Card className="p-5">
-        <h2 className="font-label font-semibold mb-1">Assigned teachers</h2>
-        <p className="text-xs text-stone mb-3">Teachers are assigned by giving them a subject. Each subject becomes its own classroom for that teacher. The faculty advisor (set on Overview) gets a whole-class view across all subjects.</p>
-        {!b.teacherIds.length && !subjects.length && <p className="text-sm text-stone">No one yet. Add a subject to assign a teacher.</p>}
-        <ul className="space-y-1.5">
-          {teachers.map((t) => {
-            const n = subjects.filter((s) => s.teacherId === t.userId).length;
-            if (!n && b.advisorId !== t.userId && !b.teacherIds.includes(t.userId)) return null;
-            return (
-              <li key={t.userId}><div className="flex items-center gap-2 text-sm">
-                <Link href={`/teachers/${t.userId}`} className="flex-1 truncate hover:text-brand hover:underline font-medium">{t.name || t.email}</Link>
-                <span className="text-xs text-stone">{n ? `${n} subject${n > 1 ? "s" : ""}` : "no subject"}</span>
-                {full && !n && b.advisorId !== t.userId && <button onClick={() => toggle(t.userId)} className="text-xs text-stone hover:text-red-700 cursor-pointer">Remove</button>}
-                {b.advisorId === t.userId && <Badge tone="brand">Advisor</Badge>}
-                <Link href={`/teachers/${t.userId}`} className="text-xs text-stone hover:text-brand">View</Link>
-              </div></li>
-            );
-          })}
-        </ul>
-      </Card>
-
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.i == null ? "Add subject" : "Edit subject"}>
+      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.i == null ? "Add course" : "Edit course"}>
         {r && (() => {
           const badDates = Boolean(r.startDate && r.endDate && new Date(r.endDate) < new Date(r.startDate));
           const wk = !badDates ? weeks(r.startDate, r.endDate) : null;
           return (
             <div className="space-y-3">
               <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2"><Field label="Subject"><Input value={r.subject} onChange={(e) => set({ subject: e.target.value })} placeholder="Data Structures" autoFocus /></Field></div>
+                <div className="col-span-2"><Field label="Course"><Input value={r.subject} onChange={(e) => set({ subject: e.target.value })} placeholder="Data Structures" autoFocus /></Field></div>
                 <Field label="Code"><Input value={r.subjectCode} onChange={(e) => set({ subjectCode: e.target.value })} placeholder="CS201" /></Field>
               </div>
-              <Field label="Teacher"><Select value={r.teacherId} onChange={(e) => set({ teacherId: e.target.value })}>
+              <Field label="Teacher"><Select value={r.teacherId || ""} onChange={(e) => set({ teacherId: e.target.value })}>
+                <option value="">Not assigned</option>
                 {teachers.map((t) => <option key={t.userId} value={t.userId}>{t.name || t.email}</option>)}
               </Select></Field>
               <div className="grid grid-cols-2 gap-2">
@@ -296,11 +298,23 @@ export function TeachersTab({ b, teachers, full, patch }: {
               {wk && <p className="text-xs text-stone">Duration: {wk} {wk === 1 ? "week" : "weeks"}</p>}
               <div className="flex justify-end gap-2 pt-2">
                 <Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
-                <Button onClick={save} disabled={!r.subject.trim() || !r.teacherId || badDates}>Save</Button>
+                <Button onClick={save} disabled={!r.subject.trim() || badDates}>Save</Button>
               </div>
             </div>
           );
         })()}
+      </Modal>
+
+      <Modal open={delIdx !== null} onClose={() => setDelIdx(null)} title="Remove course">
+        <div className="space-y-4">
+          <p className="text-sm text-stone">
+            Remove <span className="font-medium text-char">{delIdx !== null ? subjects[delIdx]?.subject : ""}</span> from this class?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDelIdx(null)}>Cancel</Button>
+            <Button variant="danger" onClick={confirmRemove}>Remove</Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

@@ -162,12 +162,16 @@ function GroupMenu({ onAdd }: { onAdd: (members: Member[], source: string, group
   );
 }
 
-export default function StudentPicker({ value, onChange, existing = [], onImport, groupOnly = false, kind = "classroom" }: {
+export default function StudentPicker({ value, onChange, existing = [], onImport, groupOnly = false, kind = "classroom", hideList = false, hideQuickAdd = false }: {
   value: PickedStudent[];
   /** classrooms: students come only from groups — no paste, import or single picks */
   groupOnly?: boolean;
   /** "group" hides "will be invited" since groups don't send class invites */
   kind?: "classroom" | "group";
+  /** hide the picked-students table when rendered separately by the parent page */
+  hideList?: boolean;
+  /** hide the Quick add (From a classroom / Pick students) box */
+  hideQuickAdd?: boolean;
   /** called with the file name after a CSV / Excel import */
   onImport?: (fileName: string) => void;
   onChange: (v: PickedStudent[]) => void;
@@ -274,9 +278,9 @@ export default function StudentPicker({ value, onChange, existing = [], onImport
       )}
       {note && <p className="text-xs text-stone">{note}</p>}
 
-      {!groupOnly && <QuickAdd taken={new Set([...existing, ...value.map((v) => v.email)])} onAdd={add} />}
+      {!groupOnly && !hideQuickAdd && <QuickAdd taken={new Set([...existing, ...value.map((v) => v.email)])} onAdd={add} />}
 
-      {value.length > 0 && (
+      {!hideList && value.length > 0 && (
         <div className="rounded-xl border border-line overflow-hidden">
           <div className="px-4 py-2.5 bg-paper/70 border-b border-line flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             <span className="font-medium">{value.length} students</span>
@@ -292,36 +296,54 @@ export default function StudentPicker({ value, onChange, existing = [], onImport
               <button type="button" onClick={() => { onChange([]); setNote(""); setText(""); }} className="text-stone hover:text-char cursor-pointer">Clear all</button>
             </span>
           </div>
-          <ul className="max-h-72 overflow-y-auto divide-y divide-line">
-            {value.map((v) => {
-              const b = BADGE[v.status];
-              const I = b.icon;
-              return (
-                <li key={v.email} className={`px-4 py-2 flex items-center gap-3 text-sm ${b.blocked ? "bg-rust/[0.04]" : ""}`}>
-                  <span className="w-7 h-7 rounded-full bg-rust/10 text-rust flex items-center justify-center font-label text-[11px] shrink-0">{(v.name || v.email)[0]?.toUpperCase()}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{v.name || <span className="text-stone">No name</span>}</span>
-                    <span className="block text-[11px] text-stone truncate">{v.email}</span>
-                  </span>
-                  {(kind !== "group" || b.blocked || v.status === "checking") && (
-                    <span className={`text-[11px] font-label rounded-full px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap ${b.cls}`}>
-                      <I size={11} className={v.status === "checking" ? "animate-spin" : ""} />{b.label}
-                    </span>
-                  )}
-                  {v.fromGroup && !b.blocked ? (
-                    <span title={`Comes from group “${v.fromGroup.name}”. Edit the group to change its members.`}
-                      className="text-[10.5px] font-label rounded-full bg-[#6b5ca5]/10 text-[#6b5ca5] px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap max-w-[9rem]">
-                      <UsersRound size={10} className="shrink-0" /><span className="truncate">{v.fromGroup.name}</span>
-                    </span>
-                  ) : (
-                    <button type="button" onClick={() => onChange(value.filter((x) => x.email !== v.email))} aria-label={`Remove ${v.email}`} className="w-7 h-7 rounded-md flex items-center justify-center text-stone hover:bg-paper hover:text-rust cursor-pointer">
-                      <X size={14} />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <div className="max-h-[420px] overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-paper-2 z-10">
+                <tr className="font-label text-[10.5px] text-stone uppercase tracking-[0.12em] border-b border-line text-left">
+                  <th className="pl-4 pr-2 py-2 font-medium w-8">#</th>
+                  <th className="px-3 py-2 font-medium">Name</th>
+                  <th className="px-3 py-2 font-medium">Email</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="pr-3 py-2 w-10" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {value.map((v, idx) => {
+                  const b = BADGE[v.status];
+                  const I = b.icon;
+                  return (
+                    <tr key={v.email} className={b.blocked ? "bg-rust/[0.04]" : "hover:bg-paper/40"}>
+                      <td className="pl-4 pr-2 py-2 text-xs text-stone tabular-nums">{idx + 1}</td>
+                      <td className="px-3 py-2 font-medium text-char whitespace-nowrap">
+                        {v.name || <span className="text-stone font-normal">{v.email.split("@")[0]}</span>}
+                      </td>
+                      <td className="px-3 py-2 text-xs text-stone">{v.email}</td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`text-[11px] font-label rounded-full px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap ${b.cls}`}>
+                            <I size={11} className={v.status === "checking" ? "animate-spin" : ""} />{kind === "group" && b.groupLabel ? b.groupLabel : b.label}
+                          </span>
+                          {v.fromGroup && !b.blocked && (
+                            <span title={`Comes from group “${v.fromGroup.name}”. Edit the group to change its members.`}
+                              className="text-[10.5px] font-label rounded-full bg-[#6b5ca5]/10 text-[#6b5ca5] px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap max-w-[9rem]">
+                              <UsersRound size={10} className="shrink-0" /><span className="truncate">{v.fromGroup.name}</span>
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="pr-3 py-2 text-right">
+                        {(!v.fromGroup || b.blocked) && (
+                          <button type="button" onClick={() => onChange(value.filter((x) => x.email !== v.email))} aria-label={`Remove ${v.email}`} className="w-7 h-7 rounded-md inline-flex items-center justify-center text-stone hover:bg-paper hover:text-rust cursor-pointer">
+                            <X size={14} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
           {blocked.length > 0 && (
             <p className="px-4 py-2.5 border-t border-line text-xs text-rust bg-rust/[0.04]">
               Teacher and institution accounts can&apos;t join a class as students. Remove them to continue.

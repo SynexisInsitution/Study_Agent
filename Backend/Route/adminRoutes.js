@@ -261,7 +261,23 @@ router.post("/teacher/join-code/regenerate", isTeacherUser, wrap(async (req, res
 // Per-batch join code
 async function myClass(req) {
   if (!isId(req.params.id)) return null;
-  return StudentGroup.findOne({ _id: req.params.id, ownerId: String(req.dbUser._id), kind: "group" });
+  const uid = String(req.dbUser._id);
+  const owned = await StudentGroup.findOne({ _id: req.params.id, ownerId: uid, kind: "group" });
+  if (owned) return owned;
+  const ws = currentWorkspace();
+  if (!ws) return null;
+  const [depts, inst, teaching] = await Promise.all([
+    Department.find({ institutionId: ws, hodId: uid }).select("_id").lean(),
+    Institution.findById(ws).select("admins").lean(),
+    Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }, { "subjects.teacherId": uid }] }).select("groupIds").lean(),
+  ]);
+  const isAdmin = (inst?.admins || []).map(String).includes(uid);
+  const hodDeptIds = depts.map((d) => String(d._id));
+  const teachingGroupIds = teaching.flatMap((b) => (b.groupIds || []).map(String));
+  const doc = await StudentGroup.findOne({ _id: req.params.id, ownerId: instOwner(ws), kind: "group" });
+  if (!doc) return null;
+  if (isAdmin || hodDeptIds.includes(String(doc.departmentId || "")) || teachingGroupIds.includes(String(doc._id))) return doc;
+  return null;
 }
 async function setClassCode(cls) {
   for (let i = 0; i < 6; i++) {
@@ -915,16 +931,17 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
     const day = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null);
     const rows = [];
     for (const r of Array.isArray(b.subjects) ? b.subjects.slice(0, 100) : []) {
-      if (!valid.has(r?.teacherId)) return fail(res, 400, "Each subject needs a teacher from this institution");
+      const tid = String(r?.teacherId || "").trim();
+      if (tid && !valid.has(tid)) return fail(res, 400, "Teacher must be from this institution");
       const subject = String(r.subject || "").trim();
-      if (!subject) return fail(res, 400, "Subject name is required");
-      const row = { teacherId: r.teacherId, subject, subjectCode: String(r.subjectCode || "").trim(), credits: num(r.credits), hoursPerWeek: num(r.hoursPerWeek), startDate: day(r.startDate), endDate: day(r.endDate) };
+      if (!subject) return fail(res, 400, "Course name is required");
+      const row = { teacherId: tid, subject, subjectCode: String(r.subjectCode || "").trim(), credits: num(r.credits), hoursPerWeek: num(r.hoursPerWeek), startDate: day(r.startDate), endDate: day(r.endDate) };
       if (row.startDate && row.endDate && row.endDate < row.startDate) return fail(res, 400, `"${subject}": end date is before start date`);
       rows.push(row);
     }
     batch.subjects = rows;
-    // Assigned teachers = whoever teaches a subject here (+ the advisor)
-    batch.teacherIds = [...new Set([...rows.map((r) => r.teacherId), ...(batch.advisorId ? [batch.advisorId] : [])])];
+    // Assigned teachers = whoever teaches a course here (+ the advisor)
+    batch.teacherIds = [...new Set([...rows.map((r) => r.teacherId).filter(Boolean), ...(batch.advisorId ? [batch.advisorId] : [])])];
   }
   if ("teacherIds" in b && !("subjects" in b)) batch.subjects = (batch.subjects || []).filter((r) => batch.teacherIds.includes(r.teacherId));
   const prevTeachers = new Set(batch.teacherIds || []);
@@ -1407,9 +1424,63 @@ router.delete("/admin/batches/:id/announcements/:aid", can("batches.view"), wrap
 const scopeOf = (req) => (req.query.scope === "teacher" || req.body?.scope === "teacher" ? "teacher" : "admin");
 const scopeQ = (scope) => (scope === "teacher" ? "teacher" : { $ne: "teacher" });
 
+async function syncInstitutionalRoles(institutionId) {
+  await ensureSeed(institutionId);
+  const [inst, depts, batches, roles] = await Promise.all([
+    Institution.findById(institutionId).select("teachers admins").lean(),
+    Department.find({ institutionId }).select("hodId").lean(),
+    Batch.find({ institutionId, archived: false, advisorId: { $ne: null } }).select("advisorId").lean(),
+    AdminRole.find({ institutionId }).select("_id key scope").lean(),
+  ]);
+  if (!inst) return;
+  const hodSet = new Set(depts.map((d) => String(d.hodId || "")).filter(Boolean));
+  const faSet = new Set(batches.map((b) => String(b.advisorId || "")).filter(Boolean));
+  const rByKey = Object.fromEntries(roles.map((r) => [`${r.scope || "admin"}:${r.key}`, r]));
+  const hodAdminRole = rByKey["admin:hod"];
+  const faAdminRole = rByKey["admin:faculty_advisor"];
+  const hodTeacherRole = rByKey["teacher:hod_teacher"];
+  const faTeacherRole = rByKey["teacher:faculty_advisor_teacher"];
+  const defTeacherRole = rByKey["teacher:teacher"];
+
+  const teachers = inst.teachers || [];
+  const tUpdates = [];
+  for (const t of teachers) {
+    const uid = String(t.userId);
+    const curRoleId = t.roleId ? String(t.roleId) : null;
+    if (hodSet.has(uid) && hodTeacherRole && (!curRoleId || curRoleId === String(defTeacherRole?._id) || curRoleId === String(faTeacherRole?._id))) {
+      tUpdates.push(Institution.updateOne({ _id: institutionId, "teachers.userId": uid }, { $set: { "teachers.$.roleId": String(hodTeacherRole._id) } }));
+    } else if (!hodSet.has(uid) && faSet.has(uid) && faTeacherRole && (!curRoleId || curRoleId === String(defTeacherRole?._id))) {
+      tUpdates.push(Institution.updateOne({ _id: institutionId, "teachers.userId": uid }, { $set: { "teachers.$.roleId": String(faTeacherRole._id) } }));
+    }
+  }
+  if (tUpdates.length) await Promise.all(tUpdates);
+
+  const adminOwners = new Set((inst.admins || []).map(String));
+  const existingMembers = await AdminMember.find({ institutionId }).lean();
+  const memberByEmail = new Map(existingMembers.map((m) => [m.email.toLowerCase(), m]));
+  const mOps = [];
+  for (const t of teachers) {
+    const uid = String(t.userId);
+    if (adminOwners.has(uid) || !t.email) continue;
+    const email = t.email.toLowerCase();
+    const cur = memberByEmail.get(email);
+    if (hodSet.has(uid) && hodAdminRole) {
+      if (!cur) {
+        mOps.push(AdminMember.create({ institutionId, email, userId: uid, roleId: hodAdminRole._id }).catch(() => {}));
+      } else if (faAdminRole && String(cur.roleId) === String(faAdminRole._id)) {
+        mOps.push(AdminMember.updateOne({ _id: cur._id }, { $set: { roleId: hodAdminRole._id, userId: uid } }));
+      }
+    } else if (faSet.has(uid) && faAdminRole && !cur) {
+      mOps.push(AdminMember.create({ institutionId, email, userId: uid, roleId: faAdminRole._id }).catch(() => {}));
+    }
+  }
+  if (mOps.length) await Promise.all(mOps);
+}
+
 router.get("/admin/roles", can("roles.manage"), wrap(async (req, res) => {
   const scope = scopeOf(req);
   const iid = req.admin.institutionId;
+  await syncInstitutionalRoles(iid);
   const roles = await AdminRole.find({ institutionId: iid, scope: scopeQ(scope) }).sort({ system: -1, name: 1 }).lean();
   let byRole = {};
   if (scope === "teacher") {
@@ -1468,6 +1539,7 @@ router.delete("/admin/roles/:id", can("roles.manage"), wrap(async (req, res) => 
 
 router.get("/admin/members", can("roles.manage"), wrap(async (req, res) => {
   const iid = req.admin.institutionId;
+  await syncInstitutionalRoles(iid);
   const [members, owners] = await Promise.all([
     AdminMember.find({ institutionId: iid }).populate("roleId", "name key").sort({ createdAt: -1 }).lean(),
     User.find({ _id: { $in: req.admin.institution.admins } }).select("name email profilePicture").lean(),
@@ -1857,6 +1929,7 @@ router.post("/admin/departments", can("departments.manage"), wrap(async (req, re
       { $set: { "teachers.$.departmentId": String(dept._id) } }
     );
   }
+  await syncInstitutionalRoles(req.admin.institutionId);
   invalidateTeacherPolicy();
   res.status(201).json({ success: true, department: dept });
 }));
@@ -1880,6 +1953,7 @@ router.patch("/admin/departments/:id", can("departments.manage"), wrap(async (re
         { $set: { "teachers.$.departmentId": String(dept._id) } }
       );
     }
+    await syncInstitutionalRoles(req.admin.institutionId);
     invalidateTeacherPolicy();
   }
   await dept.save();

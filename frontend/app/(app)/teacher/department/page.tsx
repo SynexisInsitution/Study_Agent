@@ -131,7 +131,7 @@ function DepartmentInner() {
               <select
                 value={dept._id}
                 onChange={(e) => { setDeptId(e.target.value); load(e.target.value); }}
-                className="border border-line bg-white rounded-lg px-3 py-2 text-sm text-char outline-none"
+                className="border border-line bg-paper-2 rounded-lg px-3 py-2 text-sm text-char outline-none"
               >
                 {data.departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
               </select>
@@ -146,7 +146,7 @@ function DepartmentInner() {
       {/* Summary tiles */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {tiles.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="bg-white border border-line rounded-xl p-4">
+          <div key={label} className="card p-4">
             <div className="flex items-center justify-between text-xs text-stone">
               <span>{label}</span>
               <Icon size={14} className="text-rust" />
@@ -182,7 +182,7 @@ function DepartmentInner() {
       {tab === "students" && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="inline-flex flex-wrap border border-line text-xs bg-white rounded-lg overflow-hidden">
+            <div className="inline-flex flex-wrap border border-line text-xs bg-paper-2 rounded-lg overflow-hidden">
               <button
                 onClick={() => setYearTab("all")}
                 className={`px-3 py-1.5 cursor-pointer ${yearTab === "all" ? "bg-rust/10 text-rust font-medium" : "text-stone hover:text-char"}`}
@@ -217,7 +217,7 @@ function DepartmentInner() {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search name, email or roll no..."
-                className="w-full border border-line bg-white rounded-lg pl-8 pr-3 py-1.5 text-sm text-char outline-none focus:border-rust"
+                className="w-full border border-line bg-paper-2 rounded-lg pl-8 pr-3 py-1.5 text-sm text-char outline-none focus:border-rust"
               />
             </div>
           </div>
@@ -225,7 +225,7 @@ function DepartmentInner() {
           {!visibleStudents.length ? (
             <Empty title="No students in this view">Students assigned to this department or its batches will appear here.</Empty>
           ) : (
-            <div className="bg-white border border-line rounded-xl overflow-x-auto">
+            <div className="card overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
@@ -279,7 +279,7 @@ function DepartmentInner() {
         !data.classes.length ? (
           <Empty title="No classes in this department">Classes linked to this department or its batches will appear here.</Empty>
         ) : (
-          <div className="bg-white border border-line rounded-xl overflow-x-auto">
+          <div className="card overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
@@ -325,7 +325,7 @@ function DepartmentInner() {
         !data.teachers.length ? (
           <Empty title="No teachers in this department">Teachers assigned to this department or teaching its classes will appear here.</Empty>
         ) : (
-          <div className="bg-white border border-line rounded-xl overflow-x-auto">
+          <div className="card overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
@@ -375,7 +375,7 @@ function DepartmentInner() {
         !data.batches.length ? (
           <Empty title="No batches in this department">Batches assigned to this department will appear here.</Empty>
         ) : (
-          <div className="bg-white border border-line rounded-xl overflow-x-auto">
+          <div className="card overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
@@ -405,7 +405,7 @@ function DepartmentInner() {
         !data.live.length ? (
           <Empty title="No live sessions right now">Any active viva or live assessment across your department will appear here in real time.</Empty>
         ) : (
-          <div className="bg-white border border-line rounded-xl overflow-x-auto">
+          <div className="card overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
@@ -449,7 +449,7 @@ function DepartmentInner() {
         !data.docs.length ? (
           <Empty title="No shared docs yet">Documents shared to classrooms in this department will appear here.</Empty>
         ) : (
-          <div className="bg-white border border-line rounded-xl overflow-x-auto">
+          <div className="card overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">

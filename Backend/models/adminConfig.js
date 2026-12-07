@@ -54,10 +54,10 @@ export const TEACHER_PERMISSIONS = [
 export const TEACHER_ROLES = [
   { key: "hod_teacher", name: "Head of Department", description: "Full department power in the teacher app: creates classrooms, manages batches, and accesses all department classes.",
     permissions: TEACHER_PERMISSIONS },
+  { key: "faculty_advisor_teacher", name: "Faculty Advisor", description: "Advises assigned classes and manages batches; students join classrooms through groups.",
+    permissions: ["classrooms.delete", "groups.manage", "students.external"] },
   { key: "teacher", name: "Teacher", description: "Manages groups and assigned classrooms; only HODs create new classrooms.",
     permissions: ["classrooms.delete", "groups.manage", "students.external"] },
-  { key: "restricted_teacher", name: "Subject teacher", description: "Teaches assigned classrooms; can only use students from the institution list.",
-    permissions: ["groups.manage"] },
 ];
 
 const adminRoleSchema = new mongoose.Schema(
@@ -113,7 +113,7 @@ const batchSchema = new mongoose.Schema(
     // Teaching assignments: which teacher teaches which subject, its credits and duration
     subjects: {
       type: [{
-        teacherId: { type: String, required: true },
+        teacherId: { type: String, default: "" },
         subject: { type: String, required: true, trim: true, maxlength: 120 },
         subjectCode: { type: String, trim: true, default: "", maxlength: 40 },
         credits: { type: Number, default: null, min: 0, max: 50 },

@@ -21,16 +21,35 @@ function GroupsInner() {
   const { departments } = useDepartments();
   const [deptFilter, setDeptFilter] = useState("");
   const [yearFilter, setYearFilter] = useState("");
+  const [appliedDept, setAppliedDept] = useState("");
+  const [appliedYear, setAppliedYear] = useState("");
+  const [pickedBatchId, setPickedBatchId] = useState("");
   const allList = groups.data?.groups || [];
   const list = useMemo(() => allList.filter((x) => {
+    if (appliedDept === "__none" && x.departmentId) return false;
+    if (appliedDept && appliedDept !== "__none" && x.departmentId !== appliedDept) return false;
+    if (appliedYear === "__none" && x.year) return false;
+    if (appliedYear && appliedYear !== "__none" && String(x.year || "") !== appliedYear) return false;
+    return true;
+  }), [allList, appliedDept, appliedYear]);
+  const draftList = useMemo(() => allList.filter((x) => {
     if (deptFilter === "__none" && x.departmentId) return false;
     if (deptFilter && deptFilter !== "__none" && x.departmentId !== deptFilter) return false;
     if (yearFilter === "__none" && x.year) return false;
     if (yearFilter && yearFilter !== "__none" && String(x.year || "") !== yearFilter) return false;
     return true;
   }), [allList, deptFilter, yearFilter]);
-  const activeId = params.get("g") || list[0]?._id;
-  const g = allList.find((x) => x._id === activeId);
+  const paramId = params.get("g");
+  const activeId = (paramId && list.some((x) => x._id === paramId) ? paramId : list[0]?._id) || "";
+  const g = list.find((x) => x._id === activeId);
+
+  const applyFilters = async () => {
+    setAppliedDept(deptFilter);
+    setAppliedYear(yearFilter);
+    await groups.reload();
+    const target = pickedBatchId && draftList.some((x) => x._id === pickedBatchId) ? pickedBatchId : draftList[0]?._id;
+    if (target) router.push(`/students/groups?g=${target}`);
+  };
 
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
@@ -41,9 +60,17 @@ function GroupsInner() {
   const [pq, setPq] = useState("");
   const [mq, setMq] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
 
-  useEffect(() => { setMq(""); }, [activeId]);
+  const [editDeptId, setEditDeptId] = useState("");
+  const [editYear, setEditYear] = useState("");
+
+  useEffect(() => { setMq(""); setSel(new Set()); }, [activeId]);
   useEffect(() => { if (params.get("new") === "1") setCreateOpen(true); }, [params]);
+  useEffect(() => {
+    setEditDeptId(g?.departmentId || "");
+    setEditYear(g?.year ? String(g.year) : "");
+  }, [g?._id, g?.departmentId, g?.year]);
 
   const memberSet = useMemo(() => new Set(g?.members.map((m) => m.email)), [g]);
   const candidates = useMemo(() => {
@@ -74,6 +101,24 @@ function GroupsInner() {
 
   if (groups.loading) return <Spinner />;
   const shown = (g?.members || []).filter((m) => !mq || m.email.includes(mq.toLowerCase()) || m.name.toLowerCase().includes(mq.toLowerCase()));
+  const allSel = shown.length > 0 && shown.every((m) => sel.has(m.email));
+  const toggleSel = (email: string) => setSel((prev) => {
+    const next = new Set(prev);
+    if (next.has(email)) next.delete(email);
+    else next.add(email);
+    return next;
+  });
+  const toggleAll = () => setSel((prev) => {
+    const next = new Set(prev);
+    if (allSel) shown.forEach((m) => next.delete(m.email));
+    else shown.forEach((m) => next.add(m.email));
+    return next;
+  });
+  const removeSelected = async () => {
+    if (!g || !sel.size) return;
+    if (!confirm(`Remove ${sel.size} selected student(s) from "${g.name}"?`)) return;
+    if (await run(() => api.patch(`/api/admin/groups/${g._id}`, { removeEmails: [...sel] }))) setSel(new Set());
+  };
 
   return (
     <>
@@ -106,25 +151,28 @@ function GroupsInner() {
                 <option value="4">4th Year</option>
               </Select>
             </div>
+            <div className="w-60 shrink-0">
+              <Select
+                value={pickedBatchId && draftList.some((x) => x._id === pickedBatchId) ? pickedBatchId : (draftList[0]?._id || "")}
+                onChange={(e) => setPickedBatchId(e.target.value)}
+                className="py-1.5"
+                title="Select batch"
+              >
+                {!draftList.length ? <option value="">No matching batches</option> : draftList.map((x) => (
+                  <option key={x._id} value={x._id}>
+                    {x.name} ({x.members.length}){x.departmentName ? ` · ${x.departmentName}` : ""}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <Button onClick={applyFilters} className="py-1.5 px-4 text-xs">
+              Apply
+            </Button>
           </div>
-          <div className="grid lg:grid-cols-[280px_1fr] gap-6">
-          <Card className="divide-y divide-line h-fit">
-            {!list.length ? <div className="p-4 text-xs text-stone">No batches match these filters.</div> : list.map((x) => (
-              <button key={x._id} onClick={() => router.push(`/students/groups?g=${x._id}`)}
-                className={`w-full text-left px-4 py-3 border-l-2 transition ${x._id === activeId ? "border-brand bg-brand/5" : "border-transparent hover:bg-paper"}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`text-sm font-medium truncate ${x._id === activeId ? "text-brand" : ""}`}>{x.name}</span>
-                  <span className="text-xs text-stone tabular-nums">{x.members.length}</span>
-                </div>
-                <p className="text-xs text-stone mt-0.5 truncate">
-                  {x.departmentName ? `${x.departmentName}${x.year ? ` · Yr ${x.year}` : ""} · ` : x.year ? `Year ${x.year} · ` : ""}
-                  {x.batches.length ? x.batches.map((b) => b.name).join(", ") : "Not in a class"}
-                </p>
-              </button>
-            ))}
-          </Card>
 
-          {g && (
+          {!list.length ? (
+            <Card><Empty>No batches match these filters.</Empty></Card>
+          ) : g && (
             <Card>
               <div className="px-6 py-5 border-b border-line flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -134,20 +182,20 @@ function GroupsInner() {
                   ) : <h2 className="text-lg font-semibold">{g.name}</h2>}
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs text-stone">
                     <UsersRound className="size-3.5" /> {g.members.length} students ·
-                    {g.departmentId && <Link href={`/departments/${g.departmentId}`}><Badge>{g.departmentName || "Department"}</Badge></Link>}
-                    {g.year && <Badge tone="brand">{g.year === 1 ? "1st" : g.year === 2 ? "2nd" : g.year === 3 ? "3rd" : `${g.year}th`} Year</Badge>}
+                    {!(manage && !isAdvisor) && g.departmentId && <Link href={`/departments/${g.departmentId}`}><Badge>{g.departmentName || "Department"}</Badge></Link>}
+                    {!(manage && !isAdvisor) && g.year && <Badge tone="brand">{g.year === 1 ? "1st" : g.year === 2 ? "2nd" : g.year === 3 ? "3rd" : `${g.year}th`} Year</Badge>}
                     {g.batches.length ? g.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge tone="brand">{b.name}</Badge></Link>) : <Badge tone="warn">Not in a class</Badge>}
                   </div>
                   {manage && !isAdvisor && (
                     <div className="flex flex-wrap items-center gap-2 mt-3">
                       <div className="w-44 shrink-0">
-                        <Select value={g.departmentId || ""} onChange={(e) => run(() => api.patch(`/api/admin/groups/${g._id}`, { departmentId: e.target.value || null }))} className="py-1 text-xs">
+                        <Select value={editDeptId} onChange={(e) => setEditDeptId(e.target.value)} className="py-1 text-xs">
                           <option value="">No department</option>
                           {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
                         </Select>
                       </div>
                       <div className="w-32 shrink-0">
-                        <Select value={g.year ? String(g.year) : ""} onChange={(e) => run(() => api.patch(`/api/admin/groups/${g._id}`, { year: e.target.value ? Number(e.target.value) : null }))} className="py-1 text-xs">
+                        <Select value={editYear} onChange={(e) => setEditYear(e.target.value)} className="py-1 text-xs">
                           <option value="">No year</option>
                           <option value="1">1st Year</option>
                           <option value="2">2nd Year</option>
@@ -155,6 +203,13 @@ function GroupsInner() {
                           <option value="4">4th Year</option>
                         </Select>
                       </div>
+                      <Button
+                        onClick={() => run(() => api.patch(`/api/admin/groups/${g._id}`, { departmentId: editDeptId || null, year: editYear ? Number(editYear) : null }))}
+                        disabled={editDeptId === (g.departmentId || "") && editYear === (g.year ? String(g.year) : "")}
+                        className="py-1 px-3 text-xs"
+                      >
+                        Apply
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -168,32 +223,63 @@ function GroupsInner() {
                 </div>
               </div>
 
-              <div className="px-6 py-3 border-b border-line">
-                <div className="relative max-w-xs">
+              <div className="px-6 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3">
+                <div className="relative max-w-xs flex-1 min-w-[200px]">
                   <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone" />
                   <Input value={mq} onChange={(e) => setMq(e.target.value)} placeholder="Search members" className="pl-9 py-1.5" />
                 </div>
+                {manage && sel.size > 0 && (
+                  <Button variant="danger" onClick={removeSelected} className="py-1.5 px-3 text-xs">
+                    <Trash2 className="size-3.5" /> Remove selected ({sel.size})
+                  </Button>
+                )}
               </div>
 
               {!g.members.length ? <Empty>No students in this batch yet.</Empty> : (
-                <ul className="divide-y divide-line max-h-[60vh] overflow-auto">
-                  {shown.map((m) => (
-                    <li key={m.email} className="flex items-center justify-between px-6 py-2.5 text-sm hover:bg-paper/50">
-                      <span className="min-w-0">
-                        <span className="font-medium">{m.name || m.email.split("@")[0]}</span>{" "}
-                        <span className="text-stone">{m.email}</span>
-                      </span>
-                      {manage && (
-                        <button onClick={() => run(() => api.patch(`/api/admin/groups/${g._id}`, { removeEmails: [m.email] }))}
-                          className="text-stone hover:text-red-700" aria-label="Remove from batch"><X className="size-4" /></button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <div className="max-h-[60vh] overflow-auto">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-paper-2 z-10 border-b border-line">
+                      <tr className="font-label text-[11px] text-stone uppercase tracking-[0.12em] text-left">
+                        {manage && (
+                          <th className="pl-6 pr-2 py-2.5 w-10">
+                            <input type="checkbox" checked={allSel} onChange={toggleAll} className="accent-[var(--color-brand)] cursor-pointer" />
+                          </th>
+                        )}
+                        <th className="px-3 py-2.5 font-medium w-10">#</th>
+                        <th className="px-3 py-2.5 font-medium">Name</th>
+                        <th className="px-3 py-2.5 font-medium">Email</th>
+                        {manage && <th className="pr-6 py-2.5 w-10" />}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {shown.map((m, idx) => (
+                        <tr key={m.email} className={`hover:bg-paper/50 ${sel.has(m.email) ? "bg-brand/5" : ""}`}>
+                          {manage && (
+                            <td className="pl-6 pr-2 py-2.5">
+                              <input type="checkbox" checked={sel.has(m.email)} onChange={() => toggleSel(m.email)} className="accent-[var(--color-brand)] cursor-pointer" />
+                            </td>
+                          )}
+                          <td className="px-3 py-2.5 text-xs text-stone tabular-nums">{idx + 1}</td>
+                          <td className="px-3 py-2.5 font-medium">
+                            <Link href={`/students/${encodeURIComponent(m.email)}`} className="hover:text-brand hover:underline">
+                              {m.name || m.email.split("@")[0]}
+                            </Link>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs text-stone">{m.email}</td>
+                          {manage && (
+                            <td className="pr-6 py-2.5 text-right">
+                              <button onClick={() => run(() => api.patch(`/api/admin/groups/${g._id}`, { removeEmails: [m.email] }))}
+                                className="text-stone hover:text-red-700 cursor-pointer" aria-label="Remove from batch"><X className="size-4" /></button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </Card>
           )}
-          </div>
         </>
       )}
 

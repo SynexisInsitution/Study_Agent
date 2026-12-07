@@ -9,7 +9,7 @@ import { pageParams, pageMeta } from "../middleware/paginate.js";
 import Notification from "../models/notification.js";
 import { ROUNDS_ENABLED } from "../services/features.js";
 import { getTeacherPolicy, teacherCan, externalEmails } from "../services/teacherPolicy.js";
-import { Batch, Department } from "../models/adminConfig.js";
+import { Batch, Department, instOwner } from "../models/adminConfig.js";
 import { Institution } from "../models/institution.js";
 import { currentWorkspace } from "../services/workspaceContext.js";
 
@@ -61,11 +61,40 @@ async function policyCheck(req, res, perms = [], newEmails = []) {
   return true;
 }
 
+async function hodBatchQuery(userId) {
+  const ws = currentWorkspace();
+  if (!ws) return null;
+  const uid = String(userId);
+  const [depts, inst, teachingClasses] = await Promise.all([
+    Department.find({ institutionId: ws, hodId: uid }).select("_id").lean(),
+    Institution.findById(ws).select("admins").lean(),
+    Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }, { "subjects.teacherId": uid }] }).select("groupIds").lean(),
+  ]);
+  const isAdmin = (inst?.admins || []).map(String).includes(uid);
+  const teachingGroupIds = [...new Set(teachingClasses.flatMap((b) => (b.groupIds || []).filter(isId).map((id) => new mongoose.Types.ObjectId(id))))];
+  if (isAdmin) return { ownerId: instOwner(ws), kind: "group" };
+  const orClauses = [];
+  if (depts.length) orClauses.push({ departmentId: { $in: depts.map((d) => String(d._id)) } });
+  if (teachingGroupIds.length) orClauses.push({ _id: { $in: teachingGroupIds } });
+  if (!orClauses.length) return null;
+  return {
+    ownerId: instOwner(ws),
+    kind: "group",
+    $or: orClauses,
+  };
+}
+
 // GET /api/groups — all groups I own (summary, no member list)
 router.get("/groups", async (req, res) => {
   try {
     const ownerId = String(req.user.userId);
-    const match = { ownerId, archived: req.query.archived === "true" ? true : { $ne: true }, kind: req.query.kind === "group" ? "group" : { $ne: "group" } };
+    const isGroup = req.query.kind === "group";
+    const hodQ = isGroup ? await hodBatchQuery(ownerId) : null;
+    const match = {
+      ...(hodQ ? { $or: [{ ownerId }, hodQ] } : { ownerId }),
+      archived: req.query.archived === "true" ? true : { $ne: true },
+      kind: isGroup ? "group" : { $ne: "group" },
+    };
     // ?round=2 → only classrooms that are Round 2 of some pipeline; ?round=1 includes plain classes
     const round = Number(req.query.round);
     if (Number.isInteger(round) && round > 0) Object.assign(match, round === 1 ? { $or: [{ round: 1 }, { round: { $exists: false } }, { round: null }] } : { round });
@@ -139,7 +168,12 @@ router.get("/groups/:groupId", async (req, res) => {
   try {
     const { groupId } = req.params;
     if (!isId(groupId)) return res.status(400).json({ success: false, message: "Invalid group id" });
-    const group = await StudentGroup.findOne({ _id: groupId, ownerId: String(req.user.userId) }).lean();
+    const uid = String(req.user.userId);
+    const hodQ = await hodBatchQuery(uid);
+    const group = await StudentGroup.findOne({
+      _id: groupId,
+      $or: [{ ownerId: uid }, ...(hodQ ? [hodQ] : [])],
+    }).lean();
     if (!group) return res.status(404).json({ success: false, message: "Group not found" });
     res.json({ success: true, group });
   } catch (err) {
@@ -168,13 +202,15 @@ router.post("/groups", async (req, res) => {
 
     let batchId = null;
     let workspaceId = null;
-    const deptId = String(req.body?.departmentId || "").trim();
-    if (deptId && kind !== "group" && isId(deptId)) {
+    if (kind !== "group") {
       const ws = currentWorkspace();
       if (ws) {
         const uid = String(req.user.userId);
+        const deptId = String(req.body?.departmentId || "").trim();
         const [dept, inst] = await Promise.all([
-          Department.findOne({ _id: deptId, institutionId: ws }).lean(),
+          deptId && isId(deptId)
+            ? Department.findOne({ _id: deptId, institutionId: ws }).lean()
+            : Department.findOne({ institutionId: ws, hodId: uid }).lean(),
           Institution.findById(ws).select("admins").lean(),
         ]);
         const allowed = dept && (String(dept.hodId || "") === uid || (inst?.admins || []).map(String).includes(uid));
@@ -227,7 +263,11 @@ router.patch("/groups/:groupId", async (req, res) => {
     const { groupId } = req.params;
     if (!isId(groupId)) return res.status(400).json({ success: false, message: "Invalid group id" });
 
-    const mirror = await StudentGroup.findOne({ _id: groupId, ownerId: String(req.user.userId) }).select("batchId").lean();
+    const uid = String(req.user.userId);
+    const hodQ = await hodBatchQuery(uid);
+    const groupMatch = { _id: groupId, $or: [{ ownerId: uid }, ...(hodQ ? [hodQ] : [])] };
+
+    const mirror = await StudentGroup.findOne(groupMatch).select("batchId").lean();
     if (mirror?.batchId && (req.body?.name !== undefined || req.body?.members !== undefined || req.body?.archived !== undefined || req.body?.linkedGroups !== undefined))
       return res.status(403).json({ success: false, message: "This class is managed by your institution" });
     const update = {};
@@ -255,7 +295,7 @@ router.patch("/groups/:groupId", async (req, res) => {
       return res.status(400).json({ success: false, message: "Nothing to update" });
     }
 
-    const current = await StudentGroup.findOne({ _id: groupId, ownerId: String(req.user.userId) }).select("members kind").lean();
+    const current = await StudentGroup.findOne(groupMatch).select("members kind").lean();
     if (!current) return res.status(404).json({ success: false, message: "Group not found" });
     const had = new Set(current.members.map((m) => m.email));
     const added = (update.members || []).map((m) => m.email).filter((e) => !had.has(e));
@@ -264,7 +304,7 @@ router.patch("/groups/:groupId", async (req, res) => {
 
     const before = update.members ? current : null;
     const group = await StudentGroup.findOneAndUpdate(
-      { _id: groupId, ownerId: String(req.user.userId) },
+      groupMatch,
       { $set: update },
       { returnDocument: "after", runValidators: true }
     ).lean();
@@ -289,11 +329,14 @@ router.delete("/groups/:groupId", async (req, res) => {
   try {
     const { groupId } = req.params;
     if (!isId(groupId)) return res.status(400).json({ success: false, message: "Invalid group id" });
-    const target = await StudentGroup.findOne({ _id: groupId, ownerId: String(req.user.userId) }).select("kind batchId").lean();
+    const uid = String(req.user.userId);
+    const hodQ = await hodBatchQuery(uid);
+    const groupMatch = { _id: groupId, $or: [{ ownerId: uid }, ...(hodQ ? [hodQ] : [])] };
+    const target = await StudentGroup.findOne(groupMatch).select("kind batchId").lean();
     if (!target) return res.status(404).json({ success: false, message: "Group not found" });
     if (target.batchId) return res.status(403).json({ success: false, message: "This class is managed by your institution" });
     if (!(await policyCheck(req, res, [target.kind === "group" ? "groups.manage" : "classrooms.delete"]))) return;
-    const deleted = await StudentGroup.findOneAndDelete({ _id: groupId, ownerId: String(req.user.userId) });
+    const deleted = await StudentGroup.findOneAndDelete(groupMatch);
     if (!deleted) return res.status(404).json({ success: false, message: "Group not found" });
     await StudentGroup.updateMany({ linkedGroups: String(groupId) }, { $pull: { linkedGroups: String(groupId) } });
     // Classroom gone: drop invitations nobody answered (joined / declined history stays)
@@ -356,7 +399,12 @@ router.post("/groups/:groupId/link", async (req, res) => {
     const c = isId(req.params.groupId) && await StudentGroup.findOne({ _id: req.params.groupId, ownerId: userId, kind: { $ne: "group" } });
     if (!c) return res.status(404).json({ success: false, message: "Classroom not found" });
     const ids = (req.body?.groupIds || []).filter(isId);
-    const groups = await StudentGroup.find({ _id: { $in: ids }, ownerId: userId, kind: "group" }).lean();
+    const hodQ = await hodBatchQuery(userId);
+    const groups = await StudentGroup.find({
+      _id: { $in: ids },
+      kind: "group",
+      $or: [{ ownerId: userId }, ...(hodQ ? [hodQ] : [])],
+    }).lean();
     if (!groups.length) return res.status(400).json({ success: false, message: "No groups to link" });
     const prev = c.members.map((m) => ({ name: m.name, email: m.email }));
     const have = new Set(c.members.map((m) => m.email));

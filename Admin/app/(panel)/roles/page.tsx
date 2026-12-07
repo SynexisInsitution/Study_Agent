@@ -60,7 +60,7 @@ export default function RolesPage() {
   );
   const tlist = useMemo(
     () => {
-      const tOrder: Record<string, number> = { hod_teacher: 0, teacher: 1, restricted_teacher: 2 };
+      const tOrder: Record<string, number> = { hod_teacher: 0, faculty_advisor_teacher: 1, teacher: 2 };
       return [...(troles.data?.roles || [])].sort((a, b) => (tOrder[a.key] ?? 9) - (tOrder[b.key] ?? 9) || a.name.localeCompare(b.name));
     },
     [troles.data]

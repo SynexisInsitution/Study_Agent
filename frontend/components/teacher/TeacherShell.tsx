@@ -528,7 +528,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
             <div key={gi}>
               {g.title && <p className="px-2 mb-1.5 font-label text-[11px] uppercase tracking-[0.18em] text-stone">{g.title}</p>}
               <ul className="space-y-0.5">
-                {g.links.filter((l) => match(l.label) && (l.href !== `${T}/batches` || !policy.independent) && ((l.href !== `${T}/students/requests` && l.href !== `${T}/students/groups`) || policy.independent)).map((l) => (
+                {g.links.filter((l) => match(l.label) && (l.href !== `${T}/batches` || !policy.independent) && (l.href !== `${T}/students/requests` || policy.independent) && (l.href !== `${T}/students/groups` || policy.independent || policy.isHod || policy.can("groups.manage"))).map((l) => (
                   <li key={l.href}>
                     <Link href={l.href} className={`flex items-center justify-between px-2.5 py-2 text-sm transition-colors ${
                       isActiveLink(l.href) ? "bg-rust/10 text-rust font-medium rounded-md" : "text-char hover:bg-paper rounded-md"
