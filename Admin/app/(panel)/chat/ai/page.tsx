@@ -137,7 +137,7 @@ function AskInner() {
       </header>
 
       <main className="flex-1 overflow-y-auto px-3 py-5 md:px-6 bg-paper">
-        <div className="w-full max-w-3xl mx-auto space-y-8">
+        <div className="w-full max-w-5xl mx-auto space-y-8">
           {loading && <div className="py-16 flex justify-center"><Loader2 className="animate-spin text-stone" /></div>}
 
           {!loading && !msgs.length && (
@@ -182,7 +182,7 @@ function AskInner() {
       </main>
 
       <footer className="px-3 pb-4 pt-2 md:px-6 bg-paper shrink-0">
-        <div className="chat-composer max-w-3xl mx-auto flex items-end gap-2 border border-line bg-paper-2 px-3 py-2 focus-within:border-brand transition-colors shadow-sm">
+        <div className="chat-composer max-w-5xl mx-auto flex items-end gap-2 border border-line bg-paper-2 px-3 py-2 focus-within:border-brand transition-colors shadow-sm">
           <textarea
             ref={box}
             rows={1}
