@@ -65,16 +65,26 @@ async function hodBatchQuery(userId) {
   const ws = currentWorkspace();
   if (!ws) return null;
   const uid = String(userId);
-  const [depts, inst, teachingClasses] = await Promise.all([
+  const [depts, inst] = await Promise.all([
     Department.find({ institutionId: ws, hodId: uid }).select("_id").lean(),
     Institution.findById(ws).select("admins").lean(),
-    Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }, { "subjects.teacherId": uid }] }).select("groupIds").lean(),
   ]);
   const isAdmin = (inst?.admins || []).map(String).includes(uid);
-  const teachingGroupIds = [...new Set(teachingClasses.flatMap((b) => (b.groupIds || []).filter(isId).map((id) => new mongoose.Types.ObjectId(id))))];
   if (isAdmin) return { ownerId: instOwner(ws), kind: "group" };
+  const hodDeptIds = depts.map((d) => String(d._id));
+  const teachingClasses = await Batch.find({
+    institutionId: ws,
+    archived: false,
+    $or: [
+      { teacherIds: uid },
+      { advisorId: uid },
+      { "subjects.teacherId": uid },
+      ...(hodDeptIds.length ? [{ departmentId: { $in: hodDeptIds } }] : []),
+    ],
+  }).select("groupIds").lean();
+  const teachingGroupIds = [...new Set(teachingClasses.flatMap((b) => (b.groupIds || []).filter(isId).map((id) => new mongoose.Types.ObjectId(id))))];
   const orClauses = [];
-  if (depts.length) orClauses.push({ departmentId: { $in: depts.map((d) => String(d._id)) } });
+  if (hodDeptIds.length) orClauses.push({ departmentId: { $in: hodDeptIds } });
   if (teachingGroupIds.length) orClauses.push({ _id: { $in: teachingGroupIds } });
   if (!orClauses.length) return null;
   return {

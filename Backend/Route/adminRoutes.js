@@ -390,12 +390,16 @@ async function teacherBatchQuery(req) {
 router.get("/teacher/batches", wrap(async (req, res) => {
   const q = await teacherBatchQuery(req);
   if (!q) return res.json({ success: true, batches: [], institution: null });
-  const batches = await Batch.find(q).select("-students").sort({ name: 1 }).lean();
-  const rooms = await syncAssignedClassrooms(q.institutionId, req.user.userId);
+  const [batches, rooms, inst, depts] = await Promise.all([
+    Batch.find(q).select("-students").sort({ name: 1 }).lean(),
+    syncAssignedClassrooms(q.institutionId, req.user.userId),
+    Institution.findById(q.institutionId).select("name teachers").lean(),
+    Department.find({ institutionId: q.institutionId }).select("name code").lean(),
+  ]);
   const groups = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) } }).select("name members").lean();
   const byId = new Map(groups.map((g) => [String(g._id), g]));
-  const inst = await Institution.findById(q.institutionId).select("name teachers").lean();
   const tName = new Map((inst?.teachers || []).map((t) => [t.userId, t.name || t.email]));
+  const dName = new Map(depts.map((d) => [String(d._id), d.code || d.name]));
   res.json({
     success: true,
     institution: inst ? { _id: inst._id, name: inst.name } : null,
@@ -403,6 +407,8 @@ router.get("/teacher/batches", wrap(async (req, res) => {
       const gs = b.groupIds.map((id) => byId.get(id)).filter(Boolean);
       return {
         _id: b._id,
+        departmentId: b.departmentId || null,
+        departmentName: b.departmentId ? (dName.get(String(b.departmentId)) || null) : null,
         // one entry per subject this teacher teaches here → its classroom
         teaching: rooms.filter((r) => r.batchId === String(b._id)).map((r) => {
           const sub = (b.subjects || []).find((x) => String(x._id) === r.subjectId);

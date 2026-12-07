@@ -459,10 +459,18 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
 router.get("/teacher/overview", requireRole("teacher", "institution_admin"), (req, res) => overviewHandler(req, res));
 
 // Institution classes (Batch) this teacher teaches/advises, shaped like classrooms: members = union of its batches' students
-async function assignedRosters(ws, teacherId) {
+async function assignedRosters(ws, teacherId, hodClassIds = []) {
   if (!ws) return [];
-  const batches = await Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: teacherId }, { advisorId: teacherId }] })
-    .select("name groupIds updatedAt").lean();
+  const batches = await Batch.find({
+    institutionId: ws,
+    archived: false,
+    $or: [
+      { teacherIds: teacherId },
+      { advisorId: teacherId },
+      { "subjects.teacherId": teacherId },
+      ...(hodClassIds.length ? [{ _id: { $in: hodClassIds } }] : []),
+    ],
+  }).select("name groupIds updatedAt").lean();
   if (!batches.length) return [];
   const grps = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds || []) } }).select("members").lean();
   const byId = new Map(grps.map((g) => [String(g._id), g.members || []]));
@@ -512,11 +520,17 @@ async function overviewHandler(req, res) {
     const groupQuery = hod.isHod
       ? { kind: { $ne: "group" }, $or: [{ ownerId: teacherId }, ...(hod.deptClassIds.length ? [{ batchId: { $in: hod.deptClassIds } }] : [])] }
       : { kind: { $ne: "group" }, ownerId: teacherId };
-    const [groups, files, assignments] = await Promise.all([
-      StudentGroup.find(groupQuery).select("name description members updatedAt archived").lean(),
+    const [groups, files, assignments, advisedRosters] = await Promise.all([
+      StudentGroup.find(groupQuery).select("name description members updatedAt archived batchId").lean(),
       UserFile.find({ userId: ownerFilter }).select("fileName assignedTo uploadedAt").lean(),
       VivaAssignment.find({ ownerId: ownerFilter }).select("title fileId studentEmails createdAt").lean(),
+      req.workspace ? assignedRosters(req.workspace, teacherId, hod.deptClassIds || []) : Promise.resolve([]),
     ]);
+    // Merge Faculty Advisor / HOD whole-class rosters so FA & HOD see all students in overview & /teacher/students
+    const haveBatchIds = new Set(groups.map((g) => String(g.batchId || "")).filter(Boolean));
+    for (const r of advisedRosters) {
+      if (!haveBatchIds.has(String(r._id))) groups.push(r);
+    }
     // Archived classrooms (and students only in them) are excluded from the dashboard
     const archivedOnly = new Set(groups.filter((g) => g.archived).flatMap((g) => g.members.map((m) => m.email)));
     groups.filter((g) => !g.archived).forEach((g) => g.members.forEach((m) => archivedOnly.delete(m.email)));

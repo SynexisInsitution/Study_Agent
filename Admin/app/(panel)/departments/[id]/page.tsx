@@ -254,7 +254,7 @@ export default function DepartmentDetailPage() {
       {/* Students by Year Tab */}
       {tab === "students" && (
         <div>
-          <div className="inline-flex flex-wrap border border-line text-xs mb-4 bg-white">
+          <div className="inline-flex flex-wrap border border-line text-xs mb-4 bg-paper-2">
             <button
               onClick={() => setYearTab("all")}
               className={`px-3 py-1.5 transition cursor-pointer ${

@@ -7,7 +7,7 @@ import { Building2, Star, Users, BookOpen, Clock, User } from "lucide-react";
 import api from "@/lib/axios/api";
 
 type Teach = { classroomId: string; subjectId: string | null; subject: string | null; subjectCode: string; teacherId?: string | null; teacherName?: string | null; credits: number | null; hoursPerWeek: number | null; startDate: string | null; endDate: string | null };
-type B = { _id: string; teaching: Teach[]; name: string; code: string; year: string; isAdvisor: boolean; advisorId?: string | null; advisor: string | null; groups: { _id: string }[]; studentCount: number; teachers: string[] };
+type B = { _id: string; departmentId?: string | null; departmentName?: string | null; teaching: Teach[]; name: string; code: string; year: string; isAdvisor: boolean; advisorId?: string | null; advisor: string | null; groups: { _id: string }[]; studentCount: number; teachers: string[] };
 type Card = { key: string; href: string; role: "subject" | "advisor"; b: B; t?: Teach };
 
 const fmt = (v: string | null) => (v ? new Date(v).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "?");
@@ -49,6 +49,11 @@ export default function AssignedBatches({ q = "", onCount }: { q?: string; onCou
                 <span className="inline-flex items-center gap-1 rounded-full bg-rust/12 text-rust px-2.5 py-0.5 text-[11px] font-medium"><BookOpen size={11} /> Subject teacher</span>
               )}
               <span className="inline-flex items-center gap-1 rounded-full bg-line/60 text-stone px-2.5 py-0.5 text-[11px] max-w-full"><Building2 size={11} className="shrink-0" /><span className="truncate">{inst}</span></span>
+              {b.departmentName && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rust/12 text-rust px-2.5 py-0.5 text-[11px] font-medium max-w-full">
+                  <span className="truncate">{b.departmentName}</span>
+                </span>
+              )}
             </div>
             <p className="font-semibold text-lg truncate mt-3 group-hover:text-rust">{role === "subject" && t?.subject ? t.subject : b.name}</p>
             <p className="text-xs text-stone truncate">

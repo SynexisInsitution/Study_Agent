@@ -64,9 +64,14 @@ function GroupsInner() {
 
   const [editDeptId, setEditDeptId] = useState("");
   const [editYear, setEditYear] = useState("");
+  const [delBatchOpen, setDelBatchOpen] = useState(false);
+  const [delSelOpen, setDelSelOpen] = useState(false);
 
   useEffect(() => { setMq(""); setSel(new Set()); }, [activeId]);
   useEffect(() => { if (params.get("new") === "1") setCreateOpen(true); }, [params]);
+  useEffect(() => {
+    if (createOpen && !newDeptId && departments.length) setNewDeptId(departments[0]._id);
+  }, [createOpen, newDeptId, departments]);
   useEffect(() => {
     setEditDeptId(g?.departmentId || "");
     setEditYear(g?.year ? String(g.year) : "");
@@ -116,8 +121,16 @@ function GroupsInner() {
   });
   const removeSelected = async () => {
     if (!g || !sel.size) return;
-    if (!confirm(`Remove ${sel.size} selected student(s) from "${g.name}"?`)) return;
-    if (await run(() => api.patch(`/api/admin/groups/${g._id}`, { removeEmails: [...sel] }))) setSel(new Set());
+    if (await run(() => api.patch(`/api/admin/groups/${g._id}`, { removeEmails: [...sel] }))) {
+      setSel(new Set());
+      setDelSelOpen(false);
+    }
+  };
+  const deleteBatch = async () => {
+    if (!g) return;
+    if (await run(async () => { await api.delete(`/api/admin/groups/${g._id}`); router.push("/students/groups"); })) {
+      setDelBatchOpen(false);
+    }
   };
 
   return (
@@ -190,7 +203,7 @@ function GroupsInner() {
                     <div className="flex flex-wrap items-center gap-2 mt-3">
                       <div className="w-44 shrink-0">
                         <Select value={editDeptId} onChange={(e) => setEditDeptId(e.target.value)} className="py-1 text-xs">
-                          <option value="">No department</option>
+                          {!editDeptId && <option value="" disabled>Select department…</option>}
                           {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
                         </Select>
                       </div>
@@ -216,7 +229,7 @@ function GroupsInner() {
                 <div className="flex gap-2">
                   {manage && <Button onClick={() => { setPick(new Set()); setPq(""); setPickOpen(true); }}><Plus className="size-4" /> Add students</Button>}
                   {manage && !isAdvisor && (
-                    <Button variant="danger" onClick={() => confirm(`Delete batch "${g.name}"? It will be removed from its classes; students stay in the institution.`) && run(async () => { await api.delete(`/api/admin/groups/${g._id}`); router.push("/students/groups"); })}>
+                    <Button variant="danger" onClick={() => setDelBatchOpen(true)}>
                       <Trash2 className="size-4" />
                     </Button>
                   )}
@@ -229,7 +242,7 @@ function GroupsInner() {
                   <Input value={mq} onChange={(e) => setMq(e.target.value)} placeholder="Search members" className="pl-9 py-1.5" />
                 </div>
                 {manage && sel.size > 0 && (
-                  <Button variant="danger" onClick={removeSelected} className="py-1.5 px-3 text-xs">
+                  <Button variant="danger" onClick={() => setDelSelOpen(true)} className="py-1.5 px-3 text-xs">
                     <Trash2 className="size-3.5" /> Remove selected ({sel.size})
                   </Button>
                 )}
@@ -287,9 +300,9 @@ function GroupsInner() {
         <div className="space-y-3">
           <Field label="Batch name"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. CSE A – Lab 1" /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Department">
+            <Field label="Department *">
               <Select value={newDeptId} onChange={(e) => setNewDeptId(e.target.value)}>
-                <option value="">No department</option>
+                {!departments.length && <option value="">No departments yet</option>}
                 {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
               </Select>
             </Field>
@@ -306,7 +319,7 @@ function GroupsInner() {
         </div>
         <div className="flex justify-end gap-2 mt-4">
           <Button variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button>
-          <Button onClick={create} disabled={!name.trim()}>Create</Button>
+          <Button onClick={create} disabled={!name.trim() || (departments.length > 0 && !newDeptId)}>Create</Button>
         </div>
       </Modal>
 
@@ -331,6 +344,30 @@ function GroupsInner() {
           <div className="flex gap-2">
             <Button variant="ghost" onClick={() => setPickOpen(false)}>Cancel</Button>
             <Button onClick={addPicked} disabled={!pick.size}>Add {pick.size || ""}</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={delBatchOpen} onClose={() => setDelBatchOpen(false)} title="Delete batch">
+        <div className="space-y-4">
+          <p className="text-sm text-stone">
+            Delete batch <span className="font-medium text-char">{g?.name}</span>? It will be removed from its classes; students stay in the institution.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDelBatchOpen(false)}>Cancel</Button>
+            <Button variant="danger" onClick={deleteBatch}>Delete batch</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={delSelOpen} onClose={() => setDelSelOpen(false)} title="Remove selected students">
+        <div className="space-y-4">
+          <p className="text-sm text-stone">
+            Remove <span className="font-medium text-char">{sel.size}</span> selected student{sel.size === 1 ? "" : "s"} from <span className="font-medium text-char">{g?.name}</span>?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDelSelOpen(false)}>Cancel</Button>
+            <Button variant="danger" onClick={removeSelected}>Remove {sel.size}</Button>
           </div>
         </div>
       </Modal>
