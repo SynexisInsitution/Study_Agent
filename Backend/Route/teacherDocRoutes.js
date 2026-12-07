@@ -6,6 +6,8 @@ import PermissionSection from "../models/permissionSection.js";
 import SectionGrant from "../models/sectionGrant.js";
 import Topic from "../models/topic.js";
 import ClassDocAssignment from "../models/classDocAssignment.js";
+import { Batch, Department, InstitutionStudent, instOwner } from "../models/adminConfig.js";
+import { currentWorkspace } from "../services/workspaceContext.js";
 import { requireRole } from "../middleware/requireRole.js";
 import { notify } from "../services/notify.js";
 import { matchQ, paginate, pageParams, pageMeta } from "../middleware/paginate.js";
@@ -90,7 +92,7 @@ router.get("/teacher/docs", paginate("docs", {
 }), isTeacher, async (req, res) => {
   try {
     const teacherId = String(req.dbUser._id);
-    const files = await UserFile.find({ userId: teacherId }).select("fileName fileSize uploadedAt assignedTo totalPages").sort({ uploadedAt: -1 }).lean();
+    const files = await UserFile.find({ userId: teacherId }).select("fileName fileSize uploadedAt assignedTo assignedDepartments totalPages").sort({ uploadedAt: -1 }).lean();
     const ids = files.map((f) => String(f._id));
     const [sections, topicCounts, assigns, groups] = await Promise.all([
       PermissionSection.find({ fileId: { $in: ids } }).select("fileId parseStatus topicsCreated").lean(),
@@ -111,6 +113,7 @@ router.get("/teacher/docs", paginate("docs", {
         sections: secs.length, parsed: secs.filter((s) => s.parseStatus === "parsed").length,
         parsing: secs.filter((s) => s.parseStatus === "parsing").length, failed: secs.filter((s) => s.parseStatus === "failed").length,
         topics: tc[id] || 0, students: (f.assignedTo || []).length, classes,
+        assignedDepartments: f.assignedDepartments || [],
       };
     });
     res.json({ success: true, docs, classrooms: groups.filter((g) => !g.archived).map((g) => ({ _id: String(g._id), name: g.name, students: g.members.length })) });
@@ -149,7 +152,7 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
     const legacy = topics.filter((t) => t.level === 0 && !t.sectionId);
     res.json({
       success: true,
-      doc: { _id: fileId, fileName: file.fileName, uploadedAt: file.uploadedAt, fileSize: file.fileSize, pages: await ensureTotalPages(file), students: (file.assignedTo || []).length },
+      doc: { _id: fileId, fileName: file.fileName, uploadedAt: file.uploadedAt, fileSize: file.fileSize, pages: await ensureTotalPages(file), students: (file.assignedTo || []).length, assignedDepartments: file.assignedDepartments || [] },
       // ?sections=0 → no section list at all (doc page: the Sections tab pages /sections itself)
       ...(req.query.sections === "0" ? {} : { sections: sectionRows }),
       sectionStats: {
@@ -407,6 +410,108 @@ router.put("/teacher/docs/:id/classes/:groupId/overrides", isTeacher, async (req
   } catch (err) {
     console.error("overrides:", err);
     res.status(500).json({ success: false, message: "Couldn't update access" });
+  }
+});
+
+// POST /api/teacher/docs/:id/assign-department — HOD assigns doc to their whole department
+router.post("/teacher/docs/:id/assign-department", isTeacher, async (req, res) => {
+  try {
+    const file = await ownFile(req, res);
+    if (!file) return;
+    const ws = currentWorkspace();
+    if (!ws) return res.status(403).json({ success: false, message: "Switch to an institution workspace first" });
+    const uid = String(req.dbUser._id);
+    const myDepts = await Department.find({ institutionId: ws, hodId: uid }).lean();
+    if (!myDepts.length) return res.status(403).json({ success: false, message: "Only an HOD can assign to a whole department" });
+
+    const reqDeptId = String(req.body?.departmentId || "");
+    const dept = myDepts.find((d) => String(d._id) === reqDeptId) || myDepts[0];
+    const did = String(dept._id);
+
+    const [deptBatches, dirStudents] = await Promise.all([
+      StudentGroup.find({ ownerId: instOwner(ws), kind: "group", departmentId: did }).select("_id members").lean(),
+      InstitutionStudent.find({ institutionId: ws, departmentId: did }).select("email").lean(),
+    ]);
+    const deptBatchIds = deptBatches.map((g) => String(g._id));
+    const deptClasses = await Batch.find({
+      institutionId: ws,
+      archived: false,
+      $or: [{ departmentId: did }, ...(deptBatchIds.length ? [{ groupIds: { $in: deptBatchIds } }] : [])],
+    }).select("_id").lean();
+    const deptClassIds = deptClasses.map((c) => String(c._id));
+    const classrooms = deptClassIds.length
+      ? await StudentGroup.find({ workspaceId: String(ws), kind: { $ne: "group" }, archived: { $ne: true }, batchId: { $in: deptClassIds } }).select("_id members").lean()
+      : [];
+
+    const emails = new Set([
+      ...dirStudents.map((s) => String(s.email).toLowerCase()),
+      ...deptBatches.flatMap((g) => (g.members || []).map((m) => String(m.email).toLowerCase())),
+      ...classrooms.flatMap((c) => (c.members || []).map((m) => String(m.email).toLowerCase())),
+    ]);
+
+    const fileId = String(file._id);
+    const secs = await PermissionSection.find({ fileId }).select("_id").lean();
+    if (secs.length && emails.size) {
+      const secPairs = secs.map((s) => ({ sectionId: String(s._id), mode: "assign" }));
+      await SectionGrant.bulkWrite(
+        [...emails].map((email) => ({
+          updateOne: {
+            filter: { fileId, grantedToEmail: email },
+            update: { $set: { sections: secPairs, grantedBy: uid, status: "active" }, $setOnInsert: { fileId, grantedToEmail: email } },
+            upsert: true,
+          },
+        })),
+        { ordered: false }
+      );
+    }
+
+    if (secs.length && classrooms.length) {
+      const secPairs = secs.map((s) => ({ sectionId: String(s._id), mode: "assign" }));
+      await ClassDocAssignment.bulkWrite(
+        classrooms.map((c) => ({
+          updateOne: {
+            filter: { fileId, groupId: String(c._id) },
+            update: { $set: { sections: secPairs, ownerId: uid }, $setOnInsert: { fileId, groupId: String(c._id) } },
+            upsert: true,
+          },
+        })),
+        { ordered: false }
+      );
+    }
+
+    file.assignedTo = [...new Set([...(file.assignedTo || []).map((e) => String(e).toLowerCase()), ...emails])];
+    const existing = (file.assignedDepartments || []).filter((d) => String(d.departmentId) !== did);
+    file.assignedDepartments = [
+      ...existing,
+      { departmentId: did, name: dept.name, code: dept.code || "", assignedBy: uid, assignedAt: new Date() },
+    ];
+    await file.save();
+
+    res.json({
+      success: true,
+      department: { _id: did, name: dept.name, code: dept.code || "" },
+      students: emails.size,
+      assignedDepartments: file.assignedDepartments,
+    });
+  } catch (err) {
+    console.error("POST /teacher/docs/:id/assign-department:", err);
+    res.status(500).json({ success: false, message: "Failed to assign doc to department" });
+  }
+});
+
+// DELETE /api/teacher/docs/:id/departments/:deptId — remove department assignment badge
+router.delete("/teacher/docs/:id/departments/:deptId", isTeacher, async (req, res) => {
+  try {
+    const file = await ownFile(req, res);
+    if (!file) return;
+    const did = String(req.params.deptId || "");
+    file.assignedDepartments = (file.assignedDepartments || []).filter((d) => String(d.departmentId) !== did);
+    await file.save();
+    await syncDocAccess(file, String(req.dbUser._id));
+    res.json({ success: true, assignedDepartments: file.assignedDepartments });
+  } catch (err) {
+    console.error("DELETE /teacher/docs/:id/departments/:deptId:", err);
+    res.status(500).json({ success: false, message: "Failed to unassign department" });
   }
 });
 

@@ -52,8 +52,10 @@ export const TEACHER_PERMISSIONS = [
 ];
 
 export const TEACHER_ROLES = [
-  { key: "teacher", name: "Teacher", description: "Creates classrooms and groups; students join classrooms through groups.",
-    permissions: ["classrooms.create", "classrooms.delete", "groups.manage", "students.external"] },
+  { key: "hod_teacher", name: "Head of Department", description: "Full department power in the teacher app: creates classrooms, manages batches, and accesses all department classes.",
+    permissions: TEACHER_PERMISSIONS },
+  { key: "teacher", name: "Teacher", description: "Manages groups and assigned classrooms; only HODs create new classrooms.",
+    permissions: ["classrooms.delete", "groups.manage", "students.external"] },
   { key: "restricted_teacher", name: "Subject teacher", description: "Teaches assigned classrooms; can only use students from the institution list.",
     permissions: ["groups.manage"] },
 ];

@@ -232,8 +232,11 @@ export function TeachersTab({ b, teachers, full, patch }: {
               <tbody className="divide-y divide-line">
                 {subjects.map((s, i) => (
                   <tr key={s._id || i} className="hover:bg-paper/50">
-                    <td className="px-5 py-3"><p className="font-medium">{s.subject}</p>{s.subjectCode && <p className="text-xs text-stone">{s.subjectCode}</p>}</td>
-                    <td className="px-3 py-3"><Link href={`/teachers/${s.teacherId}`} className="hover:text-brand hover:underline font-medium">{nameOf(s.teacherId)}</Link>{b.advisorId === s.teacherId && <span className="ml-1.5"><Badge tone="brand">Advisor</Badge></span>}</td>
+                    <td className="px-5 py-3">
+                      <Link href={`/teachers/${s.teacherId}`} className="font-medium hover:text-brand hover:underline">{s.subject}</Link>
+                      {s.subjectCode && <p className="text-xs text-stone">{s.subjectCode}</p>}
+                    </td>
+                    <td className="px-3 py-3"><Link href={`/teachers/${s.teacherId}`} className="text-brand hover:underline font-medium">{nameOf(s.teacherId)}</Link>{b.advisorId === s.teacherId && <span className="ml-1.5"><Badge tone="brand">Advisor</Badge></span>}</td>
                     <td className="px-3 py-3 tabular-nums">{s.credits ?? "—"}</td>
                     <td className="px-3 py-3 tabular-nums">{s.hoursPerWeek ?? "—"}</td>
                     <td className="px-3 py-3 text-xs">{s.startDate || s.endDate ? <>{fmt(s.startDate) || "?"} – {fmt(s.endDate) || "?"}{weeks(s.startDate, s.endDate) && <span className="text-stone"> · {weeks(s.startDate, s.endDate)} wk</span>}</> : <span className="text-stone">—</span>}</td>

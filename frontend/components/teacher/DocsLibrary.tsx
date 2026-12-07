@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FileText, Upload, Search, School, Layers, Users, Loader2, AlertTriangle, Trash2 } from "lucide-react";
+import { FileText, Upload, Search, School, Building2, Layers, Users, Loader2, AlertTriangle, Trash2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { useServerPage } from "@/components/ui/Pager";
@@ -13,6 +13,7 @@ export type DocRow = {
   _id: string; fileName: string; fileSize?: number; uploadedAt: string; pages: number | null;
   sections: number; parsed: number; parsing: number; failed: number; topics: number; students: number;
   classes: { _id: string; name: string; archived: boolean; sections: number; students: number }[];
+  assignedDepartments?: { departmentId: string; name: string; code?: string }[];
 };
 
 const fmtSize = (b?: number) => (!b ? "" : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
@@ -125,11 +126,16 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
                 })}
               </div>
               <div className="mt-4 pt-3 border-t border-line flex flex-wrap gap-1.5 min-h-[28px]">
+                {(d.assignedDepartments || []).map((dep) => (
+                  <span key={dep.departmentId} className="max-w-full truncate text-[11px] rounded-full px-2 py-0.5 inline-flex items-center gap-1 bg-rust/10 text-rust font-medium">
+                    <Building2 size={10} />Assigned by Dept · {dep.code || dep.name}
+                  </span>
+                ))}
                 {d.classes.length ? d.classes.map((c) => (
                   <span key={c._id} className={`max-w-full truncate text-[11px] rounded-full px-2 py-0.5 inline-flex items-center gap-1 ${c.archived ? "bg-line text-stone" : "bg-[#2f6f6a]/10 text-[#2f6f6a]"}`}>
                     <School size={10} />{c.name} · {c.sections} sec
                   </span>
-                )) : <span className="text-[11px] text-[#8a6417]">Not assigned to any classroom</span>}
+                )) : !(d.assignedDepartments || []).length ? <span className="text-[11px] text-[#8a6417]">Not assigned to any classroom</span> : null}
               </div>
             </Link>
           ))}

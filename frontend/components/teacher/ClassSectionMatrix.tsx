@@ -6,8 +6,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Plus, Settings2, RefreshCw, Trash2, Loader2, Info, Check, ChevronDown, School } from "lucide-react";
+import { Plus, Settings2, RefreshCw, Trash2, Loader2, Info, Check, ChevronDown, School, Building2, X } from "lucide-react";
 import api from "@/lib/axios/api";
+import { useTeacherPolicy } from "@/lib/teacherPolicy";
 import { Loader } from "@/components/brand/Logo";
 import { Empty, btn, errMsg } from "./classrooms";
 import { useConfirm } from "./ConfirmDialog";
@@ -16,7 +17,7 @@ export type Mode = "assign" | "full" | "see";
 export type Section = { _id: string; title: string; pageStart: number; pageEnd: number; parseStatus: string; parseProgress?: number; topics: { title: string; summary: string; subtopics: string[] }[] };
 export type ClassA = { _id: string; name: string; archived: boolean; students: number; emails: string[]; sections: { sectionId: string; mode: Mode }[] };
 export type Data = {
-  doc: { _id: string; fileName: string; uploadedAt: string; fileSize?: number; pages: number | null; students: number };
+  doc: { _id: string; fileName: string; uploadedAt: string; fileSize?: number; pages: number | null; students: number; assignedDepartments?: { departmentId: string; name: string; code?: string; assignedAt?: string }[] };
   sectionStats: { total: number };
   legacyTopics: { title: string; summary: string }[];
   classes: ClassA[];
@@ -27,10 +28,12 @@ export type Data = {
 
 export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: string; onChanged?: () => void }) {
   const id = fileId;
+  const policy = useTeacherPolicy();
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<Record<string, Record<string, Mode>>>({});
   const [saving, setSaving] = useState<string | null>(null);
+  const [deptBusy, setDeptBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [confirm, dialog] = useConfirm();
 
@@ -82,15 +85,75 @@ export default function ClassSectionMatrix({ fileId, onChanged }: { fileId: stri
     catch (e) { setMsg(errMsg(e, "Sync failed")); }
   };
 
+  const assignDept = async (departmentId: string, deptName: string) => {
+    setDeptBusy(true);
+    setMsg("");
+    try {
+      const r = await api.post(`/api/teacher/docs/${id}/assign-department`, { departmentId });
+      setMsg(`Assigned to whole department (${deptName}) · ${r.data.students} students now have access.`);
+      reload();
+    } catch (e) {
+      setMsg(errMsg(e, "Couldn't assign to department"));
+    } finally {
+      setDeptBusy(false);
+    }
+  };
+
+  const unassignDept = async (departmentId: string, deptName: string) => {
+    confirm({
+      title: `Remove "${deptName}" department assignment?`,
+      message: "Students who only had access via this department assignment will lose access.",
+      confirmLabel: "Unassign dept",
+      tone: "danger",
+      icon: "delete",
+      onConfirm: async () => {
+        await api.delete(`/api/teacher/docs/${id}/departments/${departmentId}`);
+        reload();
+      },
+    });
+  };
+
+  const assignedDepts = d.doc.assignedDepartments || [];
+  const hodDepts = policy.hodDepartments || [];
+
   return (
     <>
       {dialog}
       <section className="card overflow-hidden">
         <header className="px-5 py-4 border-b border-line flex flex-wrap items-center gap-3">
           <h3 className="font-semibold flex-1">Assigned classrooms ({columns.length})</h3>
+          {policy.isHod && hodDepts.length > 0 && hodDepts.map((dep) => {
+            const already = assignedDepts.some((x) => x.departmentId === dep._id);
+            return (
+              <button
+                key={dep._id}
+                type="button"
+                disabled={deptBusy}
+                onClick={() => assignDept(dep._id, dep.name)}
+                className={already ? btn.ghost : btn.primary}
+                title={`Assign to all students and classes in ${dep.name}`}
+              >
+                <Building2 size={14} /> {deptBusy ? "Assigning…" : already ? `Re-sync ${dep.code || dep.name} Dept` : `Assign to ${dep.code || dep.name} Dept`}
+              </button>
+            );
+          })}
           <AssignMenu classes={d.classrooms} assigned={new Set(columns.map((x) => x._id))} onPick={assignTo} />
           <button onClick={sync} title="Re-apply after roster changes" className={btn.ghost}><RefreshCw size={14} /> Sync</button>
         </header>
+        {assignedDepts.length > 0 && (
+          <div className="px-5 py-2.5 border-b border-line bg-rust/[0.04] flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-stone font-medium">Assigned by Dept:</span>
+            {assignedDepts.map((dep) => (
+              <span key={dep.departmentId} className="inline-flex items-center gap-1.5 rounded-full bg-rust/10 text-rust px-2.5 py-0.5 font-medium">
+                <Building2 size={11} />
+                {dep.name}{dep.code ? ` (${dep.code})` : ""}
+                <button type="button" onClick={() => unassignDept(dep.departmentId, dep.name)} className="hover:text-char cursor-pointer" title="Unassign department">
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         {!d.sectionStats.total && columns.length > 0 && (
           <div className="px-5 py-2.5 border-b border-line bg-paper/60 flex flex-wrap items-center justify-between gap-2 text-xs text-stone">
             <span>No sections created yet — create or import sections so students can chat or read this doc.</span>

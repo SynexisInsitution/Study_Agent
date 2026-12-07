@@ -9,6 +9,13 @@ const userFileSchema = new mongoose.Schema(
     fileSize: { type: Number, required: true },
     fileHash: { type: String, sparse: true, index: true }, // SHA256 hash for deduplication
     assignedTo: [{ type: String }], // Array of emails that have been assigned this file
+    assignedDepartments: [{
+      departmentId: { type: String },
+      name: { type: String },
+      code: { type: String, default: "" },
+      assignedBy: { type: String },
+      assignedAt: { type: Date, default: Date.now },
+    }],
     uploadedAt: { type: Date, default: Date.now },
   },
   { timestamps: true }

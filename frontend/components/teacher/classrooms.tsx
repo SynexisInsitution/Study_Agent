@@ -30,7 +30,7 @@ export const classroomApi = {
   },
   list: async (archived = false) => (await api.get("/api/groups", { params: archived ? { archived: "true" } : {} })).data.groups as ClassroomSummary[],
   get: async (id: string) => (await api.get(`/api/groups/${id}`)).data.group as Classroom,
-  create: async (body: { name: string; description?: string; members: Member[] }) =>
+  create: async (body: { name: string; description?: string; members: Member[]; departmentId?: string }) =>
     (await api.post("/api/groups", body)).data.group as Classroom,
   setArchived: async (id: string, archived: boolean) => (await api.patch(`/api/groups/${id}`, { archived })).data.group as Classroom,
   update: async (id: string, body: Partial<{ name: string; description: string; members: Member[] }>) =>

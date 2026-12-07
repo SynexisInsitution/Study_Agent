@@ -342,11 +342,33 @@ router.get("/student/institution-announcements", wrap(async (req, res) => {
 }));
 
 // ── Institution batches a teacher is assigned to (teacher app) ────────────
+async function hodDeptIdsFor(ws, uid) {
+  if (!ws) return { deptIds: [], batchIds: [] };
+  const depts = await Department.find({ institutionId: ws, hodId: uid }).select("_id").lean();
+  const deptIds = depts.map((d) => String(d._id));
+  if (!deptIds.length) return { deptIds: [], batchIds: [] };
+  const groups = await StudentGroup.find({ ownerId: instOwner(ws), kind: "group", departmentId: { $in: deptIds } }).select("_id").lean();
+  return { deptIds, batchIds: groups.map((g) => String(g._id)) };
+}
+
 async function teacherBatchQuery(req) {
   const ws = currentWorkspace();
   if (!ws) return null; // Personal workspace has no institution classes
   const uid = String(req.user.userId);
-  return { institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }, { "subjects.teacherId": uid }] };
+  const { deptIds: hodDepts, batchIds: hodBatchIds } = await hodDeptIdsFor(ws, uid);
+  req._hodDeptIds = hodDepts;
+  req._hodBatchIds = hodBatchIds;
+  return {
+    institutionId: ws,
+    archived: false,
+    $or: [
+      { teacherIds: uid },
+      { advisorId: uid },
+      { "subjects.teacherId": uid },
+      ...(hodDepts.length ? [{ departmentId: { $in: hodDepts } }] : []),
+      ...(hodBatchIds.length ? [{ groupIds: { $in: hodBatchIds } }] : []),
+    ],
+  };
 }
 
 router.get("/teacher/batches", wrap(async (req, res) => {
@@ -371,7 +393,9 @@ router.get("/teacher/batches", wrap(async (req, res) => {
           const tid = sub?.teacherId ? String(sub.teacherId) : null;
           return { classroomId: r.classroomId, subjectId: r.subjectId, subject: sub?.subject || null, subjectCode: sub?.subjectCode || "", teacherId: tid, teacherName: (tid && tName.get(tid)) || null, credits: sub?.credits ?? null, hoursPerWeek: sub?.hoursPerWeek ?? null, startDate: sub?.startDate || null, endDate: sub?.endDate || null };
         }),
-        name: b.name, code: b.code, year: b.year, isAdvisor: b.advisorId === String(req.user.userId),
+        name: b.name, code: b.code, year: b.year,
+        isHod: (req._hodDeptIds || []).includes(String(b.departmentId || "")) || (b.groupIds || []).some((gid) => (req._hodBatchIds || []).includes(String(gid))),
+        isAdvisor: b.advisorId === String(req.user.userId) || (req._hodDeptIds || []).includes(String(b.departmentId || "")) || (b.groupIds || []).some((gid) => (req._hodBatchIds || []).includes(String(gid))),
         advisorId: b.advisorId || null, advisor: tName.get(b.advisorId) || null, groups: gs.map((g) => ({ _id: g._id, name: g.name, members: g.members.length })),
         studentCount: new Set(gs.flatMap((g) => g.members.map((m) => m.email))).size,
         teachers: b.teacherIds.map((id) => tName.get(id)).filter(Boolean),
@@ -435,12 +459,23 @@ router.get("/teacher/teachers/:userId/profile", wrap(async (req, res) => {
   });
 }));
 
-// Faculty advisor view: the whole class across every subject
+// Faculty advisor / HOD view: the whole class across every subject
 async function advisorBatch(req) {
   const q = await teacherBatchQuery(req);
   if (!q || !isId(req.params.id)) return null;
-  return Batch.findOne({ institutionId: q.institutionId, archived: false, _id: req.params.id, advisorId: String(req.user.userId) })
-    .select("name code year advisorId groupIds teacherIds subjects").lean();
+  const uid = String(req.user.userId);
+  const hodDepts = req._hodDeptIds || [];
+  const hodBatchIds = req._hodBatchIds || [];
+  return Batch.findOne({
+    institutionId: q.institutionId,
+    archived: false,
+    _id: req.params.id,
+    $or: [
+      { advisorId: uid },
+      ...(hodDepts.length ? [{ departmentId: { $in: hodDepts } }] : []),
+      ...(hodBatchIds.length ? [{ groupIds: { $in: hodBatchIds } }] : []),
+    ],
+  }).select("name code year advisorId departmentId groupIds teacherIds subjects").lean();
 }
 
 router.get("/teacher/batches/:id", wrap(async (req, res) => {
@@ -1822,6 +1857,7 @@ router.post("/admin/departments", can("departments.manage"), wrap(async (req, re
       { $set: { "teachers.$.departmentId": String(dept._id) } }
     );
   }
+  invalidateTeacherPolicy();
   res.status(201).json({ success: true, department: dept });
 }));
 
@@ -1844,6 +1880,7 @@ router.patch("/admin/departments/:id", can("departments.manage"), wrap(async (re
         { $set: { "teachers.$.departmentId": String(dept._id) } }
       );
     }
+    invalidateTeacherPolicy();
   }
   await dept.save();
   res.json({ success: true, department: dept });
@@ -2016,6 +2053,223 @@ router.patch("/admin/students/:email", can("students.manage"), wrap(async (req, 
   if ("rollNo" in (req.body || {})) update.rollNo = String(req.body.rollNo || "").trim();
   await InstitutionStudent.updateOne({ institutionId: req.admin.institutionId, email }, { $set: update });
   res.json({ success: true });
+}));
+
+// ── Teacher HOD "My Dept" overview ─────────────────────────────────────────
+router.get("/teacher/department", wrap(async (req, res) => {
+  const ws = currentWorkspace();
+  if (!ws) return fail(res, 403, "Switch to an institution workspace to view your department");
+  const uid = String(req.user.userId);
+  const myDepts = await Department.find({ institutionId: ws, hodId: uid }).sort({ name: 1 }).lean();
+  if (!myDepts.length) return fail(res, 403, "You are not assigned as HOD of any department");
+
+  const requestedId = String(req.query.deptId || "");
+  const dept = myDepts.find((d) => String(d._id) === requestedId) || myDepts[0];
+  const did = String(dept._id);
+
+  const inst = await Institution.findById(ws).select("name teachers").lean();
+  const teachersAll = inst?.teachers || [];
+  const tName = new Map(teachersAll.map((t) => [String(t.userId), t.name || t.email]));
+
+  const [deptBatches, directClasses, dirStudents] = await Promise.all([
+    StudentGroup.find({ ownerId: instOwner(ws), kind: "group", departmentId: did }).sort({ year: 1, name: 1 }).lean(),
+    Batch.find({ institutionId: ws, archived: false, departmentId: did }).select("name code year advisorId teacherIds groupIds subjects").sort({ name: 1 }).lean(),
+    InstitutionStudent.find({ institutionId: ws }).select("name email rollNo status departmentId year").lean(),
+  ]);
+
+  const deptBatchIds = new Set(deptBatches.map((g) => String(g._id)));
+  const linkedClasses = await Batch.find({
+    institutionId: ws,
+    archived: false,
+    $or: [{ departmentId: did }, ...(deptBatchIds.size ? [{ groupIds: { $in: [...deptBatchIds] } }] : [])],
+  }).select("name code year advisorId teacherIds groupIds subjects").sort({ name: 1 }).lean();
+
+  const batchById = new Map(deptBatches.map((g) => [String(g._id), g]));
+  const allGroupIds = [...new Set(linkedClasses.flatMap((c) => (c.groupIds || []).map(String)))];
+  const extraGroups = allGroupIds.filter((gid) => !batchById.has(gid));
+  if (extraGroups.length) {
+    const more = await StudentGroup.find({ _id: { $in: extraGroups } }).select("name members year").lean();
+    for (const g of more) batchById.set(String(g._id), g);
+  }
+
+  const allClassIds = [...new Set([...directClasses.map((c) => String(c._id)), ...linkedClasses.map((c) => String(c._id))])];
+  const deptClassrooms = allClassIds.length
+    ? await StudentGroup.find({ workspaceId: String(ws), kind: { $ne: "group" }, archived: { $ne: true }, batchId: { $in: allClassIds } })
+        .select("name ownerId batchId").lean()
+    : [];
+  const classroomIds = deptClassrooms.map((c) => String(c._id));
+  const classroomById = new Map(deptClassrooms.map((c) => [String(c._id), c]));
+
+  const docAssigns = classroomIds.length
+    ? await ClassDocAssignment.find({ groupId: { $in: classroomIds } }).lean()
+    : [];
+  const docFileIds = [...new Set(docAssigns.map((a) => a.fileId).filter(isId))];
+  const docFiles = docFileIds.length
+    ? await UserFile.find({ _id: { $in: docFileIds } }).select("fileName uploadedAt userId").lean()
+    : [];
+  const deptWideDocs = await UserFile.find({ "assignedDepartments.departmentId": did }).select("fileName uploadedAt userId assignedDepartments").lean();
+  const fileById = new Map(docFiles.map((f) => [String(f._id), f]));
+
+  const docs = [
+    ...deptWideDocs.map((f) => ({
+      _id: `dept:${f._id}:${did}`,
+      fileId: String(f._id),
+      fileName: f.fileName,
+      uploadedAt: f.uploadedAt,
+      classroomName: `${dept.name} (Whole Dept)`,
+      batchId: null,
+      teacherId: f.userId,
+      teacherName: tName.get(String(f.userId)) || "HOD",
+      sectionsCount: 0,
+      assignedByDept: true,
+    })),
+    ...docAssigns.map((a) => {
+      const f = fileById.get(String(a.fileId));
+      const room = classroomById.get(String(a.groupId));
+      if (!f || !room) return null;
+      return {
+        _id: `${a.fileId}:${a.groupId}`,
+        fileId: String(a.fileId),
+        fileName: f.fileName,
+        uploadedAt: f.uploadedAt,
+        classroomName: room.name,
+        batchId: room.batchId || null,
+        teacherId: room.ownerId,
+        teacherName: tName.get(String(room.ownerId)) || "Teacher",
+        sectionsCount: (a.sections || []).length,
+      };
+    }).filter(Boolean),
+  ];
+
+  // Live viva sessions across this department's classrooms & teachers
+  const deptTeacherIds = [...new Set([
+    ...teachersAll.filter((t) => String(t.departmentId || "") === did).map((t) => String(t.userId)),
+    ...linkedClasses.flatMap((c) => [c.advisorId, ...(c.teacherIds || []), ...(c.subjects || []).map((s) => s.teacherId)].filter(Boolean).map(String)),
+    uid,
+  ])];
+  const [liveAssignments, liveFiles] = deptTeacherIds.length
+    ? await Promise.all([
+        VivaAssignment.find({ ownerId: { $in: deptTeacherIds } }).select("title fileId sectionTitle difficulty count groupIds ownerId").lean(),
+        UserFile.find({ userId: { $in: deptTeacherIds } }).select("fileName").lean(),
+      ])
+    : [[], []];
+  const relevantAssignments = liveAssignments.filter((a) =>
+    (a.groupIds || []).some((gid) => classroomById.has(String(gid)) || deptBatchIds.has(String(gid))) ||
+    deptTeacherIds.includes(String(a.ownerId))
+  );
+  const aIds = relevantAssignments.map((a) => String(a._id));
+  const fIds = liveFiles.map((f) => String(f._id));
+  const liveSessions = (aIds.length || fIds.length)
+    ? await EvaluationSession.find({
+        status: "in_progress",
+        $or: [
+          ...(aIds.length ? [{ assignmentId: { $in: aIds } }] : []),
+          ...(fIds.length ? [{ fileId: { $in: fIds } }] : []),
+        ],
+      }).select("assignmentId fileId userEmail difficulty currentIndex questions.answeredAt totalScore maxScore tabSwitches fullscreenExits createdAt updatedAt").sort({ updatedAt: -1 }).lean()
+    : [];
+  const aBy = Object.fromEntries(relevantAssignments.map((a) => [String(a._id), a]));
+  const fBy = Object.fromEntries(liveFiles.map((f) => [String(f._id), f.fileName]));
+  const liveEmails = [...new Set(liveSessions.map((s) => String(s.userEmail || "").toLowerCase()).filter(Boolean))];
+  const liveUsers = liveEmails.length ? await User.find({ email: { $in: liveEmails } }).select("email name").lean() : [];
+  const uBy = Object.fromEntries(liveUsers.map((u) => [String(u.email || "").toLowerCase(), u.name]));
+  const live = liveSessions.map((s) => {
+    const a = s.assignmentId ? aBy[s.assignmentId] : null;
+    const email = String(s.userEmail || "").toLowerCase();
+    return {
+      sessionId: String(s._id),
+      title: a ? String(a.title || "").replace(/^viva:\s*/i, "") : (fBy[s.fileId] || "Practice Viva"),
+      fileName: fBy[s.fileId] || "Document",
+      difficulty: s.difficulty,
+      studentEmail: email,
+      studentName: uBy[email] || email,
+      teacherName: a?.ownerId ? (tName.get(String(a.ownerId)) || "Teacher") : "—",
+      answered: (s.questions || []).filter((q) => q.answeredAt).length,
+      totalQuestions: (s.questions || []).length || a?.count || 5,
+      totalScore: s.totalScore || 0,
+      maxScore: s.maxScore || ((s.questions || []).length || a?.count || 5) * 10,
+      tabSwitches: s.tabSwitches || 0,
+      fullscreenExits: s.fullscreenExits || 0,
+      updatedAt: s.updatedAt,
+    };
+  });
+
+  // Students categorized by year
+  const dirByEmail = new Map(dirStudents.map((s) => [s.email, s]));
+  const studentMap = new Map();
+  for (const s of dirStudents) {
+    if (String(s.departmentId || "") === did) {
+      studentMap.set(s.email, {
+        email: s.email, name: s.name || "", rollNo: s.rollNo || "",
+        status: s.status || "invited", year: s.year || null, batches: [], classes: [],
+      });
+    }
+  }
+  for (const g of deptBatches) {
+    for (const m of g.members || []) {
+      const dir = dirByEmail.get(m.email);
+      const cur = studentMap.get(m.email) || {
+        email: m.email, name: dir?.name || m.name || "", rollNo: dir?.rollNo || "",
+        status: dir?.status || "invited", year: dir?.year || g.year || null, batches: [], classes: [],
+      };
+      if (!cur.year && g.year) cur.year = g.year;
+      cur.batches.push({ _id: String(g._id), name: g.name, year: g.year || null });
+      studentMap.set(m.email, cur);
+    }
+  }
+  for (const c of linkedClasses) {
+    const cEmails = new Set((c.groupIds || []).flatMap((gid) => (batchById.get(String(gid))?.members || []).map((m) => m.email)));
+    for (const email of cEmails) {
+      const cur = studentMap.get(email);
+      if (cur && !cur.classes.some((x) => x._id === String(c._id))) {
+        cur.classes.push({ _id: String(c._id), name: c.name });
+      }
+    }
+  }
+
+  const classesOut = linkedClasses.map((c) => {
+    const subs = c.subjects || [];
+    const hasCredits = subs.some((s) => s.credits != null);
+    const totalCredits = hasCredits ? subs.reduce((acc, s) => acc + (Number(s.credits) || 0), 0) : null;
+    const studentCount = new Set((c.groupIds || []).flatMap((gid) => (batchById.get(String(gid))?.members || []).map((m) => m.email))).size;
+    return {
+      _id: c._id, name: c.name, code: c.code, year: c.year,
+      advisorId: c.advisorId || null,
+      advisorName: c.advisorId ? tName.get(String(c.advisorId)) || null : null,
+      teacherCount: (c.teacherIds || []).length,
+      totalCredits,
+      studentCount,
+    };
+  });
+
+  const teachersOut = teachersAll
+    .filter((t) => deptTeacherIds.includes(String(t.userId)))
+    .map((t) => {
+      const tUid = String(t.userId);
+      const tClasses = classesOut.filter((c) => {
+        const raw = linkedClasses.find((x) => String(x._id) === String(c._id));
+        return raw && (String(raw.advisorId || "") === tUid || (raw.teacherIds || []).map(String).includes(tUid) || (raw.subjects || []).some((s) => String(s.teacherId) === tUid));
+      });
+      return {
+        userId: tUid,
+        name: t.name || t.email,
+        email: t.email,
+        isHod: String(dept.hodId || "") === tUid,
+        classes: tClasses.map((c) => ({ _id: String(c._id), name: c.name, isAdvisor: String(c.advisorId || "") === tUid })),
+      };
+    });
+
+  res.json({
+    success: true,
+    departments: myDepts.map((d) => ({ _id: String(d._id), name: d.name, code: d.code || "", durationYears: d.durationYears || 4 })),
+    department: { ...dept, hodName: dept.hodId ? tName.get(String(dept.hodId)) || null : null },
+    students: [...studentMap.values()].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email)),
+    batches: deptBatches.map((g) => ({ _id: g._id, name: g.name, year: g.year || null, memberCount: (g.members || []).length })),
+    classes: classesOut,
+    teachers: teachersOut,
+    docs,
+    live,
+  });
 }));
 
 export default router;

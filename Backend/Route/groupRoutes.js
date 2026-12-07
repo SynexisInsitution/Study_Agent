@@ -9,6 +9,9 @@ import { pageParams, pageMeta } from "../middleware/paginate.js";
 import Notification from "../models/notification.js";
 import { ROUNDS_ENABLED } from "../services/features.js";
 import { getTeacherPolicy, teacherCan, externalEmails } from "../services/teacherPolicy.js";
+import { Batch, Department } from "../models/adminConfig.js";
+import { Institution } from "../models/institution.js";
+import { currentWorkspace } from "../services/workspaceContext.js";
 
 const router = express.Router();
 
@@ -163,12 +166,41 @@ router.post("/groups", async (req, res) => {
     const perms = kind === "group" ? ["groups.manage"] : ["classrooms.create", ...(members.length ? ["classrooms.direct"] : [])];
     if (!(await policyCheck(req, res, perms, members.map((m) => m.email)))) return;
 
+    let batchId = null;
+    let workspaceId = null;
+    const deptId = String(req.body?.departmentId || "").trim();
+    if (deptId && kind !== "group" && isId(deptId)) {
+      const ws = currentWorkspace();
+      if (ws) {
+        const uid = String(req.user.userId);
+        const [dept, inst] = await Promise.all([
+          Department.findOne({ _id: deptId, institutionId: ws }).lean(),
+          Institution.findById(ws).select("admins").lean(),
+        ]);
+        const allowed = dept && (String(dept.hodId || "") === uid || (inst?.admins || []).map(String).includes(uid));
+        if (allowed) {
+          const batch = await Batch.create({
+            institutionId: ws,
+            name,
+            description: String(req.body?.description ?? "").trim(),
+            departmentId: String(dept._id),
+            advisorId: uid,
+            teacherIds: [uid],
+            groupIds: [],
+          });
+          batchId = String(batch._id);
+          workspaceId = String(ws);
+        }
+      }
+    }
+
     const group = await StudentGroup.create({
       ownerId: String(req.user.userId),
       name,
       description: String(req.body?.description ?? "").trim(),
       members,
       kind: req.body?.kind === "group" ? "group" : "classroom",
+      ...(batchId ? { batchId, workspaceId } : {}),
     });
     if (members.length && group.kind !== "group") {
       const by = await actorName(req.user.userId);
@@ -332,6 +364,9 @@ router.post("/groups/:groupId/link", async (req, res) => {
     for (const g of groups) for (const m of g.members) if (!have.has(m.email)) { c.members.push({ name: m.name, email: m.email }); have.add(m.email); added++; }
     c.linkedGroups = [...new Set([...(c.linkedGroups || []), ...groups.map((g) => String(g._id))])];
     await c.save();
+    if (c.batchId && isId(c.batchId)) {
+      await Batch.updateOne({ _id: c.batchId }, { $set: { groupIds: c.linkedGroups } });
+    }
     await afterRosterChange(c, prev, userId);
     res.json({ success: true, added, group: c });
   } catch (err) {

@@ -15,7 +15,14 @@ export default function NewClassroomPage() {
   const policy = useTeacherPolicy();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [departmentId, setDepartmentId] = useState("");
   const [students, setStudents] = useState<PickedStudent[]>([]);
+
+  useEffect(() => {
+    if (!departmentId && (policy.hodDepartments || []).length === 1) {
+      setDepartmentId(policy.hodDepartments![0]._id);
+    }
+  }, [policy.hodDepartments, departmentId]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Optional: docs to assign (all sections, "assign" mode) once the class exists
@@ -38,6 +45,7 @@ export default function NewClassroomPage() {
         name: name.trim(),
         description: description.trim(),
         members: students.map(({ name, email }) => ({ name, email })),
+        ...(departmentId ? { departmentId } : {}),
       });
       // Groups added via "Add from group" stay linked, so later changes sync
       const gids = [...new Set(students.filter((x) => x.fromGroup && !isBlocked(x)).map((x) => x.fromGroup!._id))];
@@ -79,6 +87,23 @@ export default function NewClassroomPage() {
             <span className={label}>Description</span>
             <input maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Subject, term, anything students should know" className={input} />
           </label>
+          {(policy.hodDepartments || []).length > 0 && (
+            <label className="block md:col-span-2">
+              <span className={label}>Add directly to department <span className="font-normal">(optional)</span></span>
+              <select
+                value={departmentId}
+                onChange={(e) => setDepartmentId(e.target.value)}
+                className={input}
+              >
+                <option value="">Personal classroom only (don&apos;t add to a department)</option>
+                {(policy.hodDepartments || []).map((d) => (
+                  <option key={d._id} value={d._id}>
+                    {d.name}{d.code ? ` (${d.code})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </section>
         <section className="p-6">
           <div className="flex items-baseline justify-between mb-3">

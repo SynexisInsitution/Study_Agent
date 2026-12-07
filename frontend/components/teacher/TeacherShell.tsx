@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
+  LayoutDashboard, Building2, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
   LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays, Radio, MessageSquare, Trash2, Pencil, Check,
 } from "lucide-react";
 import api from "@/lib/axios/api";
@@ -42,6 +42,17 @@ export const SECTIONS: Section[] = [
       { label: "Top students", href: `${T}/home/top` },
       { label: "Needs help", href: `${T}/home/needs-help` },
       { label: "Activity", href: `${T}/home/activity` },
+    ] }],
+  },
+  {
+    id: "department", label: "My Dept", Icon: Building2, base: `${T}/department`,
+    groups: [{ links: [
+      { label: "Overview & Students", href: `${T}/department` },
+      { label: "Classes", href: `${T}/department?tab=classes` },
+      { label: "Teachers", href: `${T}/department?tab=teachers` },
+      { label: "Batches", href: `${T}/department?tab=batches` },
+      { label: "Live sessions", href: `${T}/department?tab=live` },
+      { label: "Shared docs", href: `${T}/department?tab=docs` },
     ] }],
   },
   {
@@ -212,10 +223,12 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   const policy = useTeacherPolicy();
   const panelKinds = useMemo(
     () =>
-      [...new Set(active.groups.map((g) => g.dynamic).filter(Boolean) as PanelKind[])].filter(
-        (k) => !(k === "classrooms" && policy.institution) && !(k === "assigned" && !policy.institution)
-      ),
-    [active, policy.institution]
+      policy.loading
+        ? []
+        : [...new Set(active.groups.map((g) => g.dynamic).filter(Boolean) as PanelKind[])].filter(
+            (k) => !(k === "classrooms" && policy.institution) && !(k === "assigned" && !policy.institution)
+          ),
+    [active, policy.institution, policy.loading]
   );
   const { lists, more, reload } = usePanelData(filter, panelKinds);
   type TeacherChatRow = { chatId: string; title: string; updatedAt?: string };
@@ -354,7 +367,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
           : <LogoMark size={28} />}
       </Link>
       <ul className="flex-1 w-full flex flex-col items-center overflow-y-auto [scrollbar-width:none]">
-        {SECTIONS.map((s) => {
+        {SECTIONS.filter((s) => s.id !== "department" || policy.isHod).map((s) => {
           const on = s.id === active.id;
           return (
             <li key={s.id} className="w-full px-2">
