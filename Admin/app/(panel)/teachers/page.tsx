@@ -13,7 +13,9 @@ type Invite = { _id: string; email: string; expiresAt: string };
 // Teachers who joined by invite work under the institution. Removing one makes them
 // independent again — their own files, classrooms and vivas stay with them.
 export default function TeachersPage() {
-  const { can } = useAdmin();
+  const { me, can } = useAdmin();
+  const isFa = me.role.key === "faculty_advisor";
+  const isHod = me.role.key === "hod";
   const manage = can("teachers.manage");
   const { data, error, loading, reload } = useGet<{ teachers: (Teacher & { roleId?: string | null })[]; invites: Invite[] }>("/api/admin/teachers");
   const { departments } = useDepartments();
@@ -96,8 +98,14 @@ export default function TeachersPage() {
   return (
     <>
       <PageHeader
-        title="All teachers"
-        sub="Teachers working under your institution. Their teacher role decides what they can do in the teacher app (Roles & access → Teacher roles)."
+        title={isFa ? "Class teachers" : isHod ? "Department teachers" : "All teachers"}
+        sub={
+          isFa
+            ? "Teachers assigned to your advised class(es)."
+            : isHod
+              ? "Teachers in your department. Only department teachers can be assigned to your department's classes."
+              : "Teachers working under your institution. Their teacher role decides what they can do in the teacher app (Roles & access → Teacher roles)."
+        }
         action={manage && <Button onClick={() => { setOpen(true); setMsg(null); }}><UserPlus className="size-4" /> Invite teachers</Button>}
       />
       <ErrorNote>{error}</ErrorNote>

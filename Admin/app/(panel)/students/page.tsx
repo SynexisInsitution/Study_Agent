@@ -3,15 +3,33 @@
 import { useMemo, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Search, UserPlus, Trash2, UsersRound, Upload, Pencil } from "lucide-react";
+import { Search, UserPlus, Trash2, UsersRound, Upload, Pencil, Download, CheckCircle2, AlertTriangle, Moon, CircleDashed, Users } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useDepartments, useGet, type DirStudent, type Group } from "@/lib/admin";
 import { Card, PageHeader, Button, Input, Select, Field, Textarea, Modal, Spinner, ErrorNote, Empty, Badge, parseEmails } from "@/components/ui";
 
+const ago = (d: string | null | undefined) => {
+  if (!d) return "never";
+  const m = Math.floor((Date.now() - new Date(d).getTime()) / 60000);
+  return m < 1 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
+};
+
+const HEALTH_META: Record<string, { label: string; dot: string; tone: string }> = {
+  on_track: { label: "On track", dot: "bg-green-500", tone: "text-green-400 border-green-500/30 bg-green-500/10" },
+  struggling: { label: "Struggling", dot: "bg-amber-500", tone: "text-amber-400 border-amber-500/30 bg-amber-500/10" },
+  needs_help: { label: "Needs help", dot: "bg-red-500", tone: "text-red-400 border-red-500/30 bg-red-500/10" },
+  inactive: { label: "Inactive 14+ d", dot: "bg-stone", tone: "text-stone border-line bg-paper" },
+  never_active: { label: "Never active", dot: "bg-stone/70", tone: "text-stone border-line bg-paper" },
+  not_tested: { label: "Not tested", dot: "bg-sky-400", tone: "text-sky-400 border-sky-400/30 bg-sky-400/10" },
+};
+
 // Institution student directory → put students into groups → groups go into batches.
 export default function StudentsPage() {
   const { can, me } = useAdmin();
-  const manage = can("students.manage") && me.role.key !== "faculty_advisor";
+  const isFa = me.role.key === "faculty_advisor";
+  const isHod = me.role.key === "hod";
+  const manage = can("students.manage") && !isFa;
+  const canEditDept = manage && !isHod;
   const { data, error, loading, reload } = useGet<{ students: DirStudent[]; total: number }>("/api/admin/students");
   const groups = useGet<{ groups: Group[] }>("/api/admin/groups");
   const { departments } = useDepartments();
@@ -19,6 +37,8 @@ export default function StudentsPage() {
   const [deptFilter, setDeptFilter] = useState("");
   const [yearFilter, setYearFilter] = useState("");
   const [batchFilter, setBatchFilter] = useState("");
+  const [healthFilter, setHealthFilter] = useState<string>("all");
+  const [scoreSort, setScoreSort] = useState<"none" | "desc" | "asc">("desc");
   const params = useSearchParams();
   const router = useRouter();
   const filter: "all" | "ungrouped" = params.get("view") === "ungrouped" ? "ungrouped" : "all";
@@ -92,7 +112,7 @@ export default function StudentsPage() {
     }
   };
 
-  const rows = useMemo(() => {
+  const baseList = useMemo(() => {
     const s = q.toLowerCase().trim();
     return (data?.students || [])
       .filter((x) => filter === "all" || !x.groups.length)
@@ -101,6 +121,41 @@ export default function StudentsPage() {
       .filter((x) => !batchFilter || x.groups.some((g) => g._id === batchFilter))
       .filter((x) => !s || x.email.includes(s) || x.name.toLowerCase().includes(s) || x.rollNo.toLowerCase().includes(s));
   }, [data, q, filter, deptFilter, yearFilter, batchFilter]);
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: baseList.length, on_track: 0, struggling: 0, needs_help: 0, inactive: 0, never_active: 0, not_tested: 0 };
+    for (const st of baseList) {
+      const h = st.health || "never_active";
+      c[h] = (c[h] || 0) + 1;
+    }
+    return c;
+  }, [baseList]);
+
+  const rows = useMemo(() => {
+    const list = healthFilter === "all" ? baseList : baseList.filter((x) => (x.health || "never_active") === healthFilter);
+    if (scoreSort === "none") return list;
+    return [...list].sort((a, b) => {
+      const sa = a.avgScore ?? -1;
+      const sb = b.avgScore ?? -1;
+      return scoreSort === "desc" ? sb - sa : sa - sb;
+    });
+  }, [baseList, healthFilter, scoreSort]);
+
+  const exportCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const header = ["Name", "Email", "Roll No", "Department", "Year", "Account Status", "Health", "Avg Score", "Vivas", "Chats", "Last Active", "Batches", "Classes"];
+    const lines = rows.map((s) => [
+      s.name || "", s.email, s.rollNo || "", s.departmentName || "", s.year || "", s.status,
+      HEALTH_META[s.health || "never_active"]?.label || s.health || "",
+      s.avgScore != null ? `${s.avgScore}%` : "", s.vivas ?? 0, s.chats ?? 0, ago(s.lastActive),
+      s.groups.map((g) => g.name).join("; "), s.batches.map((b) => b.name).join("; "),
+    ].map(esc).join(","));
+    const blob = new Blob([[header.join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "students.csv";
+    a.click();
+  };
 
   const allSel = rows.length > 0 && rows.every((r) => sel.has(r.email));
   const toggle = (e: string) => setSel((p) => { const n = new Set(p); if (n.has(e)) n.delete(e); else n.add(e); return n; });
@@ -147,11 +202,47 @@ export default function StudentsPage() {
   return (
     <>
       <PageHeader
-        title={filter === "ungrouped" ? "Not in a batch" : "All students"}
-        sub="Every student in your institution. Put them into batches, then assign batches to classes."
+        title={filter === "ungrouped" ? "Not in a batch" : isFa ? "Class students" : isHod ? "Department students" : "All students"}
+        sub={
+          isFa
+            ? "Students in your advised class(es) with activity and viva performance."
+            : isHod
+              ? "Students in your department with activity and viva performance."
+              : "Every student in your institution. Put them into batches, then assign batches to classes."
+        }
         action={manage && <Button onClick={() => { setAddOpen(true); setMsg(null); }}><UserPlus className="size-4" /> Add students</Button>}
       />
       <ErrorNote>{error}</ErrorNote>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 mb-5">
+        {([
+          { k: "all", label: "All students", Icon: Users },
+          { k: "on_track", label: "On track", Icon: CheckCircle2 },
+          { k: "struggling", label: "Struggling", Icon: AlertTriangle },
+          { k: "needs_help", label: "Needs help", Icon: AlertTriangle },
+          { k: "inactive", label: "Inactive 14+ days", Icon: Moon },
+          { k: "never_active", label: "Never active", Icon: CircleDashed },
+          { k: "not_tested", label: "Not tested", Icon: CircleDashed },
+        ] as const).map(({ k, label, Icon }) => {
+          const active = healthFilter === k;
+          return (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setHealthFilter(k)}
+              className={`text-left rounded-lg border p-3.5 transition cursor-pointer ${
+                active ? "border-brand bg-brand/[0.06]" : "border-line bg-paper-2 hover:border-brand/40"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-xs text-stone">
+                <span className="truncate">{label}</span>
+                <Icon className={`size-3.5 shrink-0 ${active ? "text-brand" : "text-stone"}`} />
+              </div>
+              <p className="text-2xl font-semibold mt-2 tabular-nums">{counts[k] ?? 0}</p>
+            </button>
+          );
+        })}
+      </div>
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="relative w-full max-w-xs">
@@ -186,6 +277,9 @@ export default function StudentsPage() {
             {(groups.data?.groups || []).map((g) => <option key={g._id} value={g._id}>{g.name}</option>)}
           </Select>
         </div>
+        <Button variant="ghost" onClick={exportCsv} disabled={!rows.length}>
+          <Download className="size-4" /> CSV
+        </Button>
         {manage && sel.size > 0 && (
           <div className="flex items-center gap-2 ml-auto">
             <span className="text-sm text-stone">{sel.size} selected</span>
@@ -211,9 +305,17 @@ export default function StudentsPage() {
                   {manage && <th className="pl-5 py-3 w-10"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((r) => r.email)))} className="accent-[var(--color-brand)]" /></th>}
                   <th className="px-5 py-3 font-medium">Student</th>
                   <th className="px-5 py-3 font-medium w-32">Roll no.</th>
-                  <th className="px-5 py-3 font-medium w-40">Department</th>
-                  <th className="px-5 py-3 font-medium w-28">Year</th>
-                  <th className="px-5 py-3 font-medium w-24">Status</th>
+                  <th className="px-5 py-3 font-medium w-36">Department</th>
+                  <th className="px-5 py-3 font-medium w-24">Year</th>
+                  <th className="px-5 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">
+                    <button type="button" onClick={() => setScoreSort((s) => s === "desc" ? "asc" : s === "asc" ? "none" : "desc")} className="inline-flex items-center gap-1 hover:text-char cursor-pointer">
+                      Avg score {scoreSort === "desc" ? "↓" : scoreSort === "asc" ? "↑" : ""}
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 font-medium">Vivas</th>
+                  <th className="px-4 py-3 font-medium">Chats</th>
+                  <th className="px-4 py-3 font-medium">Last active</th>
                   <th className="px-5 py-3 font-medium">Batches</th>
                   <th className="px-5 py-3 font-medium">Classes</th>
                   {manage && <th className="px-3 py-3 w-10" />}
@@ -247,7 +349,7 @@ export default function StudentsPage() {
                       )}
                     </td>
                     <td className="px-5 py-3">
-                      {manage ? (
+                      {canEditDept ? (
                         <Select
                           value={s.departmentId || ""}
                           onChange={(e) => patchStudent(s.email, { departmentId: e.target.value || null })}
@@ -277,11 +379,22 @@ export default function StudentsPage() {
                       ) : s.year ? <Badge tone="brand">{s.year === 1 ? "1st" : s.year === 2 ? "2nd" : s.year === 3 ? "3rd" : `${s.year}th`} Yr</Badge> : <span className="text-stone">—</span>}
                     </td>
                     <td className="px-5 py-3">
-                      <span className="inline-flex items-center gap-1.5 text-xs">
-                        <span className={`size-1.5 rounded-full ${s.status === "active" ? "bg-green-600" : "bg-amber-500"}`} />
-                        {s.status === "active" ? "Active" : "Invited"}
-                      </span>
+                      {(() => {
+                        const hm = HEALTH_META[s.health || "never_active"] || HEALTH_META.never_active;
+                        return (
+                          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] whitespace-nowrap ${hm.tone}`}>
+                            <span className={`size-1.5 rounded-full ${hm.dot}`} />
+                            {hm.label}
+                          </span>
+                        );
+                      })()}
                     </td>
+                    <td className="px-4 py-3 tabular-nums font-medium">
+                      {s.avgScore != null ? `${s.avgScore}%` : <span className="text-stone">—</span>}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums">{s.vivas ?? 0}</td>
+                    <td className="px-4 py-3 tabular-nums">{s.chats ?? 0}</td>
+                    <td className="px-4 py-3 text-xs text-stone whitespace-nowrap">{ago(s.lastActive)}</td>
                     <td className="px-5 py-3">
                       <div className="flex flex-wrap gap-1">
                         {s.groups.length ? s.groups.map((g) => <Link key={g._id} href={`/students/groups?g=${g._id}`}><Badge tone="brand">{g.name}</Badge></Link>) : <Badge tone="warn">No batch</Badge>}

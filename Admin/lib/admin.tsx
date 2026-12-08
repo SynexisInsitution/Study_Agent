@@ -66,6 +66,8 @@ export type DirStudent = {
   departmentId: string | null; departmentName: string | null; year: number | null;
   status: "invited" | "active"; source: "admin" | "join_request"; invitedAt: string; joinedAt: string | null;
   groups: { _id: string; name: string }[]; batches: { _id: string; name: string }[];
+  avgScore?: number | null; vivas?: number; chats?: number; lastActive?: string | null;
+  health?: "on_track" | "struggling" | "needs_help" | "inactive" | "never_active" | "not_tested";
 };
 
 type Ctx = { me: Me; can: (p: Permission) => boolean; refresh: () => Promise<void> };

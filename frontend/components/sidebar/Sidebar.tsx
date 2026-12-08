@@ -9,7 +9,6 @@ import {
   Plus,
   ChevronLeft,
   Search,
-  History,
   FileText,
   User,
   MessageSquare,

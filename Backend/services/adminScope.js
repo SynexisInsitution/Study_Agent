@@ -1,5 +1,5 @@
 import StudentGroup from "../models/studentGroup.js";
-import { Batch, InstitutionStudent, instOwner } from "../models/adminConfig.js";
+import { Batch, Department, InstitutionStudent, instOwner } from "../models/adminConfig.js";
 
 /**
  * Row-level access rules for the admin panel, in one place.
@@ -54,8 +54,29 @@ export async function canSeeStudent(req, email) {
 
 /** Can this admin user see this teacher? */
 export async function canSeeTeacher(req, userId) {
-  if (!institutionTeacherIds(req).includes(String(userId))) return false;
-  if (!req.admin.isAdvisorOnly) return true;
-  const batches = await advisorBatches(req);
-  return String(userId) === String(req.dbUser._id) || batches.some((b) => b.teacherIds.includes(String(userId)));
+  const uid = String(userId);
+  if (!institutionTeacherIds(req).includes(uid)) return false;
+  if (uid === String(req.dbUser._id)) return true;
+  if (req.admin.isAdvisorOnly) {
+    const batches = await Batch.find(batchFilter(req)).select("advisorId teacherIds subjects.teacherId").lean();
+    return batches.some((b) =>
+      b.advisorId === uid ||
+      (b.teacherIds || []).includes(uid) ||
+      (b.subjects || []).some((s) => String(s.teacherId || "") === uid)
+    );
+  }
+  if (req.admin.isHodOnly) {
+    const dids = req.admin.hodDeptIds || [];
+    if (!dids.length) return false;
+    const t = req.admin.institution.teachers.find((x) => x.userId === uid);
+    if (t?.departmentId && dids.includes(String(t.departmentId))) return true;
+    if (await Department.exists({ ...tenant(req), _id: { $in: dids }, hodId: uid })) return true;
+    return !!(await Batch.exists({
+      ...tenant(req),
+      archived: false,
+      departmentId: { $in: dids },
+      $or: [{ advisorId: uid }, { teacherIds: uid }, { "subjects.teacherId": uid }],
+    }));
+  }
+  return true;
 }
