@@ -92,7 +92,7 @@ const SECTIONS: Section[] = [
       { label: "White label", href: "/branding", perm: "branding.manage" },
       { label: "Email & templates", href: "/email", perm: "email.manage" },
       { label: "Integrations", href: "/integrations", perm: "integrations.manage" },
-      { label: "Join code & requests", href: "/join-code", perm: "students.view" },
+      { label: "Join code & requests", href: "/join-code", perm: "teachers.manage" },
     ],
   },
 ];
@@ -104,7 +104,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const router = useRouter();
   const b = me.branding;
 
-  const sections = useMemo(() => SECTIONS.filter((s) => (s.perm ? can(s.perm) : s.anyPerm?.some(can))), [can]);
+  const sections = useMemo(
+    () => SECTIONS.filter((s) => !(s.id === "departments" && me.role.key === "faculty_advisor") && (s.perm ? can(s.perm) : s.anyPerm?.some(can))),
+    [can, me.role.key]
+  );
   const active = sections.find((s) => s.base.some((p) => pathname === p || pathname.startsWith(p + "/"))) || sections[0];
 
   const [panelOpen, setPanelOpen] = useState(true);

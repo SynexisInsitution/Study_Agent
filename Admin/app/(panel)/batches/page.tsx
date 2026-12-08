@@ -10,7 +10,8 @@ import { useAdmin, useDepartments, useGet, useTeachers, BATCHES_CHANGED, type Ba
 import { Card, PageHeader, Button, Modal, Input, Select, Field, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
 
 export default function BatchesPage() {
-  const { can } = useAdmin();
+  const { me, can } = useAdmin();
+  const isHod = me.role.key === "hod";
   const router = useRouter();
   const { data, error, loading } = useGet<{ batches: Batch[] }>("/api/admin/batches");
   const { teachers, nameOf } = useTeachers();
@@ -23,6 +24,11 @@ export default function BatchesPage() {
   useEffect(() => { if (params.get("new") === "1") setOpenState(true); }, [params]);
   const setOpen = (v: boolean) => { setOpenState(v); if (!v && params.get("new")) router.replace("/batches"); };
   const [form, setForm] = useState({ name: "", code: "", year: "", advisorId: "", departmentId: "" });
+  useEffect(() => {
+    if (isHod && open && !form.departmentId && departments.length) {
+      setForm((f) => ({ ...f, departmentId: departments[0]._id }));
+    }
+  }, [isHod, open, form.departmentId, departments]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -95,8 +101,12 @@ export default function BatchesPage() {
             <Field label="Year / term"><Input value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} placeholder="2026–27" /></Field>
           </div>
           <Field label="Department">
-            <Select value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })}>
-              <option value="">— None —</option>
+            <Select
+              value={form.departmentId}
+              onChange={(e) => setForm({ ...form, departmentId: e.target.value })}
+              disabled={isHod && departments.length <= 1}
+            >
+              {!isHod && <option value="">— None —</option>}
               {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
             </Select>
           </Field>

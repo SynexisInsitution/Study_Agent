@@ -17,6 +17,7 @@ import UploadDocModal, { openUploadDoc } from "./UploadDocModal";
 import CreateAssignmentModal, { openCreateAssignment } from "./CreateAssignmentModal";
 import { LoadMore, appendPage } from "@/components/ui/Pager";
 import CreateHomeworkModal, { openCreateHomework } from "./CreateHomeworkModal";
+import TeacherBell from "./TeacherBell";
 
 // ─── Navigation map: rail section → panel links ────────────────────────────
 type PanelLink = { label: string; href: string };
@@ -584,15 +585,15 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <div className="md:hidden h-14 px-4 flex items-center gap-3 border-b border-line">
-          <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open menu" className="cursor-pointer"><Menu size={20} /></button>
-          {brand?.logoUrl
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={brand.logoUrl} alt="" className="w-6 h-6 object-contain" />
-            : <LogoMark size={24} />}
-          <span className="font-label font-bold">{active.label}</span>
-          {policy.institution && <span className="ml-auto text-xs text-stone truncate max-w-[40%]">{policy.institution.name}</span>}
-        </div>
+        <header className="relative z-40 h-14 px-4 md:px-6 flex items-center justify-between border-b border-line bg-paper-2/80 backdrop-blur shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open menu" className="md:hidden cursor-pointer"><Menu size={20} /></button>
+            <span className="font-label text-xs uppercase tracking-[0.18em] text-stone truncate">
+              {policy.institution?.name || "Teacher"} · {active.label}
+            </span>
+          </div>
+          <TeacherBell />
+        </header>
         <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">{children}</main>
         <UploadDocModal />
         <CreateAssignmentModal />

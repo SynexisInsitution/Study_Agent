@@ -60,7 +60,11 @@ async function ensureSeed(institutionId) {
         { institutionId, key: r.key, scope: { $ne: "teacher" }, system: true },
         { $addToSet: { permissions: { $each: r.permissions } } }
       )
-    )
+    ),
+    AdminRole.updateOne(
+      { institutionId, key: "faculty_advisor", scope: { $ne: "teacher" }, system: true },
+      { $pull: { permissions: "departments.view" } }
+    ),
   );
   const settings = await InstitutionSettings.findOneAndUpdate(
     { institutionId },
@@ -117,17 +121,46 @@ async function adminContext(req, res, next) {
       const wanted = req.headers["x-institution-id"];
       const q = { email: user.email.toLowerCase() };
       if (isId(wanted)) q.institutionId = wanted;
-      const member = await AdminMember.findOne(q).lean();
+      let member = await AdminMember.findOne(q).lean();
+      if (!member) {
+        const instFilter = isId(wanted) ? { institutionId: wanted } : {};
+        const deptHod = await Department.findOne({ ...instFilter, hodId: uid }).select("institutionId").lean();
+        const batchAdv = deptHod ? null : await Batch.findOne({ ...instFilter, archived: false, advisorId: uid }).select("institutionId").lean();
+        const targetIid = deptHod?.institutionId || batchAdv?.institutionId;
+        if (targetIid) {
+          await syncInstitutionalRoles(targetIid);
+          member = await AdminMember.findOne({ email: user.email.toLowerCase(), institutionId: targetIid }).lean();
+        }
+      }
       if (member) {
         institution = await Institution.findById(member.institutionId).lean();
         role = await AdminRole.findById(member.roleId).lean();
-        if (!member.userId) AdminMember.updateOne({ _id: member._id }, { userId: uid }).catch(() => {});
+        // Keep auto-synced HOD / FA access fresh on every request (handles unassignment / downgrade immediately)
+        if (institution && role && (role.key === "hod" || role.key === "faculty_advisor")) {
+          const stillActive = role.key === "hod"
+            ? await Department.exists({ institutionId: institution._id, hodId: uid })
+            : await Batch.exists({ institutionId: institution._id, archived: false, advisorId: uid });
+          if (!stillActive) {
+            await syncInstitutionalRoles(institution._id);
+            member = await AdminMember.findOne({ email: user.email.toLowerCase(), institutionId: institution._id }).lean();
+            role = member ? await AdminRole.findById(member.roleId).lean() : null;
+          }
+        }
+        if (member && !member.userId) AdminMember.updateOne({ _id: member._id }, { userId: uid }).catch(() => {});
       }
     }
 
     if (!institution || !role) return fail(res, 403, "You don't have access to the admin panel");
 
-    const perms = new Set(role.permissions);
+    const isAdvisorOnly = role.key === "faculty_advisor";
+    const filteredPerms = isAdvisorOnly
+      ? (role.permissions || []).filter((p) => p !== "departments.view" && p !== "departments.manage")
+      : role.permissions;
+    const perms = new Set(filteredPerms);
+    if (isAdvisorOnly && filteredPerms.length !== (role.permissions || []).length) {
+      role = { ...role, permissions: filteredPerms };
+      AdminRole.updateOne({ _id: role._id }, { $pull: { permissions: { $in: ["departments.view", "departments.manage"] } } }).catch(() => {});
+    }
     const isHodOnly = role.key === "hod";
     const hodDeptIds = isHodOnly
       ? (await Department.find({ institutionId: institution._id, hodId: uid }).select("_id").lean()).map((d) => String(d._id))
@@ -139,7 +172,7 @@ async function adminContext(req, res, next) {
       institutionId: institution._id,
       role,
       perms,
-      isAdvisorOnly: role.key === "faculty_advisor",
+      isAdvisorOnly,
       isHodOnly,
       hodDeptIds,
     };
@@ -522,10 +555,22 @@ router.get("/admin/me", wrap(async (req, res) => {
 
 router.get("/admin/overview", can("dashboard.view"), wrap(async (req, res) => {
   const { institution } = req.admin;
-  const batches = await Batch.find({ ...batchScope(req), archived: false }).select("-students").lean();
+  const hodScope = req.admin.isHodOnly ? await hodScopeData(req) : null;
+  const bFilter = hodScope ? hodScope.batchFilter : batchScope(req);
+  const batches = await Batch.find({ ...bFilter, archived: false }).select("-students").lean();
   const [students, groups, pendingInvites, adminCount] = await Promise.all([
-    InstitutionStudent.countDocuments({ institutionId: institution._id }),
-    StudentGroup.countDocuments({ ownerId: instOwner(institution._id), kind: "group" }),
+    hodScope
+      ? InstitutionStudent.countDocuments({
+          institutionId: institution._id,
+          $or: [
+            { departmentId: { $in: hodScope.dids } },
+            ...(hodScope.emails.length ? [{ email: { $in: hodScope.emails } }] : []),
+          ],
+        })
+      : InstitutionStudent.countDocuments({ institutionId: institution._id }),
+    hodScope
+      ? Promise.resolve(hodScope.groupIds.length)
+      : StudentGroup.countDocuments({ ownerId: instOwner(institution._id), kind: "group" }),
     TeacherInvite.countDocuments({ institutionId: institution._id, status: "pending" }),
     AdminMember.countDocuments({ institutionId: institution._id }),
   ]);
@@ -659,18 +704,59 @@ async function scopedGroupIds(req) {
   return [...new Set(batches.flatMap((b) => b.groupIds))];
 }
 
+async function hodScopeData(req) {
+  const iid = req.admin.institutionId;
+  const dids = req.admin.hodDeptIds || [];
+  if (!dids.length) return { dids: [], batchFilter: { ...tenant(req), _id: null }, groupIds: [], emails: [] };
+  const deptGroups = await StudentGroup.find({
+    ownerId: instOwner(iid),
+    kind: "group",
+    departmentId: { $in: dids },
+  }).select("_id").lean();
+  const deptGroupIds = deptGroups.map((g) => String(g._id));
+  const batchFilter = {
+    ...tenant(req),
+    $or: [
+      { departmentId: { $in: dids } },
+      ...(deptGroupIds.length ? [{ $or: [{ departmentId: null }, { departmentId: "" }], groupIds: { $in: deptGroupIds } }] : []),
+    ],
+  };
+  const hodBatches = await Batch.find({ ...batchFilter, archived: false }).select("groupIds").lean();
+  const groupIds = [...new Set([...deptGroupIds, ...hodBatches.flatMap((b) => (b.groupIds || []).map(String))])];
+  const allGroups = groupIds.length
+    ? await StudentGroup.find({ _id: { $in: groupIds } }).select("members.email").lean()
+    : [];
+  const emails = [...new Set(allGroups.flatMap((g) => (g.members || []).map((m) => m.email)))];
+  return { dids, batchFilter, groupIds, emails };
+}
+
+async function resolveBatchScope(req) {
+  if (!req.admin.isHodOnly) return batchScope(req);
+  const { batchFilter } = await hodScopeData(req);
+  return batchFilter;
+}
+
 router.get("/admin/students", can("students.view"), wrap(async (req, res) => {
   const iid = req.admin.institutionId;
   const search = String(req.query.search || "").toLowerCase().trim();
+  const hodScope = req.admin.isHodOnly ? await hodScopeData(req) : null;
   const scoped = await scopedGroupIds(req);
   const groupQ = { ownerId: instOwner(iid), kind: "group" };
   if (scoped) groupQ._id = { $in: scoped };
+  else if (hodScope) groupQ._id = { $in: hodScope.groupIds };
+  const dirQ = hodScope
+    ? {
+        institutionId: iid,
+        $or: [
+          { departmentId: { $in: hodScope.dids } },
+          ...(hodScope.emails.length ? [{ email: { $in: hodScope.emails } }] : []),
+        ],
+      }
+    : { institutionId: iid };
   const [dir, groups, batches, depts] = await Promise.all([
-    InstitutionStudent.find(
-      req.admin.isHodOnly ? { institutionId: iid, departmentId: { $in: req.admin.hodDeptIds || [] } } : { institutionId: iid }
-    ).sort({ name: 1, email: 1 }).lean(),
+    InstitutionStudent.find(dirQ).sort({ name: 1, email: 1 }).lean(),
     StudentGroup.find(groupQ).select("name members departmentId year").lean(),
-    Batch.find({ ...batchScope(req), archived: false }).select("name groupIds departmentId").lean(),
+    Batch.find({ ...(hodScope ? hodScope.batchFilter : batchScope(req)), archived: false }).select("name groupIds departmentId").lean(),
     Department.find({ institutionId: iid }).select("name code durationYears").lean(),
   ]);
   const deptNameById = new Map(depts.map((d) => [String(d._id), d.name]));
@@ -733,6 +819,10 @@ async function loadGroup(req, res) {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id"), null;
   const scoped = await scopedGroupIds(req);
   if (scoped && !scoped.includes(req.params.id)) return fail(res, 404, "Group not found"), null;
+  if (req.admin.isHodOnly) {
+    const { groupIds } = await hodScopeData(req);
+    if (!groupIds.includes(req.params.id)) return fail(res, 404, "Group not found"), null;
+  }
   const g = await StudentGroup.findOne({ _id: req.params.id, ownerId: instOwner(req.admin.institutionId), kind: "group" });
   if (!g) return fail(res, 404, "Group not found"), null;
   return g;
@@ -740,9 +830,10 @@ async function loadGroup(req, res) {
 
 router.get("/admin/groups", can("students.view"), wrap(async (req, res) => {
   const scoped = await scopedGroupIds(req);
+  const hodScope = req.admin.isHodOnly ? await hodScopeData(req) : null;
   const q = { ownerId: instOwner(req.admin.institutionId), kind: "group" };
   if (scoped) q._id = { $in: scoped };
-  if (req.admin.isHodOnly) q.departmentId = { $in: req.admin.hodDeptIds || [] };
+  else if (hodScope) q._id = { $in: hodScope.groupIds };
   const [groups, batches, depts] = await Promise.all([
     StudentGroup.find(q).sort({ name: 1 }).lean(),
     Batch.find({ institutionId: req.admin.institutionId }).select("name groupIds").lean(),
@@ -754,7 +845,13 @@ router.get("/admin/groups", can("students.view"), wrap(async (req, res) => {
 
 router.post("/admin/groups", can("students.manage"), wrap(async (req, res) => {
   if (req.admin.isAdvisorOnly) return fail(res, 403, "Ask an admin to create groups");
-  const { name, description = "", members = [], departmentId = null, year = null } = req.body || {};
+  const { name, description = "", members = [], year = null } = req.body || {};
+  let { departmentId = null } = req.body || {};
+  if (req.admin.isHodOnly) {
+    const dids = req.admin.hodDeptIds || [];
+    if (!dids.length) return fail(res, 403, "No department assigned");
+    departmentId = dids.length === 1 ? dids[0] : (dids.includes(String(departmentId || "")) ? departmentId : dids[0]);
+  }
   if (!String(name || "").trim()) return fail(res, 400, "Name is required");
   const list = cleanStudents(members);
   await addToDirectory(req, list);
@@ -781,7 +878,7 @@ router.patch("/admin/groups/:id", can("students.manage"), wrap(async (req, res) 
   const b = req.body || {};
   if ("name" in b) g.name = String(b.name).trim() || g.name;
   if ("description" in b) g.description = b.description;
-  if ("departmentId" in b) g.departmentId = b.departmentId || null;
+  if ("departmentId" in b && !req.admin.isHodOnly && !req.admin.isAdvisorOnly) g.departmentId = b.departmentId || null;
   if ("year" in b) g.year = b.year != null && b.year !== "" ? Number(b.year) : null;
   const current = g.members.map((m) => ({ name: m.name, email: m.email }));
   let next = current;
@@ -844,7 +941,7 @@ async function withGroups(batches) {
 }
 
 router.get("/admin/batches", can("batches.view"), wrap(async (req, res) => {
-  const q = batchScope(req);
+  const q = await resolveBatchScope(req);
   if (req.query.archived !== "true") q.archived = false;
   const batches = await Batch.find(q).select("-students").sort({ updatedAt: -1 }).lean();
   res.json({ success: true, batches: await withGroups(batches) });
@@ -852,7 +949,7 @@ router.get("/admin/batches", can("batches.view"), wrap(async (req, res) => {
 
 router.get("/admin/batches/:id", can("batches.view"), wrap(async (req, res) => {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
-  const batch = await Batch.findOne({ ...batchScope(req), _id: req.params.id }).select("-students").lean();
+  const batch = await Batch.findOne({ ...(await resolveBatchScope(req)), _id: req.params.id }).select("-students").lean();
   if (!batch) return fail(res, 404, "Batch not found");
   const [withG] = await withGroups([batch]);
   const groups = await StudentGroup.find({ _id: { $in: batch.groupIds } }).select("name members").lean();
@@ -866,7 +963,13 @@ router.get("/admin/batches/:id", can("batches.view"), wrap(async (req, res) => {
 }));
 
 router.post("/admin/batches", can("batches.manage"), wrap(async (req, res) => {
-  const { name, code, year, description, departmentId = null, teacherIds = [], advisorId = null, groupIds = [] } = req.body || {};
+  const { name, code, year, description, teacherIds = [], advisorId = null, groupIds = [] } = req.body || {};
+  let { departmentId = null } = req.body || {};
+  if (req.admin.isHodOnly) {
+    const dids = req.admin.hodDeptIds || [];
+    if (!dids.length) return fail(res, 403, "No department assigned");
+    departmentId = dids.length === 1 ? dids[0] : (dids.includes(String(departmentId || "")) ? departmentId : dids[0]);
+  }
   if (!String(name || "").trim()) return fail(res, 400, "Name is required");
   const valid = teacherSet(req);
   if (advisorId && !valid.has(advisorId)) return fail(res, 400, "Advisor must be a teacher in this institution");
@@ -876,18 +979,19 @@ router.post("/admin/batches", can("batches.manage"), wrap(async (req, res) => {
     advisorId, groupIds: await validGroupIds(req, groupIds),
   });
   await Promise.all((batch.teacherIds || []).map((tid) => syncAssignedClassrooms(req.admin.institutionId, tid)));
+  if (advisorId) await syncInstitutionalRoles(req.admin.institutionId);
   res.status(201).json({ success: true, batch });
 }));
 
 // Body may contain any of: name, code, year, description, archived, teacherIds, advisorId, groupIds
 router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) => {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
-  const batch = await Batch.findOne({ ...batchScope(req), _id: req.params.id });
+  const batch = await Batch.findOne({ ...(await resolveBatchScope(req)), _id: req.params.id });
   if (!batch) return fail(res, 404, "Batch not found");
   const b = req.body || {};
   const valid = teacherSet(req);
   for (const k of ["name", "code", "year", "description", "archived"]) if (k in b) batch[k] = b[k];
-  if ("departmentId" in b) batch.departmentId = b.departmentId || null;
+  if ("departmentId" in b && !req.admin.isHodOnly) batch.departmentId = b.departmentId || null;
   if ("teacherIds" in b) batch.teacherIds = (b.teacherIds || []).filter((t) => valid.has(t));
   if ("advisorId" in b) {
     if (b.advisorId && !valid.has(b.advisorId)) return fail(res, 400, "Advisor must be a teacher in this institution");
@@ -917,6 +1021,7 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
   await batch.save();
   const syncTeachers = [...new Set([...prevTeachers, ...(batch.teacherIds || [])])];
   await Promise.all(syncTeachers.map((tid) => syncAssignedClassrooms(req.admin.institutionId, tid)));
+  if ("advisorId" in b || "archived" in b) await syncInstitutionalRoles(req.admin.institutionId);
   const [out] = await withGroups([batch.toObject()]);
   delete out.students;
   res.json({ success: true, batch: out });
@@ -926,6 +1031,7 @@ router.delete("/admin/batches/:id", can("batches.manage"), wrap(async (req, res)
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
   await Batch.deleteOne({ _id: req.params.id, institutionId: req.admin.institutionId });
   await AdminChannel.deleteMany({ batchId: req.params.id });
+  await syncInstitutionalRoles(req.admin.institutionId);
   res.json({ success: true });
 }));
 
@@ -1157,7 +1263,7 @@ router.post("/admin/students/resend", can("students.manage"), wrap(async (req, r
 
 const newJoinCode = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 
-router.get("/admin/join-code", can("students.view"), wrap(async (req, res) => {
+router.get("/admin/join-code", can("teachers.manage"), wrap(async (req, res) => {
   let s = await InstitutionSettings.findOne({ institutionId: req.admin.institutionId }).select("joinCode").lean();
   if (!s?.joinCode) {
     s = await InstitutionSettings.findOneAndUpdate({ institutionId: req.admin.institutionId }, { joinCode: newJoinCode() }, { returnDocument: "after", upsert: true }).lean();
@@ -1165,12 +1271,12 @@ router.get("/admin/join-code", can("students.view"), wrap(async (req, res) => {
   res.json({ success: true, joinCode: s.joinCode });
 }));
 
-router.post("/admin/join-code/regenerate", can("students.manage"), wrap(async (req, res) => {
+router.post("/admin/join-code/regenerate", can("teachers.manage"), wrap(async (req, res) => {
   const s = await InstitutionSettings.findOneAndUpdate({ institutionId: req.admin.institutionId }, { joinCode: newJoinCode() }, { returnDocument: "after", upsert: true }).lean();
   res.json({ success: true, joinCode: s.joinCode });
 }));
 
-router.get("/admin/join-requests", can("students.view"), wrap(async (req, res) => {
+router.get("/admin/join-requests", can("teachers.manage"), wrap(async (req, res) => {
   const status = ["pending", "approved", "rejected"].includes(req.query.status) ? req.query.status : "pending";
   const [requests, counts] = await Promise.all([
     JoinRequest.find({ kind: { $ne: "teacher" }, institutionId: req.admin.institutionId, status, ...(["student", "teacher"].includes(req.query.role) ? { role: req.query.role } : {}) }).sort({ createdAt: -1 }).limit(500).lean(),
@@ -1407,23 +1513,40 @@ async function syncInstitutionalRoles(institutionId) {
   const hodRole = rByKey.hod;
   const faRole = rByKey.faculty_advisor;
 
+  const hodRoleId = hodRole ? String(hodRole._id) : null;
+  const faRoleId = faRole ? String(faRole._id) : null;
+  const autoRoleIds = new Set([hodRoleId, faRoleId].filter(Boolean));
   const adminOwners = new Set((inst.admins || []).map(String));
   const existingMembers = await AdminMember.find({ institutionId }).lean();
   const memberByEmail = new Map(existingMembers.map((m) => [m.email.toLowerCase(), m]));
+  const teacherByEmail = new Map((inst.teachers || []).filter((t) => t.email).map((t) => [t.email.toLowerCase(), String(t.userId)]));
   const mOps = [];
   for (const t of inst.teachers || []) {
     const uid = String(t.userId);
     if (adminOwners.has(uid) || !t.email) continue;
     const email = t.email.toLowerCase();
     const cur = memberByEmail.get(email);
+    const curRoleId = cur ? String(cur.roleId) : null;
     if (hodSet.has(uid) && hodRole) {
       if (!cur) {
         mOps.push(AdminMember.create({ institutionId, email, userId: uid, roleId: hodRole._id }).catch(() => {}));
-      } else if (faRole && String(cur.roleId) === String(faRole._id)) {
+      } else if (curRoleId === faRoleId) {
         mOps.push(AdminMember.updateOne({ _id: cur._id }, { $set: { roleId: hodRole._id, userId: uid } }));
       }
-    } else if (faSet.has(uid) && faRole && !cur) {
-      mOps.push(AdminMember.create({ institutionId, email, userId: uid, roleId: faRole._id }).catch(() => {}));
+    } else if (faSet.has(uid) && faRole) {
+      if (!cur) {
+        mOps.push(AdminMember.create({ institutionId, email, userId: uid, roleId: faRole._id }).catch(() => {}));
+      } else if (curRoleId === hodRoleId) {
+        mOps.push(AdminMember.updateOne({ _id: cur._id }, { $set: { roleId: faRole._id, userId: uid } }));
+      }
+    } else if (cur && autoRoleIds.has(curRoleId)) {
+      mOps.push(AdminMember.deleteOne({ _id: cur._id }));
+    }
+  }
+  // Remove any auto-synced HOD / FA member whose teacher record was removed
+  for (const m of existingMembers) {
+    if (autoRoleIds.has(String(m.roleId)) && !teacherByEmail.has(m.email.toLowerCase())) {
+      mOps.push(AdminMember.deleteOne({ _id: m._id }));
     }
   }
   if (mOps.length) await Promise.all(mOps);
@@ -1911,6 +2034,7 @@ router.post("/admin/channels/:id/messages", can("chat.use"), wrap(async (req, re
 /* ---------------- Departments (year-wise students, batch-shared docs) ---------------- */
 
 router.get("/admin/departments", can("departments.view"), wrap(async (req, res) => {
+  if (req.admin.isAdvisorOnly) return fail(res, 403, "Your role can't view departments");
   const iid = req.admin.institutionId;
   const deptQ = { institutionId: iid };
   if (req.admin.isHodOnly) deptQ._id = { $in: req.admin.hodDeptIds || [] };
@@ -1928,7 +2052,10 @@ router.get("/admin/departments", can("departments.view"), wrap(async (req, res) 
     const did = String(d._id);
     const dTeachers = teachers.filter((t) => String(t.departmentId || "") === did || String(d.hodId || "") === t.userId);
     const dGroups = groups.filter((g) => String(g.departmentId || "") === did);
-    const dBatches = batches.filter((b) => String(b.departmentId || "") === did);
+    const dGroupIds = new Set(dGroups.map((g) => String(g._id)));
+    const dBatches = batches.filter(
+      (b) => String(b.departmentId || "") === did || (!(b.departmentId) && (b.groupIds || []).some((gid) => dGroupIds.has(String(gid))))
+    );
     const dClassGroupIds = new Set(dBatches.flatMap((b) => (b.groupIds || []).map(String)));
     const studentEmails = new Set([
       ...dirStudents.filter((s) => String(s.departmentId || "") === did).map((s) => s.email),
@@ -1990,9 +2117,9 @@ router.patch("/admin/departments/:id", can("departments.manage"), wrap(async (re
         { $set: { "teachers.$.departmentId": String(dept._id) } }
       );
     }
-    await syncInstitutionalRoles(req.admin.institutionId);
   }
   await dept.save();
+  if ("hodId" in b) await syncInstitutionalRoles(req.admin.institutionId);
   res.json({ success: true, department: dept });
 }));
 
@@ -2007,6 +2134,7 @@ router.delete("/admin/departments/:id", can("departments.manage"), wrap(async (r
     StudentGroup.updateMany({ ownerId: instOwner(req.admin.institutionId), departmentId: did }, { $set: { departmentId: null } }),
     Batch.updateMany({ institutionId: req.admin.institutionId, departmentId: did }, { $set: { departmentId: null } }),
   ]);
+  await syncInstitutionalRoles(req.admin.institutionId);
   res.json({ success: true });
 }));
 
@@ -2164,11 +2292,13 @@ router.patch("/admin/teachers/:userId/department", can("teachers.manage"), wrap(
 }));
 
 router.patch("/admin/students/:email", can("students.manage"), wrap(async (req, res) => {
+  if (req.admin.isAdvisorOnly) return fail(res, 403, "Your role can't do this");
   const email = String(req.params.email || "").trim().toLowerCase();
   if (!email) return fail(res, 400, "Email is required");
+  if (req.admin.isHodOnly && !(await canSeeStudent(req, email))) return fail(res, 404, "Student not found in your department");
   const update = {};
   if ("name" in (req.body || {})) update.name = String(req.body.name || "").trim();
-  if ("departmentId" in (req.body || {})) update.departmentId = req.body.departmentId || null;
+  if ("departmentId" in (req.body || {}) && !req.admin.isHodOnly) update.departmentId = req.body.departmentId || null;
   if ("year" in (req.body || {})) update.year = req.body.year != null && req.body.year !== "" ? Number(req.body.year) : null;
   if ("rollNo" in (req.body || {})) update.rollNo = String(req.body.rollNo || "").trim();
   await InstitutionStudent.updateOne({ institutionId: req.admin.institutionId, email }, { $set: update });

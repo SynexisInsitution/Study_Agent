@@ -301,7 +301,11 @@ function GroupsInner() {
           <Field label="Batch name"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. CSE A – Lab 1" /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Department *">
-              <Select value={newDeptId} onChange={(e) => setNewDeptId(e.target.value)}>
+              <Select
+                value={newDeptId}
+                onChange={(e) => setNewDeptId(e.target.value)}
+                disabled={me.role.key === "hod" && departments.length <= 1}
+              >
                 {!departments.length && <option value="">No departments yet</option>}
                 {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
               </Select>
