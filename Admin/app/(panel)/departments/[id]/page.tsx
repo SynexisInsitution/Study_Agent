@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { BookOpen, Building2, FileText, GraduationCap, Layers, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { BookOpen, Building2, FileText, GraduationCap, Layers, Plus, Trash2, Users, X } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { DEPARTMENTS_CHANGED, useAdmin, useGet, useTeachers, type Batch, type Department, type Group } from "@/lib/admin";
 import { refreshPanel } from "@/components/AdminShell";
@@ -20,7 +20,7 @@ type DeptStudent = {
 
 type DeptBatch = { _id: string; name: string; year: number | null; memberCount: number };
 type DeptClass = { _id: string; name: string; code: string; year: string; advisorName: string | null; teacherCount: number; totalCredits?: number | null };
-type DeptTeacher = { userId: string; name: string; email: string; isHod: boolean; joinedAt: string };
+type DeptTeacher = { userId: string; name: string; email: string; joinedAt: string };
 type DeptDoc = {
   _id: string;
   fileId: string;
@@ -57,7 +57,7 @@ export default function DepartmentDetailPage() {
   const [tab, setTab] = useState<"students" | "batches" | "classes" | "teachers" | "docs">("students");
   const [yearTab, setYearTab] = useState<string>("all");
   const [editOpen, setEditOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", code: "", durationYears: "4", hodId: "", description: "" });
+  const [form, setForm] = useState({ name: "", code: "", durationYears: "4", description: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -99,7 +99,6 @@ export default function DepartmentDetailPage() {
       name: dept.name || "",
       code: dept.code || "",
       durationYears: String(dept.durationYears || 4),
-      hodId: dept.hodId || "",
       description: dept.description || "",
     });
     setErr(null);
@@ -114,7 +113,6 @@ export default function DepartmentDetailPage() {
         name: form.name,
         code: form.code,
         durationYears: Number(form.durationYears) || 4,
-        hodId: form.hodId || null,
         description: form.description,
       });
       setEditOpen(false);
@@ -139,7 +137,7 @@ export default function DepartmentDetailPage() {
   const openAssign = (mode: "batches" | "classes" | "teachers") => {
     if (mode === "batches") setPicked(new Set(batches.map((b) => String(b._id))));
     if (mode === "classes") setPicked(new Set(classes.map((c) => String(c._id))));
-    if (mode === "teachers") setPicked(new Set(teachers.filter((t) => !t.isHod).map((t) => String(t.userId))));
+    if (mode === "teachers") setPicked(new Set(teachers.map((t) => String(t.userId))));
     setAssignMode(mode);
   };
 
@@ -184,7 +182,7 @@ export default function DepartmentDetailPage() {
         for (const t of allTeachers) {
           const uid = String(t.userId);
           if (picked.has(uid) && !cur.has(uid)) ops.push(api.patch(`/api/admin/teachers/${uid}/department`, { departmentId: id }));
-          else if (!picked.has(uid) && cur.has(uid) && uid !== dept?.hodId) ops.push(api.patch(`/api/admin/teachers/${uid}/department`, { departmentId: null }));
+          else if (!picked.has(uid) && cur.has(uid)) ops.push(api.patch(`/api/admin/teachers/${uid}/department`, { departmentId: null }));
         }
         await Promise.all(ops);
       }
@@ -208,7 +206,7 @@ export default function DepartmentDetailPage() {
       <PageHeader
         crumbs={[{ label: "Departments", href: "/departments" }, { label: dept.name }]}
         title={dept.name}
-        sub={`${dept.code ? `${dept.code} · ` : ""}${dept.durationYears}-Year Course · HOD: ${dept.hodName || "Unassigned"}`}
+        sub={`${dept.code ? `${dept.code} · ` : ""}${dept.durationYears}-Year Course`}
         action={can("departments.manage") && (
           <div className="flex items-center gap-2">
             <Button variant="ghost" onClick={openEdit}>Edit department</Button>
@@ -496,11 +494,7 @@ export default function DepartmentDetailPage() {
                       </td>
                       <td className="py-3 px-4 text-xs text-stone">{t.email}</td>
                       <td className="py-3 px-4">
-                        {t.isHod ? (
-                          <Badge tone="brand"><ShieldCheck className="w-3 h-3 inline mr-1" />HOD</Badge>
-                        ) : (
-                          <span className="text-xs text-stone">Faculty</span>
-                        )}
+                        <span className="text-xs text-stone">Faculty</span>
                       </td>
                     </tr>
                   ))}
@@ -611,14 +605,6 @@ export default function DepartmentDetailPage() {
               </Select>
             </Field>
           </div>
-          <Field label="Head of Department (HOD)">
-            <Select value={form.hodId} onChange={(e) => setForm({ ...form, hodId: e.target.value })}>
-              <option value="">Unassigned</option>
-              {allTeachers.map((t) => (
-                <option key={t.userId} value={t.userId}>{t.name || t.email}</option>
-              ))}
-            </Select>
-          </Field>
           <Field label="Description">
             <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </Field>

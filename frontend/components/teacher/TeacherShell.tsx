@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard, Building2, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
+  LayoutDashboard, School, FileText, Users, ClipboardList, BarChart3, Sparkles, Inbox, Settings,
   LogOut, PanelLeftClose, Plus, Search, X, Menu, CalendarDays, Radio, MessageSquare, Trash2, Pencil, Check,
 } from "lucide-react";
 import api from "@/lib/axios/api";
@@ -42,17 +42,6 @@ export const SECTIONS: Section[] = [
       { label: "Top students", href: `${T}/home/top` },
       { label: "Needs help", href: `${T}/home/needs-help` },
       { label: "Activity", href: `${T}/home/activity` },
-    ] }],
-  },
-  {
-    id: "department", label: "My Dept", Icon: Building2, base: `${T}/department`,
-    groups: [{ links: [
-      { label: "Overview & Students", href: `${T}/department` },
-      { label: "Classes", href: `${T}/department?tab=classes` },
-      { label: "Teachers", href: `${T}/department?tab=teachers` },
-      { label: "Batches", href: `${T}/department?tab=batches` },
-      { label: "Live sessions", href: `${T}/department?tab=live` },
-      { label: "Shared docs", href: `${T}/department?tab=docs` },
     ] }],
   },
   {
@@ -367,7 +356,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
           : <LogoMark size={28} />}
       </Link>
       <ul className="flex-1 w-full flex flex-col items-center overflow-y-auto [scrollbar-width:none]">
-        {SECTIONS.filter((s) => s.id !== "department" || policy.isHod).map((s) => {
+        {SECTIONS.map((s) => {
           const on = s.id === active.id;
           return (
             <li key={s.id} className="w-full px-2">
@@ -528,7 +517,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
             <div key={gi}>
               {g.title && <p className="px-2 mb-1.5 font-label text-[11px] uppercase tracking-[0.18em] text-stone">{g.title}</p>}
               <ul className="space-y-0.5">
-                {g.links.filter((l) => match(l.label) && (l.href !== `${T}/batches` || !policy.independent) && (l.href !== `${T}/students/requests` || policy.independent) && (l.href !== `${T}/students/groups` || policy.independent || policy.isHod || policy.can("groups.manage"))).map((l) => (
+                {g.links.filter((l) => match(l.label) && (l.href !== `${T}/batches` || !policy.independent) && (l.href !== `${T}/students/requests` || policy.independent) && (l.href !== `${T}/students/groups` || policy.independent || policy.can("groups.manage"))).map((l) => (
                   <li key={l.href}>
                     <Link href={l.href} className={`flex items-center justify-between px-2.5 py-2 text-sm transition-colors ${
                       isActiveLink(l.href) ? "bg-rust/10 text-rust font-medium rounded-md" : "text-char hover:bg-paper rounded-md"

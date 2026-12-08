@@ -9,7 +9,7 @@ import { refreshPanel } from "@/components/AdminShell";
 import { Card, Spinner, ErrorNote, Empty, Badge, Table, Input, Select, Stat, Button, Modal } from "@/components/ui";
 
 type Detail = {
-  teacher: { userId: string; name: string; email: string; profilePicture: string | null; joinedAt: string; departmentId: string | null; departmentName: string | null; hodOf: { _id: string; name: string; code: string }[]; role: { name: string; permissions: string[] } | null };
+  teacher: { userId: string; name: string; email: string; profilePicture: string | null; joinedAt: string; departmentId: string | null; departmentName: string | null; role: { name: string; permissions: string[] } | null };
   stats: { batches: number; classrooms: number; groups: number; students: number; docs: number; vivas: number; vivaCompletions: number; vivaAvg: number | null; homework: number; toGrade: number };
   batches: { _id: string; name: string; code: string; year: string; isAdvisor: boolean; advisor: string | null; groups: number; students: number }[];
   classrooms: { _id: string; name: string; batchId?: string | null; archived: boolean; members: number; joined: number; linkedGroups: number; assignedAt?: string | null; updatedAt: string }[];
@@ -92,11 +92,6 @@ export default function TeacherDetail({ params }: { params: Promise<{ userId: st
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-semibold">{t.name || t.email}</h1>
               {t.role && <Badge tone="brand"><ShieldCheck className="size-3 mr-1" />{t.role.name}</Badge>}
-              {t.hodOf?.map((h) => (
-                <Link key={h._id} href={`/departments/${h._id}`}>
-                  <Badge tone="brand">HOD · {h.code || h.name}</Badge>
-                </Link>
-              ))}
               {t.departmentId && (
                 <Link href={`/departments/${t.departmentId}`}>
                   <Badge><Building2 className="size-3 mr-1" />{t.departmentName || "Department"}</Badge>

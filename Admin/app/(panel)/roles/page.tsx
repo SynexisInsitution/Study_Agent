@@ -13,11 +13,10 @@ type Role = { _id: string; key: string; name: string; description: string; permi
 type Member = { _id: string; email: string; userId: string | null; createdAt: string; roleId: { _id: string; name: string; key: string } };
 type Owner = { _id: string; name: string; email: string; profilePicture?: string };
 
-const ORDER: Record<string, number> = { owner: 0, admin: 1, hod: 2, faculty_advisor: 3, viewer: 4 };
+const ORDER: Record<string, number> = { owner: 0, admin: 1, faculty_advisor: 2, viewer: 3 };
 const DEFAULT_DESC: Record<string, string> = {
   owner: "Full control of the institution, including roles and billing.",
   admin: "Runs day-to-day operations. Can't change roles.",
-  hod: "Manages their assigned department: students, batches, classes, and teachers.",
   faculty_advisor: "Maintains the classes they advise: rosters, students and stream.",
   viewer: "Read-only access to students, teachers and classes.",
 };
@@ -60,7 +59,7 @@ export default function RolesPage() {
   );
   const tlist = useMemo(
     () => {
-      const tOrder: Record<string, number> = { hod_teacher: 0, faculty_advisor_teacher: 1, teacher: 2 };
+      const tOrder: Record<string, number> = { faculty_advisor_teacher: 0, teacher: 1 };
       return [...(troles.data?.roles || [])].sort((a, b) => (tOrder[a.key] ?? 9) - (tOrder[b.key] ?? 9) || a.name.localeCompare(b.name));
     },
     [troles.data]

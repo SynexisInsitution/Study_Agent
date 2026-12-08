@@ -65,32 +65,22 @@ async function hodBatchQuery(userId) {
   const ws = currentWorkspace();
   if (!ws) return null;
   const uid = String(userId);
-  const [depts, inst] = await Promise.all([
-    Department.find({ institutionId: ws, hodId: uid }).select("_id").lean(),
+  const [inst, teachingClasses] = await Promise.all([
     Institution.findById(ws).select("admins").lean(),
+    Batch.find({
+      institutionId: ws,
+      archived: false,
+      $or: [{ teacherIds: uid }, { advisorId: uid }, { "subjects.teacherId": uid }],
+    }).select("groupIds").lean(),
   ]);
   const isAdmin = (inst?.admins || []).map(String).includes(uid);
   if (isAdmin) return { ownerId: instOwner(ws), kind: "group" };
-  const hodDeptIds = depts.map((d) => String(d._id));
-  const teachingClasses = await Batch.find({
-    institutionId: ws,
-    archived: false,
-    $or: [
-      { teacherIds: uid },
-      { advisorId: uid },
-      { "subjects.teacherId": uid },
-      ...(hodDeptIds.length ? [{ departmentId: { $in: hodDeptIds } }] : []),
-    ],
-  }).select("groupIds").lean();
   const teachingGroupIds = [...new Set(teachingClasses.flatMap((b) => (b.groupIds || []).filter(isId).map((id) => new mongoose.Types.ObjectId(id))))];
-  const orClauses = [];
-  if (hodDeptIds.length) orClauses.push({ departmentId: { $in: hodDeptIds } });
-  if (teachingGroupIds.length) orClauses.push({ _id: { $in: teachingGroupIds } });
-  if (!orClauses.length) return null;
+  if (!teachingGroupIds.length) return null;
   return {
     ownerId: instOwner(ws),
     kind: "group",
-    $or: orClauses,
+    _id: { $in: teachingGroupIds },
   };
 }
 
@@ -217,25 +207,25 @@ router.post("/groups", async (req, res) => {
       if (ws) {
         const uid = String(req.user.userId);
         const deptId = String(req.body?.departmentId || "").trim();
-        const [dept, inst] = await Promise.all([
-          deptId && isId(deptId)
-            ? Department.findOne({ _id: deptId, institutionId: ws }).lean()
-            : Department.findOne({ institutionId: ws, hodId: uid }).lean(),
-          Institution.findById(ws).select("admins").lean(),
-        ]);
-        const allowed = dept && (String(dept.hodId || "") === uid || (inst?.admins || []).map(String).includes(uid));
-        if (allowed) {
-          const batch = await Batch.create({
-            institutionId: ws,
-            name,
-            description: String(req.body?.description ?? "").trim(),
-            departmentId: String(dept._id),
-            advisorId: uid,
-            teacherIds: [uid],
-            groupIds: [],
-          });
-          batchId = String(batch._id);
-          workspaceId = String(ws);
+        if (deptId && isId(deptId)) {
+          const [dept, inst] = await Promise.all([
+            Department.findOne({ _id: deptId, institutionId: ws }).lean(),
+            Institution.findById(ws).select("admins").lean(),
+          ]);
+          const allowed = dept && (inst?.admins || []).map(String).includes(uid);
+          if (allowed) {
+            const batch = await Batch.create({
+              institutionId: ws,
+              name,
+              description: String(req.body?.description ?? "").trim(),
+              departmentId: String(dept._id),
+              advisorId: uid,
+              teacherIds: [uid],
+              groupIds: [],
+            });
+            batchId = String(batch._id);
+            workspaceId = String(ws);
+          }
         }
       }
     }

@@ -27,8 +27,6 @@ export type Department = {
   name: string;
   code: string;
   durationYears: number;
-  hodId: string | null;
-  hodName: string | null;
   description: string;
   studentCount: number;
   batchCount: number;
@@ -40,7 +38,6 @@ export type Department = {
 export type Teacher = {
   userId: string; name: string; email: string; joinedAt: string;
   departmentId: string | null; departmentName: string | null;
-  hodOf: { _id: string; name: string; code: string }[];
   batches: { _id: string; name: string }[]; advises: { _id: string; name: string }[];
 };
 

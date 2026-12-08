@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Building2, Plus, Search, ShieldCheck, Users, Layers, GraduationCap } from "lucide-react";
+import { Building2, Plus, Search, Users, Layers, GraduationCap } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
-import { DEPARTMENTS_CHANGED, useAdmin, useGet, useTeachers, type Department } from "@/lib/admin";
+import { DEPARTMENTS_CHANGED, useAdmin, useGet, type Department } from "@/lib/admin";
 import { refreshPanel } from "@/components/AdminShell";
 import { Badge, Button, Card, Empty, ErrorNote, Field, Input, Modal, PageHeader, Select, Spinner } from "@/components/ui";
 
@@ -16,14 +16,13 @@ export default function DepartmentsPage() {
   const router = useRouter();
   const params = useSearchParams();
   const { data, error, loading, reload } = useGet<{ departments: Department[] }>("/api/admin/departments");
-  const { teachers } = useTeachers();
 
   const [q, setQ] = useState("");
   const [open, setOpenState] = useState(false);
   useEffect(() => { if (params.get("new") === "1") setOpenState(true); }, [params]);
   const setOpen = (v: boolean) => { setOpenState(v); if (!v && params.get("new")) router.replace("/departments"); };
 
-  const [form, setForm] = useState({ name: "", code: "", durationYears: "4", hodId: "", description: "" });
+  const [form, setForm] = useState({ name: "", code: "", durationYears: "4", description: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -33,8 +32,7 @@ export default function DepartmentsPage() {
     if (!s) return departments;
     return departments.filter((d) =>
       d.name.toLowerCase().includes(s) ||
-      (d.code || "").toLowerCase().includes(s) ||
-      (d.hodName || "").toLowerCase().includes(s)
+      (d.code || "").toLowerCase().includes(s)
     );
   }, [departments, q]);
 
@@ -46,11 +44,10 @@ export default function DepartmentsPage() {
         name: form.name,
         code: form.code,
         durationYears: Number(form.durationYears) || 4,
-        hodId: form.hodId || null,
         description: form.description,
       });
       setOpen(false);
-      setForm({ name: "", code: "", durationYears: "4", hodId: "", description: "" });
+      setForm({ name: "", code: "", durationYears: "4", description: "" });
       window.dispatchEvent(new Event(DEPARTMENTS_CHANGED));
       refreshPanel();
       await reload();
@@ -69,7 +66,7 @@ export default function DepartmentsPage() {
     <div>
       <PageHeader
         title="Departments"
-        sub={`${departments.length} department${departments.length === 1 ? "" : "s"} · organize courses, HODs, years, batches, classes & docs`}
+        sub={`${departments.length} department${departments.length === 1 ? "" : "s"} · organize courses, years, batches, classes & docs`}
         action={can("departments.manage") && (
           <Button onClick={() => setOpen(true)}>
             <Plus className="w-4 h-4" /> New department
@@ -83,7 +80,7 @@ export default function DepartmentsPage() {
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Filter by department name, code or HOD..."
+            placeholder="Filter by department name or code..."
             className="pl-9"
           />
         </div>
@@ -119,12 +116,6 @@ export default function DepartmentsPage() {
                   {d.description && (
                     <p className="text-xs text-stone mt-2.5 line-clamp-2">{d.description}</p>
                   )}
-
-                  <div className="mt-3 flex items-center gap-1.5 text-xs">
-                    <ShieldCheck className="w-3.5 h-3.5 text-brand shrink-0" />
-                    <span className="text-stone">HOD:</span>
-                    <span className="font-medium text-char truncate">{d.hodName || "Unassigned"}</span>
-                  </div>
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-line grid grid-cols-4 gap-2 text-center text-[11px]">
@@ -172,14 +163,6 @@ export default function DepartmentsPage() {
               </Select>
             </Field>
           </div>
-          <Field label="Head of Department (HOD)">
-            <Select value={form.hodId} onChange={(e) => setForm({ ...form, hodId: e.target.value })}>
-              <option value="">Unassigned</option>
-              {teachers.map((t) => (
-                <option key={t.userId} value={t.userId}>{t.name || t.email}</option>
-              ))}
-            </Select>
-          </Field>
           <Field label="Description">
             <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Optional notes about this department" />
           </Field>

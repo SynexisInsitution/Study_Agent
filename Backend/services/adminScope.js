@@ -15,11 +15,7 @@ import { Batch, InstitutionStudent, instOwner } from "../models/adminConfig.js";
 export const tenant = (req) => ({ institutionId: req.admin.institutionId });
 
 export const batchFilter = (req) =>
-  req.admin.isAdvisorOnly
-    ? { ...tenant(req), advisorId: String(req.dbUser._id) }
-    : req.admin.isHodOnly
-      ? { ...tenant(req), departmentId: { $in: req.admin.hodDeptIds || [] } }
-      : tenant(req);
+  req.admin.isAdvisorOnly ? { ...tenant(req), advisorId: String(req.dbUser._id) } : tenant(req);
 
 export const institutionTeacherIds = (req) => req.admin.institution.teachers.map((t) => t.userId);
 

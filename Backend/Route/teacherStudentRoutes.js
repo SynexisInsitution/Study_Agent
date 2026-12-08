@@ -459,7 +459,7 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
 router.get("/teacher/overview", requireRole("teacher", "institution_admin"), (req, res) => overviewHandler(req, res));
 
 // Institution classes (Batch) this teacher teaches/advises, shaped like classrooms: members = union of its batches' students
-async function assignedRosters(ws, teacherId, hodClassIds = []) {
+async function assignedRosters(ws, teacherId) {
   if (!ws) return [];
   const batches = await Batch.find({
     institutionId: ws,
@@ -468,7 +468,6 @@ async function assignedRosters(ws, teacherId, hodClassIds = []) {
       { teacherIds: teacherId },
       { advisorId: teacherId },
       { "subjects.teacherId": teacherId },
-      ...(hodClassIds.length ? [{ _id: { $in: hodClassIds } }] : []),
     ],
   }).select("name groupIds updatedAt").lean();
   if (!batches.length) return [];
@@ -481,31 +480,6 @@ async function assignedRosters(ws, teacherId, hodClassIds = []) {
   });
 }
 
-async function hodScope(ws, teacherId) {
-  if (!ws) return { isHod: false };
-  const depts = await Department.find({ institutionId: ws, hodId: teacherId }).select("_id").lean();
-  if (!depts.length) return { isHod: false };
-  const deptIds = depts.map((d) => String(d._id));
-  const [deptBatches, inst] = await Promise.all([
-    StudentGroup.find({ ownerId: instOwner(ws), kind: "group", departmentId: { $in: deptIds } }).select("name members").lean(),
-    Institution.findById(ws).select("teachers").lean(),
-  ]);
-  const deptBatchIds = deptBatches.map((g) => String(g._id));
-  const deptClasses = await Batch.find({
-    institutionId: ws,
-    archived: false,
-    $or: [{ departmentId: { $in: deptIds } }, ...(deptBatchIds.length ? [{ groupIds: { $in: deptBatchIds } }] : [])],
-  }).select("advisorId teacherIds subjects.teacherId").lean();
-  const deptClassIds = deptClasses.map((c) => String(c._id));
-  const deptTeacherIds = [...new Set([
-    teacherId,
-    ...(inst?.teachers || []).filter((t) => deptIds.includes(String(t.departmentId || ""))).map((t) => String(t.userId)),
-    ...deptClasses.flatMap((c) => [c.advisorId, ...(c.teacherIds || []), ...(c.subjects || []).map((s) => s.teacherId)].filter(Boolean).map(String)),
-  ])];
-  const deptStudents = await InstitutionStudent.find({ institutionId: ws, departmentId: { $in: deptIds } }).select("email name").lean();
-  return { isHod: true, deptIds, deptBatches, deptBatchIds, deptClassIds, deptTeacherIds, deptStudents };
-}
-
 async function overviewHandler(req, res) {
   try {
     const full = req.query.full === "1";
@@ -515,18 +489,13 @@ async function overviewHandler(req, res) {
 
     // Institution-assigned classes are real classrooms (kept in sync) — see services/assignedClasses.js
     if (req.workspace) await syncAssignedClassrooms(req.workspace, teacherId);
-    const hod = await hodScope(req.workspace, teacherId);
-    const ownerFilter = hod.isHod ? { $in: hod.deptTeacherIds } : teacherId;
-    const groupQuery = hod.isHod
-      ? { kind: { $ne: "group" }, $or: [{ ownerId: teacherId }, ...(hod.deptClassIds.length ? [{ batchId: { $in: hod.deptClassIds } }] : [])] }
-      : { kind: { $ne: "group" }, ownerId: teacherId };
     const [groups, files, assignments, advisedRosters] = await Promise.all([
-      StudentGroup.find(groupQuery).select("name description members updatedAt archived batchId").lean(),
-      UserFile.find({ userId: ownerFilter }).select("fileName assignedTo uploadedAt").lean(),
-      VivaAssignment.find({ ownerId: ownerFilter }).select("title fileId studentEmails createdAt").lean(),
-      req.workspace ? assignedRosters(req.workspace, teacherId, hod.deptClassIds || []) : Promise.resolve([]),
+      StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name description members updatedAt archived batchId").lean(),
+      UserFile.find({ userId: teacherId }).select("fileName assignedTo uploadedAt").lean(),
+      VivaAssignment.find({ ownerId: teacherId }).select("title fileId studentEmails createdAt").lean(),
+      req.workspace ? assignedRosters(req.workspace, teacherId) : Promise.resolve([]),
     ]);
-    // Merge Faculty Advisor / HOD whole-class rosters so FA & HOD see all students in overview & /teacher/students
+    // Merge Faculty Advisor / assigned class rosters so FA sees all students in overview & /teacher/students
     const haveBatchIds = new Set(groups.map((g) => String(g.batchId || "")).filter(Boolean));
     for (const r of advisedRosters) {
       if (!haveBatchIds.has(String(r._id))) groups.push(r);
@@ -605,26 +574,13 @@ async function overviewHandler(req, res) {
       };
     });
 
-    // Students in my world = class members ∪ anyone I shared a doc with (plus HOD department students/batches)
+    // Students in my world = class members ∪ anyone I shared a doc with
     const studentGroups = await StudentGroup.find({ kind: "group", ownerId: teacherId }).select("name members").lean();
-    const allBatchesForMap = hod.isHod ? [...studentGroups, ...hod.deptBatches] : studentGroups;
-    const myEmails = new Set([
-      ...groups.flatMap((g) => g.members.map((m) => m.email)),
-      ...allBatchesForMap.flatMap((g) => g.members.map((m) => m.email)),
-      ...(hod.isHod ? hod.deptStudents.map((s) => s.email) : []),
-      ...files.flatMap((f) => f.assignedTo || []).map((e) => e.toLowerCase()),
-    ]);
-    if (hod.isHod) {
-      hod.deptStudents.forEach((s) => { if (s.name && !nameOf[s.email]) nameOf[s.email] = s.name; });
-    }
+    const myEmails = new Set([...groups.flatMap((g) => g.members.map((m) => m.email)), ...studentGroups.flatMap((g) => g.members.map((m) => m.email)), ...files.flatMap((f) => f.assignedTo || []).map((e) => e.toLowerCase())]);
     const classOf = {};
     const groupOf = {};
     groups.forEach((g) => g.members.forEach((m) => (classOf[m.email] ||= []).push(g.name)));
-    allBatchesForMap.forEach((g) => g.members.forEach((m) => {
-      const list = (groupOf[m.email] ||= []);
-      if (!list.some((x) => x._id === String(g._id))) list.push({ _id: String(g._id), name: g.name });
-      if (m.name && !nameOf[m.email]) nameOf[m.email] = m.name;
-    }));
+    studentGroups.forEach((g) => g.members.forEach((m) => { (groupOf[m.email] ||= []).push({ _id: String(g._id), name: g.name }); if (m.name && !nameOf[m.email]) nameOf[m.email] = m.name; }));
     const studentRows = [...myEmails].map((e) => {
       const x = st[e] || { scores: [], chats: 0, last: 0 };
       const sorted = [...x.scores].sort((a, b) => a.when - b.when);
@@ -1325,15 +1281,10 @@ router.get("/teacher/topics/detail", requireRole("teacher", "institution_admin")
 router.get("/teacher/live-vivas", requireRole("teacher", "institution_admin"), async (req, res) => {
   try {
     const teacherId = String(req.dbUser._id);
-    const hod = await hodScope(req.workspace, teacherId);
-    const ownerFilter = hod.isHod ? { $in: hod.deptTeacherIds } : teacherId;
-    const classQuery = hod.isHod
-      ? { kind: { $ne: "group" }, archived: { $ne: true }, $or: [{ ownerId: teacherId }, ...(hod.deptClassIds.length ? [{ batchId: { $in: hod.deptClassIds } }] : [])] }
-      : { ownerId: teacherId, kind: { $ne: "group" }, archived: { $ne: true } };
     const [assignments, files, classes] = await Promise.all([
-      VivaAssignment.find({ ownerId: ownerFilter }).select("title fileId sectionTitle difficulty count groupIds").lean(),
-      UserFile.find({ userId: ownerFilter }).select("fileName").lean(),
-      StudentGroup.find(classQuery).select("name linkedGroups").lean(),
+      VivaAssignment.find({ ownerId: teacherId }).select("title fileId sectionTitle difficulty count groupIds").lean(),
+      UserFile.find({ userId: teacherId }).select("fileName").lean(),
+      StudentGroup.find({ ownerId: teacherId, kind: { $ne: "group" }, archived: { $ne: true } }).select("name linkedGroups").lean(),
     ]);
     const aIds = assignments.map((a) => String(a._id));
     const fIds = files.map((f) => String(f._id));

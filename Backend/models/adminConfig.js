@@ -27,11 +27,6 @@ export const SYSTEM_ROLES = [
   { key: "owner", name: "Owner", permissions: PERMISSIONS },
   { key: "admin", name: "Admin", permissions: PERMISSIONS.filter((p) => p !== "roles.manage") },
   {
-    key: "hod",
-    name: "Head of Department",
-    permissions: ["dashboard.view", "students.view", "students.manage", "teachers.view", "batches.view", "batches.manage", "departments.view", "chat.use"],
-  },
-  {
     key: "faculty_advisor",
     name: "Faculty Advisor",
     permissions: ["dashboard.view", "students.view", "students.manage", "teachers.view", "batches.view", "chat.use"],
@@ -52,12 +47,10 @@ export const TEACHER_PERMISSIONS = [
 ];
 
 export const TEACHER_ROLES = [
-  { key: "hod_teacher", name: "Head of Department", description: "Full department power in the teacher app: creates classrooms, manages batches, and accesses all department classes.",
-    permissions: TEACHER_PERMISSIONS },
   { key: "faculty_advisor_teacher", name: "Faculty Advisor", description: "Advises assigned classes and manages batches; students join classrooms through groups.",
-    permissions: ["classrooms.delete", "groups.manage", "students.external"] },
-  { key: "teacher", name: "Teacher", description: "Manages groups and assigned classrooms; only HODs create new classrooms.",
-    permissions: ["classrooms.delete", "groups.manage", "students.external"] },
+    permissions: ["classrooms.create", "classrooms.delete", "groups.manage", "students.external"] },
+  { key: "teacher", name: "Teacher", description: "Creates classrooms and groups; students join classrooms through groups.",
+    permissions: ["classrooms.create", "classrooms.delete", "groups.manage", "students.external"] },
 ];
 
 const adminRoleSchema = new mongoose.Schema(
@@ -93,7 +86,6 @@ const departmentSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 120 },
     code: { type: String, trim: true, default: "", maxlength: 40 },
     durationYears: { type: Number, default: 4, min: 1, max: 6 },
-    hodId: { type: String, default: null },
     description: { type: String, default: "", maxlength: 500 },
   },
   { timestamps: true }

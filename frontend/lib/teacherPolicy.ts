@@ -17,11 +17,9 @@ export type TeacherPolicy = {
   role: { _id: string; name: string } | null;
   permissions: TeacherPermission[] | null;
   branding: { appName?: string; logoUrl?: string; primaryColor?: string; accentColor?: string; hidePoweredBy?: boolean } | null;
-  isHod?: boolean;
-  hodDepartments?: { _id: string; name: string; code: string; durationYears: number }[];
 };
 
-const OPEN: TeacherPolicy = { independent: true, institution: null, role: null, permissions: null, branding: null, isHod: false, hodDepartments: [] };
+const OPEN: TeacherPolicy = { independent: true, institution: null, role: null, permissions: null, branding: null };
 let cached: Promise<TeacherPolicy> | null = null;
 
 export const loadTeacherPolicy = () =>

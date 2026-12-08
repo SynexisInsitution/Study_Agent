@@ -157,13 +157,8 @@ export default function TeachersPage() {
                           {t.name || t.email}
                         </Link>
                         <p className="text-xs text-stone truncate">{t.email}</p>
-                        {(t.departmentId || (t.hodOf && t.hodOf.length > 0) || t.advises.length > 0) && (
+                        {(t.departmentId || t.advises.length > 0) && (
                           <div className="flex flex-wrap gap-1 mt-1">
-                            {t.hodOf?.map((h) => (
-                              <Link key={h._id} href={`/departments/${h._id}`}>
-                                <Badge tone="brand">HOD · {h.code || h.name}</Badge>
-                              </Link>
-                            ))}
                             {t.departmentId && (
                               <Link href={`/departments/${t.departmentId}`}>
                                 <Badge>{t.departmentName || "Department"}</Badge>
