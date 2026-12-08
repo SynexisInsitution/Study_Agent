@@ -975,7 +975,7 @@ router.post("/admin/batches", can("batches.manage"), wrap(async (req, res) => {
   if (advisorId && !valid.has(advisorId)) return fail(res, 400, "Advisor must be a teacher in this institution");
   const batch = await Batch.create({
     institutionId: req.admin.institutionId, name, code, year, description, departmentId: departmentId || null,
-    teacherIds: [...new Set([...teacherIds.filter((t) => valid.has(t)), ...(advisorId ? [advisorId] : [])])],
+    teacherIds: [...new Set(teacherIds.filter((t) => valid.has(t)))],
     advisorId, groupIds: await validGroupIds(req, groupIds),
   });
   await Promise.all((batch.teacherIds || []).map((tid) => syncAssignedClassrooms(req.admin.institutionId, tid)));
@@ -996,7 +996,6 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
   if ("advisorId" in b) {
     if (b.advisorId && !valid.has(b.advisorId)) return fail(res, 400, "Advisor must be a teacher in this institution");
     batch.advisorId = b.advisorId || null;
-    if (b.advisorId && !batch.teacherIds.includes(b.advisorId)) batch.teacherIds.push(b.advisorId);
   }
   if ("groupIds" in b) batch.groupIds = await validGroupIds(req, b.groupIds || []);
   if ("subjects" in b) {
@@ -1013,8 +1012,8 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
       rows.push(row);
     }
     batch.subjects = rows;
-    // Assigned teachers = whoever teaches a course here (+ the advisor)
-    batch.teacherIds = [...new Set([...rows.map((r) => r.teacherId).filter(Boolean), ...(batch.advisorId ? [batch.advisorId] : [])])];
+    // Assigned teachers = whoever teaches a course here
+    batch.teacherIds = [...new Set(rows.map((r) => r.teacherId).filter(Boolean))];
   }
   if ("teacherIds" in b && !("subjects" in b)) batch.subjects = (batch.subjects || []).filter((r) => batch.teacherIds.includes(r.teacherId));
   const prevTeachers = new Set(batch.teacherIds || []);
@@ -1251,6 +1250,7 @@ router.patch("/admin/teachers/:userId/role", can("teachers.manage"), wrap(async 
 
 // Re-send = refresh invitedAt (email delivery is wired with SES later)
 router.post("/admin/students/resend", can("students.manage"), wrap(async (req, res) => {
+  if (req.admin.isAdvisorOnly) return fail(res, 403, "Your role can't do this");
   const emails = (req.body?.emails || []).map((e) => String(e).toLowerCase());
   const r = await InstitutionStudent.updateMany(
     { institutionId: req.admin.institutionId, email: { $in: emails }, status: "invited" },
