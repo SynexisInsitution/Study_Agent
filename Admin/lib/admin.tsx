@@ -27,6 +27,8 @@ export type Department = {
   name: string;
   code: string;
   durationYears: number;
+  hodId?: string | null;
+  hodName?: string | null;
   description: string;
   studentCount: number;
   batchCount: number;

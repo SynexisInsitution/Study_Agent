@@ -3,11 +3,12 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { BookOpen, Building2, FileText, GraduationCap, Layers, Plus, Trash2, Users, X } from "lucide-react";
+import { BookOpen, Building2, FileText, GraduationCap, Layers, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { DEPARTMENTS_CHANGED, useAdmin, useGet, useTeachers, type Batch, type Department, type Group } from "@/lib/admin";
 import { refreshPanel } from "@/components/AdminShell";
 import { Badge, Button, Card, Empty, ErrorNote, Field, Input, Modal, PageHeader, Select, Spinner, Stat } from "@/components/ui";
+import UsageView from "@/components/UsageView";
 
 type DeptStudent = {
   email: string;
@@ -19,8 +20,8 @@ type DeptStudent = {
 };
 
 type DeptBatch = { _id: string; name: string; year: number | null; memberCount: number };
-type DeptClass = { _id: string; name: string; code: string; year: string; advisorName: string | null; teacherCount: number; totalCredits?: number | null };
-type DeptTeacher = { userId: string; name: string; email: string; joinedAt: string };
+type DeptClass = { _id: string; name: string; code: string; year: string; advisorName: string | null; teacherCount: number; totalCredits?: number | null; groupIds?: string[] };
+type DeptTeacher = { userId: string; name: string; email: string; isHod?: boolean; joinedAt: string };
 type DeptDoc = {
   _id: string;
   fileId: string;
@@ -54,16 +55,19 @@ export default function DepartmentDetailPage() {
   const allGroupsRes = useGet<{ groups: Group[] }>(canManage ? "/api/admin/groups" : null);
   const allClassesRes = useGet<{ batches: Batch[] }>(canManage ? "/api/admin/batches" : null);
 
-  const [tab, setTab] = useState<"students" | "batches" | "classes" | "teachers" | "docs">("students");
+  const [tab, setTab] = useState<"students" | "batches" | "classes" | "teachers" | "docs" | "usage">("students");
   const [yearTab, setYearTab] = useState<string>("all");
   const [editOpen, setEditOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", code: "", durationYears: "4", description: "" });
+  const [form, setForm] = useState({ name: "", code: "", durationYears: "4", hodId: "", description: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const [assignMode, setAssignMode] = useState<"batches" | "classes" | "teachers" | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [assignBusy, setAssignBusy] = useState(false);
+  const [batchClassTarget, setBatchClassTarget] = useState<DeptBatch | null>(null);
+  const [pickedClasses, setPickedClasses] = useState<Set<string>>(new Set());
+  const [batchClassBusy, setBatchClassBusy] = useState(false);
 
   const dept = data?.department;
   const students = useMemo(() => data?.students || [], [data]);
@@ -99,6 +103,7 @@ export default function DepartmentDetailPage() {
       name: dept.name || "",
       code: dept.code || "",
       durationYears: String(dept.durationYears || 4),
+      hodId: dept.hodId || "",
       description: dept.description || "",
     });
     setErr(null);
@@ -113,6 +118,7 @@ export default function DepartmentDetailPage() {
         name: form.name,
         code: form.code,
         durationYears: Number(form.durationYears) || 4,
+        hodId: form.hodId || null,
         description: form.description,
       });
       setEditOpen(false);
@@ -197,6 +203,49 @@ export default function DepartmentDetailPage() {
     }
   };
 
+  const openBatchClasses = (b: DeptBatch) => {
+    const bid = String(b._id);
+    setPickedClasses(new Set(classes.filter((c) => (c.groupIds || []).includes(bid)).map((c) => String(c._id))));
+    setBatchClassTarget(b);
+  };
+
+  const toggleClassPick = (cid: string) => {
+    setPickedClasses((prev) => {
+      const next = new Set(prev);
+      if (next.has(cid)) next.delete(cid);
+      else next.add(cid);
+      return next;
+    });
+  };
+
+  const saveBatchClasses = async () => {
+    if (!batchClassTarget) return;
+    setBatchClassBusy(true);
+    const bid = String(batchClassTarget._id);
+    try {
+      const ops: Promise<unknown>[] = [];
+      for (const c of classes) {
+        const cid = String(c._id);
+        const curGroups = (c.groupIds || []).map(String);
+        const has = curGroups.includes(bid);
+        const want = pickedClasses.has(cid);
+        if (want && !has) {
+          ops.push(api.patch(`/api/admin/batches/${cid}`, { groupIds: [...curGroups, bid] }));
+        } else if (!want && has) {
+          ops.push(api.patch(`/api/admin/batches/${cid}`, { groupIds: curGroups.filter((g) => g !== bid) }));
+        }
+      }
+      await Promise.all(ops);
+      setBatchClassTarget(null);
+      allClassesRes.reload();
+      await reload();
+    } catch (e) {
+      alert(errMsg(e));
+    } finally {
+      setBatchClassBusy(false);
+    }
+  };
+
   if (loading) return <Spinner />;
   if (error) return <ErrorNote>{error}</ErrorNote>;
   if (!dept) return <Card><Empty>Department not found. This department may have been removed.</Empty></Card>;
@@ -206,7 +255,7 @@ export default function DepartmentDetailPage() {
       <PageHeader
         crumbs={[{ label: "Departments", href: "/departments" }, { label: dept.name }]}
         title={dept.name}
-        sub={`${dept.code ? `${dept.code} · ` : ""}${dept.durationYears}-Year Course`}
+        sub={`${dept.code ? `${dept.code} · ` : ""}${dept.durationYears}-Year Course · HOD: ${dept.hodName || "Unassigned"}`}
         action={can("departments.manage") && (
           <div className="flex items-center gap-2">
             <Button variant="ghost" onClick={openEdit}>Edit department</Button>
@@ -236,6 +285,7 @@ export default function DepartmentDetailPage() {
           ["classes", `Classes (${classes.length})`],
           ["teachers", `Teachers (${teachers.length})`],
           ["docs", `Docs (${docs.length})`],
+          ["usage", "Usage"],
         ] as const).map(([key, label]) => (
           <button
             key={key}
@@ -352,12 +402,15 @@ export default function DepartmentDetailPage() {
                   <tr className="font-label text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
                     <th className="py-3 px-4 font-medium">Batch</th>
                     <th className="py-3 px-4 font-medium w-36">Year</th>
+                    <th className="py-3 px-4 font-medium">Classes</th>
                     <th className="py-3 px-4 font-medium w-28">Students</th>
                     {canManage && <th className="py-3 px-4 w-12" />}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {batches.map((b) => (
+                  {batches.map((b) => {
+                    const bClasses = classes.filter((c) => (c.groupIds || []).includes(String(b._id)));
+                    return (
                     <tr key={b._id} className="hover:bg-paper/50">
                       <td className="py-3 px-4">
                         <Link href={`/students/groups?g=${b._id}`} className="font-medium text-char hover:text-brand">
@@ -384,6 +437,25 @@ export default function DepartmentDetailPage() {
                           <span className="text-xs text-stone">—</span>
                         )}
                       </td>
+                      <td className="py-3 px-4">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {bClasses.map((c) => (
+                            <Link key={c._id} href={`/batches/${c._id}`}>
+                              <Badge tone="brand">{c.name}</Badge>
+                            </Link>
+                          ))}
+                          {canManage && (
+                            <button
+                              type="button"
+                              onClick={() => openBatchClasses(b)}
+                              className="text-xs text-brand hover:underline cursor-pointer"
+                            >
+                              {bClasses.length ? "Edit" : "+ Assign class"}
+                            </button>
+                          )}
+                          {!canManage && !bClasses.length && <span className="text-xs text-stone">—</span>}
+                        </div>
+                      </td>
                       <td className="py-3 px-4 text-xs text-stone tabular-nums">{b.memberCount}</td>
                       {canManage && (
                         <td className="py-3 px-4 text-right">
@@ -397,7 +469,8 @@ export default function DepartmentDetailPage() {
                         </td>
                       )}
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </Card>
@@ -494,7 +567,11 @@ export default function DepartmentDetailPage() {
                       </td>
                       <td className="py-3 px-4 text-xs text-stone">{t.email}</td>
                       <td className="py-3 px-4">
-                        <span className="text-xs text-stone">Faculty</span>
+                        {t.isHod ? (
+                          <Badge tone="brand"><ShieldCheck className="w-3 h-3 inline mr-1" />HOD</Badge>
+                        ) : (
+                          <span className="text-xs text-stone">Faculty</span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -542,6 +619,21 @@ export default function DepartmentDetailPage() {
         )
       )}
 
+      {/* Usage Tab */}
+      {tab === "usage" && (
+        <UsageView
+          url={`/api/admin/departments/${id}/usage`}
+          tabs={[
+            { kind: "batch", label: "By class" },
+            { kind: "group", label: "By batch" },
+            { kind: "teacher", label: "By teacher" },
+          ]}
+          unitHref={(u) =>
+            u.kind === "batch" ? `/batches/${u.id}` : u.kind === "group" ? `/students/groups?g=${u.id}` : u.kind === "teacher" ? `/teachers/${u.id}` : null
+          }
+        />
+      )}
+
       <Modal
         open={assignMode !== null}
         onClose={() => setAssignMode(null)}
@@ -557,15 +649,18 @@ export default function DepartmentDetailPage() {
               <span className="text-xs text-stone">{g.members.length} students</span>
             </label>
           )))}
-          {assignMode === "classes" && (!(allClassesRes.data?.batches || []).length ? (
-            <Empty>No classes found. Create a class first under Classes.</Empty>
-          ) : (allClassesRes.data?.batches || []).map((c) => (
-            <label key={c._id} className="flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer hover:bg-paper/50">
-              <input type="checkbox" checked={picked.has(String(c._id))} onChange={() => togglePick(String(c._id))} className="accent-[var(--color-brand)]" />
-              <span className="flex-1 min-w-0 font-medium truncate">{c.name}</span>
-              {c.code && <Badge>{c.code}</Badge>}
-            </label>
-          )))}
+          {assignMode === "classes" && (() => {
+            const availClasses = (allClassesRes.data?.batches || []).filter((c) => !c.departmentId || c.departmentId === id);
+            return !availClasses.length ? (
+              <Empty>No unassigned classes available. Each class can belong to only one department.</Empty>
+            ) : availClasses.map((c) => (
+              <label key={c._id} className="flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer hover:bg-paper/50">
+                <input type="checkbox" checked={picked.has(String(c._id))} onChange={() => togglePick(String(c._id))} className="accent-[var(--color-brand)]" />
+                <span className="flex-1 min-w-0 font-medium truncate">{c.name}</span>
+                {c.code && <Badge>{c.code}</Badge>}
+              </label>
+            ));
+          })()}
           {assignMode === "teachers" && (!allTeachers.length ? (
             <Empty>No teachers found. Invite teachers first.</Empty>
           ) : allTeachers.map((t) => (
@@ -583,6 +678,63 @@ export default function DepartmentDetailPage() {
           <Button onClick={saveAssign} disabled={assignBusy}>{assignBusy ? "Saving..." : "Save"}</Button>
         </div>
       </Modal>
+
+      {/* Usage Tab */}
+      {tab === "usage" && (
+        <UsageView
+          url={`/api/admin/departments/${id}/usage`}
+          tabs={[
+            { kind: "batch", label: "By class" },
+            { kind: "group", label: "By batch" },
+            { kind: "teacher", label: "By teacher" },
+          ]}
+          unitHref={(u) =>
+            u.kind === "batch" ? `/batches/${u.id}` : u.kind === "group" ? `/students/groups?g=${u.id}` : u.kind === "teacher" ? `/teachers/${u.id}` : null
+          }
+        />
+      )}
+
+      <Modal
+        open={batchClassTarget !== null}
+        onClose={() => setBatchClassTarget(null)}
+        title={`Assign classes for ${batchClassTarget?.name || "batch"}`}
+      >
+        <div className="border border-line max-h-72 overflow-auto divide-y divide-line">
+          {!classes.length ? (
+            <Empty>No classes in this department yet. Assign or create a class in this department first.</Empty>
+          ) : classes.map((c) => (
+            <label key={c._id} className="flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer hover:bg-paper/50">
+              <input
+                type="checkbox"
+                checked={pickedClasses.has(String(c._id))}
+                onChange={() => toggleClassPick(String(c._id))}
+                className="accent-[var(--color-brand)]"
+              />
+              <span className="flex-1 min-w-0 font-medium truncate">{c.name}</span>
+              {c.code && <Badge>{c.code}</Badge>}
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end gap-2 mt-4">
+          <Button variant="ghost" onClick={() => setBatchClassTarget(null)}>Cancel</Button>
+          <Button onClick={saveBatchClasses} disabled={batchClassBusy}>{batchClassBusy ? "Saving..." : "Save"}</Button>
+        </div>
+      </Modal>
+
+      {/* Usage Tab */}
+      {tab === "usage" && (
+        <UsageView
+          url={`/api/admin/departments/${id}/usage`}
+          tabs={[
+            { kind: "batch", label: "By class" },
+            { kind: "group", label: "By batch" },
+            { kind: "teacher", label: "By teacher" },
+          ]}
+          unitHref={(u) =>
+            u.kind === "batch" ? `/batches/${u.id}` : u.kind === "group" ? `/students/groups?g=${u.id}` : u.kind === "teacher" ? `/teachers/${u.id}` : null
+          }
+        />
+      )}
 
       <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit department">
         <div className="space-y-3">
@@ -605,6 +757,14 @@ export default function DepartmentDetailPage() {
               </Select>
             </Field>
           </div>
+          <Field label="Head of Department (HOD)">
+            <Select value={form.hodId} onChange={(e) => setForm({ ...form, hodId: e.target.value })}>
+              <option value="">Unassigned</option>
+              {allTeachers.map((t) => (
+                <option key={t.userId} value={t.userId}>{t.name || t.email}</option>
+              ))}
+            </Select>
+          </Field>
           <Field label="Description">
             <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </Field>

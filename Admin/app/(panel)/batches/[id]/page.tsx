@@ -8,6 +8,7 @@ import { ArrowLeft, Trash2, Plus, X, Search, UsersRound, Check, GraduationCap, U
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useDepartments, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
 import { PageHeader, Card, Button, Input, Select, Field, Spinner, ErrorNote, Badge, Modal, Empty } from "@/components/ui";
+import UsageView from "@/components/UsageView";
 
 type BatchStudent = { name: string; email: string; groups: string[] };
 
@@ -15,7 +16,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const router = useRouter();
   const params2 = useSearchParams();
-  const tab = (["overview", "teachers", "students", "performance", "stream"].includes(params2.get("tab") || "") ? params2.get("tab") : "overview") as "overview" | "teachers" | "students" | "performance" | "stream";
+  const tab = (["overview", "teachers", "students", "performance", "stream", "usage"].includes(params2.get("tab") || "") ? params2.get("tab") : "overview") as "overview" | "teachers" | "students" | "performance" | "stream" | "usage";
   const { can } = useAdmin();
   const full = can("batches.manage");
   const { data, error, loading, reload } = useGet<{ batch: Batch; students: BatchStudent[] }>(`/api/admin/batches/${id}`);
@@ -103,7 +104,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
         action={full ? <Button variant="danger" onClick={() => setDelOpen(true)}><Trash2 className="size-4" /> Delete</Button> : undefined}
       />
       <div className="flex gap-6 border-b border-line mb-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {([["overview", "Overview"], ["teachers", `Courses (${(b.subjects || []).length})`], ["students", `Students (${b.studentCount})`], ["performance", "Performance"], ["stream", "Stream"]] as const).map(([k, l]) => (
+        {([["overview", "Overview"], ["teachers", `Courses (${(b.subjects || []).length})`], ["students", `Students (${b.studentCount})`], ["performance", "Performance"], ["stream", "Stream"], ["usage", "Usage"]] as const).map(([k, l]) => (
           <Link key={k} href={k === "overview" ? `/batches/${id}` : `/batches/${id}?tab=${k}`}
             className={`-mb-px pb-3 text-sm whitespace-nowrap border-b-2 transition ${tab === k ? "border-brand text-char font-medium" : "border-transparent text-stone hover:text-char"}`}>{l}</Link>
         ))}
@@ -112,6 +113,16 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
 
       {tab === "performance" && <PerformanceTab batchId={id} />}
       {tab === "stream" && <StreamTab batchId={id} />}
+      {tab === "usage" && (
+        <UsageView
+          url={`/api/admin/batches/${id}/usage`}
+          tabs={[
+            { kind: "group", label: "By batch" },
+            { kind: "teacher", label: "By teacher" },
+          ]}
+          unitHref={(u) => (u.kind === "group" ? `/students/groups?g=${u.id}` : u.kind === "teacher" ? `/teachers/${u.id}` : null)}
+        />
+      )}
       {tab === "teachers" && <TeachersTab b={b} teachers={teachers} full={full} patch={patch} />}
       {tab === "overview" && (
       <div className="grid lg:grid-cols-3 gap-5 items-start">

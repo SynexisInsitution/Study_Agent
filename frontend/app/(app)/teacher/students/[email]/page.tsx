@@ -4,7 +4,7 @@ import { useUrlState } from "@/components/teacher/useUrlState";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { FileText, MessageSquare, Mic, School, AlertTriangle, ChevronRight, Building2, Star } from "lucide-react";
+import { FileText, MessageSquare, Mic, School, AlertTriangle, ChevronRight, Building2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, Empty, errMsg } from "@/components/teacher/classrooms";
@@ -13,7 +13,7 @@ import { LineChart, Donut, CalendarHeatmap, CompareBars } from "@/components/tea
 type Profile = {
   student: { email: string; name: string; profilePicture: string | null; joined: boolean; joinedAt: string | null };
   classrooms: { _id: string; name: string }[];
-  assignedClasses?: { _id: string; name: string; code: string; year: string; institution: string; isAdvisor: boolean; sections: string[] }[];
+  assignedClasses?: { _id: string; name: string; code: string; year: string; institution: string; sections: string[] }[];
   stats: { avgScore: number | null; vivasCompleted: number; vivasInProgress: number; chats: number; docs: number; lastActive: string | null; assignmentsDone: number; assignmentsTotal: number };
   trend: { date: string; score: number | null; doc: string }[];
   topics: { topic: string; doc: string; score: number; attempts: number }[];
@@ -200,7 +200,6 @@ export default function StudentProfilePage() {
                 className="font-label text-xs border border-rust/40 bg-rust/[0.06] px-2.5 py-1 inline-flex items-center gap-1.5 hover:border-rust hover:text-rust">
                 <Building2 size={12} className="text-rust" /> {c.name}
                 <span className="text-stone font-normal">· {c.institution}</span>
-                {c.isAdvisor && <Star size={11} className="text-[#2f6f6a]" aria-label="You advise this class" />}
               </Link>
             ))}
           </div>

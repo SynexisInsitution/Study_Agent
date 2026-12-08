@@ -13,11 +13,12 @@ type Role = { _id: string; key: string; name: string; description: string; permi
 type Member = { _id: string; email: string; userId: string | null; createdAt: string; roleId: { _id: string; name: string; key: string } };
 type Owner = { _id: string; name: string; email: string; profilePicture?: string };
 
-const ORDER: Record<string, number> = { owner: 0, admin: 1, faculty_advisor: 2, viewer: 3 };
+const ORDER: Record<string, number> = { owner: 0, admin: 1, hod: 2, faculty_advisor: 3, viewer: 4 };
 const DEFAULT_DESC: Record<string, string> = {
   owner: "Full control of the institution, including roles and billing.",
   admin: "Runs day-to-day operations. Can't change roles.",
-  faculty_advisor: "Maintains the classes they advise: rosters, students and stream.",
+  hod: "Sees their department's classes, usage, batches, students, and teachers.",
+  faculty_advisor: "Maintains the classes they advise: rosters, students, and usage.",
   viewer: "Read-only access to students, teachers and classes.",
 };
 

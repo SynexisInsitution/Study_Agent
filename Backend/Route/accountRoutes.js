@@ -69,12 +69,12 @@ router.get("/teacher/usage", requireRole("teacher", "institution_admin"), wrap(a
 
   const ws = currentWorkspace();
   if (ws) {
-    const batches = await Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }] })
-      .select("name code advisorId groupIds").lean();
+    const batches = await Batch.find({ institutionId: ws, archived: false, $or: [{ teacherIds: uid }, { "subjects.teacherId": uid }] })
+      .select("name code groupIds").lean();
     const groups = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) } }).select("members").lean();
     const gm = new Map(groups.map((g) => [String(g._id), g.members.map((m) => m.email)]));
     batches.forEach((b) => units.push({
-      id: String(b._id), name: b.name, kind: "batch", meta: b.advisorId === uid ? "advisor" : null,
+      id: String(b._id), name: b.name, kind: "batch", meta: null,
       emails: [...new Set(b.groupIds.flatMap((id) => gm.get(id) || []))],
     }));
   }
@@ -91,8 +91,8 @@ router.get("/me/workspaces", wrap(async (req, res) => {
   const roles = roleIds.length ? await AdminRole.find({ _id: { $in: roleIds } }).select("name").lean() : [];
   const roleName = new Map(roles.map((r) => [String(r._id), r.name]));
   const batchCounts = await Batch.aggregate([
-    { $match: { institutionId: { $in: insts.map((i) => i._id) }, archived: false, $or: [{ teacherIds: uid }, { advisorId: uid }] } },
-    { $group: { _id: "$institutionId", n: { $sum: 1 }, advises: { $sum: { $cond: [{ $eq: ["$advisorId", uid] }, 1, 0] } } } },
+    { $match: { institutionId: { $in: insts.map((i) => i._id) }, archived: false, $or: [{ teacherIds: uid }, { "subjects.teacherId": uid }] } },
+    { $group: { _id: "$institutionId", n: { $sum: 1 } } },
   ]);
   const bc = new Map(batchCounts.map((b) => [String(b._id), b]));
   res.json({

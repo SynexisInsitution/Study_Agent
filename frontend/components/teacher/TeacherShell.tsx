@@ -150,14 +150,13 @@ function usePanelData(filter: string, kinds: PanelKind[]) {
     api.get(src.url, { params: { page, limit: PANEL_LIMIT, ...(q ? { q } : {}) } })
       .then((r) => {
         const rawRows: Item[] = kind === "assigned"
-          ? ((r.data.batches || []) as Array<{ _id: string; name: string; studentCount?: number; isAdvisor?: boolean; teaching?: Array<{ classroomId: string; subject?: string | null }> }>).flatMap((b) => [
-              ...(b.isAdvisor ? [{ _id: `batch:${b._id}`, name: b.name, meta: "FA" }] : []),
-              ...(b.teaching || []).map((t) => ({
+          ? ((r.data.batches || []) as Array<{ _id: string; name: string; studentCount?: number; teaching?: Array<{ classroomId: string; subject?: string | null }> }>).flatMap((b) =>
+              (b.teaching || []).map((t) => ({
                 _id: `room:${t.classroomId}`,
                 name: t.subject ? `${b.name} · ${t.subject}` : b.name,
                 meta: `${b.studentCount ?? 0}`,
-              })),
-            ])
+              }))
+            )
           : (r.data[src.key] || []).map(src.map);
         setLists((L) => {
           const merged = appendPage(page, L[kind].list, rawRows);

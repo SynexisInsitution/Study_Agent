@@ -27,6 +27,11 @@ export const SYSTEM_ROLES = [
   { key: "owner", name: "Owner", permissions: PERMISSIONS },
   { key: "admin", name: "Admin", permissions: PERMISSIONS.filter((p) => p !== "roles.manage") },
   {
+    key: "hod",
+    name: "Head of Department",
+    permissions: ["dashboard.view", "departments.view", "students.view", "students.manage", "teachers.view", "batches.view", "batches.manage", "chat.use"],
+  },
+  {
     key: "faculty_advisor",
     name: "Faculty Advisor",
     permissions: ["dashboard.view", "students.view", "students.manage", "teachers.view", "batches.view", "chat.use"],
@@ -86,6 +91,7 @@ const departmentSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 120 },
     code: { type: String, trim: true, default: "", maxlength: 40 },
     durationYears: { type: Number, default: 4, min: 1, max: 6 },
+    hodId: { type: String, default: null },
     description: { type: String, default: "", maxlength: 500 },
   },
   { timestamps: true }

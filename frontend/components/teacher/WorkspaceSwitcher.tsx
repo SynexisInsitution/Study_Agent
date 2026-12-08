@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronsUpDown, Check, User, KeyRound, Star, Layers } from "lucide-react";
+import { ChevronsUpDown, Check, User, KeyRound, Layers } from "lucide-react";
 import api from "@/lib/axios/api";
 import { getWorkspace, switchWorkspace, WS_KEY } from "@/lib/workspace";
 
-type WS = { id: string; name: string; kind: "personal" | "institution" | "all"; role: string; classes?: number; advises?: number; logoUrl?: string; primaryColor?: string };
+type WS = { id: string; name: string; kind: "personal" | "institution" | "all"; role: string; classes?: number; logoUrl?: string; primaryColor?: string };
 
 const initials = (s: string) => s.split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || s[0];
 
@@ -66,7 +66,7 @@ export default function WorkspaceSwitcher({ mode = "teacher" }: { mode?: "teache
         <Badge ws={active} />
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold truncate">{active.name}</span>
-          <span className="block text-[11px] text-stone truncate">{mode === "student" ? active.role : active.kind === "personal" ? "Personal workspace" : `Teacher${active.advises ? " · advisor" : ""}`}</span>
+          <span className="block text-[11px] text-stone truncate">{mode === "student" ? active.role : active.kind === "personal" ? "Personal workspace" : "Teacher"}</span>
         </span>
         <ChevronsUpDown size={14} className="text-stone shrink-0" />
       </button>
@@ -84,7 +84,6 @@ export default function WorkspaceSwitcher({ mode = "teacher" }: { mode?: "teache
                   <span className={`block text-sm truncate ${on ? "text-rust font-medium" : ""}`}>{w.name}</span>
                   <span className="block text-[11px] text-stone truncate">
                     {mode === "student" ? (w.kind === "all" ? w.role : `${w.classes || 0} class${w.classes === 1 ? "" : "es"}`) : w.kind === "personal" ? "Your own classes" : `Teacher · ${w.classes || 0} class${w.classes === 1 ? "" : "es"}`}
-                    {w.advises ? <span className="inline-flex items-center gap-0.5 ml-1 text-[#2f6f6a]"><Star size={9} /> advisor</span> : null}
                   </span>
                 </span>
                 {on && <Check size={14} className="text-rust shrink-0" />}

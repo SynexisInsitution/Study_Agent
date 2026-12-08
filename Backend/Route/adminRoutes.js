@@ -54,7 +54,6 @@ async function ensureSeed(institutionId) {
       { ordered: false }
     ).catch(() => {});
   }
-  await AdminRole.deleteMany({ institutionId, key: "hod", scope: { $ne: "teacher" } }).catch(() => {});
   await Promise.all(
     SYSTEM_ROLES.filter((r) => roleKeys.has(r.key)).map((r) =>
       AdminRole.updateOne(
@@ -129,6 +128,10 @@ async function adminContext(req, res, next) {
     if (!institution || !role) return fail(res, 403, "You don't have access to the admin panel");
 
     const perms = new Set(role.permissions);
+    const isHodOnly = role.key === "hod";
+    const hodDeptIds = isHodOnly
+      ? (await Department.find({ institutionId: institution._id, hodId: uid }).select("_id").lean()).map((d) => String(d._id))
+      : [];
 
     req.dbUser = user;
     req.admin = {
@@ -137,6 +140,8 @@ async function adminContext(req, res, next) {
       role,
       perms,
       isAdvisorOnly: role.key === "faculty_advisor",
+      isHodOnly,
+      hodDeptIds,
     };
     next();
   } catch (err) {
@@ -661,7 +666,9 @@ router.get("/admin/students", can("students.view"), wrap(async (req, res) => {
   const groupQ = { ownerId: instOwner(iid), kind: "group" };
   if (scoped) groupQ._id = { $in: scoped };
   const [dir, groups, batches, depts] = await Promise.all([
-    InstitutionStudent.find({ institutionId: iid }).sort({ name: 1, email: 1 }).lean(),
+    InstitutionStudent.find(
+      req.admin.isHodOnly ? { institutionId: iid, departmentId: { $in: req.admin.hodDeptIds || [] } } : { institutionId: iid }
+    ).sort({ name: 1, email: 1 }).lean(),
     StudentGroup.find(groupQ).select("name members departmentId year").lean(),
     Batch.find({ ...batchScope(req), archived: false }).select("name groupIds departmentId").lean(),
     Department.find({ institutionId: iid }).select("name code durationYears").lean(),
@@ -735,6 +742,7 @@ router.get("/admin/groups", can("students.view"), wrap(async (req, res) => {
   const scoped = await scopedGroupIds(req);
   const q = { ownerId: instOwner(req.admin.institutionId), kind: "group" };
   if (scoped) q._id = { $in: scoped };
+  if (req.admin.isHodOnly) q.departmentId = { $in: req.admin.hodDeptIds || [] };
   const [groups, batches, depts] = await Promise.all([
     StudentGroup.find(q).sort({ name: 1 }).lean(),
     Batch.find({ institutionId: req.admin.institutionId }).select("name groupIds").lean(),
@@ -1386,40 +1394,36 @@ const scopeQ = (scope) => (scope === "teacher" ? "teacher" : { $ne: "teacher" })
 
 async function syncInstitutionalRoles(institutionId) {
   await ensureSeed(institutionId);
-  const [inst, batches, roles] = await Promise.all([
+  const [inst, depts, batches, roles] = await Promise.all([
     Institution.findById(institutionId).select("teachers admins").lean(),
+    Department.find({ institutionId }).select("hodId").lean(),
     Batch.find({ institutionId, archived: false, advisorId: { $ne: null } }).select("advisorId").lean(),
-    AdminRole.find({ institutionId }).select("_id key scope").lean(),
+    AdminRole.find({ institutionId, scope: { $ne: "teacher" } }).select("_id key").lean(),
   ]);
   if (!inst) return;
+  const hodSet = new Set(depts.map((d) => String(d.hodId || "")).filter(Boolean));
   const faSet = new Set(batches.map((b) => String(b.advisorId || "")).filter(Boolean));
-  const rByKey = Object.fromEntries(roles.map((r) => [`${r.scope || "admin"}:${r.key}`, r]));
-  const faAdminRole = rByKey["admin:faculty_advisor"];
-  const faTeacherRole = rByKey["teacher:faculty_advisor_teacher"];
-  const defTeacherRole = rByKey["teacher:teacher"];
-
-  const teachers = inst.teachers || [];
-  const tUpdates = [];
-  for (const t of teachers) {
-    const uid = String(t.userId);
-    const curRoleId = t.roleId ? String(t.roleId) : null;
-    if (faSet.has(uid) && faTeacherRole && (!curRoleId || curRoleId === String(defTeacherRole?._id))) {
-      tUpdates.push(Institution.updateOne({ _id: institutionId, "teachers.userId": uid }, { $set: { "teachers.$.roleId": String(faTeacherRole._id) } }));
-    }
-  }
-  if (tUpdates.length) await Promise.all(tUpdates);
+  const rByKey = Object.fromEntries(roles.map((r) => [r.key, r]));
+  const hodRole = rByKey.hod;
+  const faRole = rByKey.faculty_advisor;
 
   const adminOwners = new Set((inst.admins || []).map(String));
   const existingMembers = await AdminMember.find({ institutionId }).lean();
   const memberByEmail = new Map(existingMembers.map((m) => [m.email.toLowerCase(), m]));
   const mOps = [];
-  for (const t of teachers) {
+  for (const t of inst.teachers || []) {
     const uid = String(t.userId);
     if (adminOwners.has(uid) || !t.email) continue;
     const email = t.email.toLowerCase();
     const cur = memberByEmail.get(email);
-    if (faSet.has(uid) && faAdminRole && !cur) {
-      mOps.push(AdminMember.create({ institutionId, email, userId: uid, roleId: faAdminRole._id }).catch(() => {}));
+    if (hodSet.has(uid) && hodRole) {
+      if (!cur) {
+        mOps.push(AdminMember.create({ institutionId, email, userId: uid, roleId: hodRole._id }).catch(() => {}));
+      } else if (faRole && String(cur.roleId) === String(faRole._id)) {
+        mOps.push(AdminMember.updateOne({ _id: cur._id }, { $set: { roleId: hodRole._id, userId: uid } }));
+      }
+    } else if (faSet.has(uid) && faRole && !cur) {
+      mOps.push(AdminMember.create({ institutionId, email, userId: uid, roleId: faRole._id }).catch(() => {}));
     }
   }
   if (mOps.length) await Promise.all(mOps);
@@ -1593,6 +1597,89 @@ router.get("/admin/usage", can("dashboard.view"), wrap(async (req, res) => {
     { $count: "n" },
   ]);
   res.json({ success: true, ...usage, aiQuestions: aiQuestions[0]?.n || 0 });
+}));
+
+router.get("/admin/batches/:id/usage", can("batches.view"), wrap(async (req, res) => {
+  if (!isId(req.params.id)) return fail(res, 400, "Bad id");
+  const batch = await Batch.findOne({ _id: req.params.id, ...batchFilter(req) }).select("name advisorId teacherIds groupIds subjects").lean();
+  if (!batch) return fail(res, 404, "Class not found");
+  const { days, from, to } = rangeFrom(req.query.days);
+  const inst = req.admin.institution;
+  const teacherIds = [...new Set([...(batch.teacherIds || []), ...(batch.advisorId ? [batch.advisorId] : []), ...(batch.subjects || []).map((s) => s.teacherId).filter(Boolean)])];
+  const [groups, classrooms] = await Promise.all([
+    StudentGroup.find({ _id: { $in: batch.groupIds || [] } }).select("name members").lean(),
+    teacherIds.length ? StudentGroup.find(instClassroomsQuery(req, teacherIds, { batchId: String(batch._id) })).select("ownerId members").lean() : [],
+  ]);
+  const tName = new Map(inst.teachers.map((t) => [t.userId, t.name || t.email]));
+  const classEmails = [...new Set(groups.flatMap((g) => (g.members || []).map((m) => m.email)))];
+  const units = [
+    ...groups.map((g) => ({
+      id: String(g._id), name: g.name, kind: "group",
+      emails: (g.members || []).map((m) => m.email),
+    })),
+    ...teacherIds.map((id) => ({
+      id, name: tName.get(id) || "Teacher", kind: "teacher", teacherIds: [id],
+      emails: classrooms.some((c) => c.ownerId === id)
+        ? [...new Set(classrooms.filter((c) => c.ownerId === id).flatMap((c) => (c.members || []).map((m) => m.email)))]
+        : classEmails,
+    })),
+  ];
+  const usage = await computeUsage({ units, from, to, days, teacherIds, workspaceId: String(req.admin.institutionId) });
+  res.json({ success: true, ...usage });
+}));
+
+router.get("/admin/departments/:id/usage", can("departments.view"), wrap(async (req, res) => {
+  if (!isId(req.params.id)) return fail(res, 400, "Bad id");
+  const did = String(req.params.id);
+  if (req.admin.isHodOnly && !(req.admin.hodDeptIds || []).includes(did)) {
+    return fail(res, 403, "You can only view your own department");
+  }
+  const iid = req.admin.institutionId;
+  const dept = await Department.findOne({ _id: did, institutionId: iid }).lean();
+  if (!dept) return fail(res, 404, "Department not found");
+  const { days, from, to } = rangeFrom(req.query.days);
+  const inst = req.admin.institution;
+  const tName = new Map(inst.teachers.map((t) => [t.userId, t.name || t.email]));
+
+  const deptBatches = await StudentGroup.find({ ownerId: instOwner(iid), kind: "group", departmentId: did }).select("name members").lean();
+  const deptBatchIds = deptBatches.map((g) => String(g._id));
+  const linkedClasses = await Batch.find({
+    institutionId: iid,
+    archived: false,
+    $or: [
+      { departmentId: did },
+      ...(deptBatchIds.length ? [{ $or: [{ departmentId: null }, { departmentId: "" }], groupIds: { $in: deptBatchIds } }] : []),
+    ],
+  }).select("name advisorId teacherIds groupIds subjects").lean();
+
+  const extraGroupIds = [...new Set(linkedClasses.flatMap((c) => (c.groupIds || []).map(String)).filter((gid) => !deptBatchIds.includes(gid)))];
+  const extraGroups = extraGroupIds.length ? await StudentGroup.find({ _id: { $in: extraGroupIds } }).select("name members").lean() : [];
+  const gm = new Map([...deptBatches, ...extraGroups].map((g) => [String(g._id), (g.members || []).map((m) => m.email)]));
+
+  const teacherIds = [...new Set([
+    ...inst.teachers.filter((t) => String(t.departmentId || "") === did).map((t) => String(t.userId)),
+    ...linkedClasses.flatMap((c) => [c.advisorId, ...(c.teacherIds || []), ...(c.subjects || []).map((s) => s.teacherId)].filter(Boolean).map(String)),
+  ])];
+  const classrooms = teacherIds.length
+    ? await StudentGroup.find(instClassroomsQuery(req, teacherIds)).select("ownerId members batchId").lean()
+    : [];
+
+  const units = [
+    ...linkedClasses.map((c) => ({
+      id: String(c._id), name: c.name, kind: "batch", meta: tName.get(c.advisorId) || null,
+      emails: [...new Set((c.groupIds || []).flatMap((gid) => gm.get(String(gid)) || []))],
+    })),
+    ...deptBatches.map((g) => ({
+      id: String(g._id), name: g.name, kind: "group",
+      emails: (g.members || []).map((m) => m.email),
+    })),
+    ...teacherIds.map((id) => ({
+      id, name: tName.get(id) || "Teacher", kind: "teacher", teacherIds: [id],
+      emails: [...new Set(classrooms.filter((c) => c.ownerId === id).flatMap((c) => (c.members || []).map((m) => m.email)))],
+    })),
+  ];
+  const usage = await computeUsage({ units, from, to, days, teacherIds, workspaceId: String(iid) });
+  res.json({ success: true, ...usage });
 }));
 
 /* ---------------- Ask Synexis (admin AI assistant) ---------------- */
@@ -1825,25 +1912,32 @@ router.post("/admin/channels/:id/messages", can("chat.use"), wrap(async (req, re
 
 router.get("/admin/departments", can("departments.view"), wrap(async (req, res) => {
   const iid = req.admin.institutionId;
+  const deptQ = { institutionId: iid };
+  if (req.admin.isHodOnly) deptQ._id = { $in: req.admin.hodDeptIds || [] };
   const [depts, batches, groups, dirStudents] = await Promise.all([
-    Department.find({ institutionId: iid }).sort({ name: 1 }).lean(),
+    Department.find(deptQ).sort({ name: 1 }).lean(),
     Batch.find({ institutionId: iid, archived: false }).select("departmentId groupIds").lean(),
     StudentGroup.find({ ownerId: instOwner(iid), kind: "group" }).select("departmentId year members").lean(),
     InstitutionStudent.find({ institutionId: iid }).select("email departmentId year").lean(),
   ]);
   const teachers = req.admin.institution.teachers || [];
+  const tName = new Map(teachers.map((t) => [t.userId, t.name || t.email]));
 
+  const groupById = new Map(groups.map((g) => [String(g._id), g]));
   const out = depts.map((d) => {
     const did = String(d._id);
-    const dTeachers = teachers.filter((t) => String(t.departmentId || "") === did);
+    const dTeachers = teachers.filter((t) => String(t.departmentId || "") === did || String(d.hodId || "") === t.userId);
     const dGroups = groups.filter((g) => String(g.departmentId || "") === did);
     const dBatches = batches.filter((b) => String(b.departmentId || "") === did);
+    const dClassGroupIds = new Set(dBatches.flatMap((b) => (b.groupIds || []).map(String)));
     const studentEmails = new Set([
       ...dirStudents.filter((s) => String(s.departmentId || "") === did).map((s) => s.email),
       ...dGroups.flatMap((g) => g.members.map((m) => m.email)),
+      ...[...dClassGroupIds].flatMap((gid) => (groupById.get(gid)?.members || []).map((m) => m.email)),
     ]);
     return {
       ...d,
+      hodName: d.hodId ? tName.get(String(d.hodId)) || null : null,
       teacherCount: dTeachers.length,
       batchCount: dGroups.length,
       classCount: dBatches.length,
@@ -1854,16 +1948,26 @@ router.get("/admin/departments", can("departments.view"), wrap(async (req, res) 
 }));
 
 router.post("/admin/departments", can("departments.manage"), wrap(async (req, res) => {
-  const { name, code = "", durationYears = 4, description = "" } = req.body || {};
+  const { name, code = "", durationYears = 4, hodId = null, description = "" } = req.body || {};
   if (!String(name || "").trim()) return fail(res, 400, "Department name is required");
+  const valid = teacherSet(req);
+  if (hodId && !valid.has(hodId)) return fail(res, 400, "HOD must be a teacher in this institution");
   const dur = Math.min(6, Math.max(1, Number(durationYears) || 4));
   const dept = await Department.create({
     institutionId: req.admin.institutionId,
     name: String(name).trim(),
     code: String(code || "").trim(),
     durationYears: dur,
+    hodId: hodId || null,
     description: String(description || "").trim(),
   });
+  if (hodId) {
+    await Institution.updateOne(
+      { _id: req.admin.institutionId, "teachers.userId": hodId },
+      { $set: { "teachers.$.departmentId": String(dept._id) } }
+    );
+  }
+  await syncInstitutionalRoles(req.admin.institutionId);
   res.status(201).json({ success: true, department: dept });
 }));
 
@@ -1872,10 +1976,22 @@ router.patch("/admin/departments/:id", can("departments.manage"), wrap(async (re
   const dept = await Department.findOne({ _id: req.params.id, institutionId: req.admin.institutionId });
   if (!dept) return fail(res, 404, "Department not found");
   const b = req.body || {};
+  const valid = teacherSet(req);
   if ("name" in b && String(b.name || "").trim()) dept.name = String(b.name).trim();
   if ("code" in b) dept.code = String(b.code || "").trim();
   if ("description" in b) dept.description = String(b.description || "").trim();
   if ("durationYears" in b) dept.durationYears = Math.min(6, Math.max(1, Number(b.durationYears) || 4));
+  if ("hodId" in b) {
+    if (b.hodId && !valid.has(b.hodId)) return fail(res, 400, "HOD must be a teacher in this institution");
+    dept.hodId = b.hodId || null;
+    if (b.hodId) {
+      await Institution.updateOne(
+        { _id: req.admin.institutionId, "teachers.userId": b.hodId },
+        { $set: { "teachers.$.departmentId": String(dept._id) } }
+      );
+    }
+    await syncInstitutionalRoles(req.admin.institutionId);
+  }
   await dept.save();
   res.json({ success: true, department: dept });
 }));
@@ -1897,6 +2013,9 @@ router.delete("/admin/departments/:id", can("departments.manage"), wrap(async (r
 router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async (req, res) => {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
   const did = String(req.params.id);
+  if (req.admin.isHodOnly && !(req.admin.hodDeptIds || []).includes(did)) {
+    return fail(res, 403, "You can only view your own department");
+  }
   const iid = req.admin.institutionId;
   const dept = await Department.findOne({ _id: did, institutionId: iid }).lean();
   if (!dept) return fail(res, 404, "Department not found");
@@ -1912,12 +2031,20 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
 
   const deptBatchIds = new Set(deptBatches.map((g) => String(g._id)));
   const deptClassIds = deptClasses.map((c) => String(c._id));
-  // Also include classes linked to any batch of this department
+  // Include classes directly in this department OR un-departmented classes linked to a batch of this department
   const linkedClasses = await Batch.find({
     institutionId: iid,
     archived: false,
-    $or: [{ departmentId: did }, ...(deptBatchIds.size ? [{ groupIds: { $in: [...deptBatchIds] } }] : [])],
+    $or: [
+      { departmentId: did },
+      ...(deptBatchIds.size ? [{ $or: [{ departmentId: null }, { departmentId: "" }], groupIds: { $in: [...deptBatchIds] } }] : []),
+    ],
   }).select("name code year advisorId teacherIds groupIds subjects").lean();
+
+  const extraGroupIds = [...new Set(linkedClasses.flatMap((c) => (c.groupIds || []).map(String)).filter((gid) => !deptBatchIds.has(gid)))];
+  const extraGroups = extraGroupIds.length
+    ? await StudentGroup.find({ _id: { $in: extraGroupIds } }).select("name members year").lean()
+    : [];
 
   const allClassIds = [...new Set([...deptClassIds, ...linkedClasses.map((c) => String(c._id))])];
   const deptClassrooms = allClassIds.length
@@ -1971,7 +2098,8 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
       });
     }
   }
-  for (const g of deptBatches) {
+  for (const g of [...deptBatches, ...extraGroups]) {
+    const isDeptBatch = deptBatchIds.has(String(g._id));
     for (const m of g.members || []) {
       const dir = dirByEmail.get(m.email);
       const cur = studentMap.get(m.email) || {
@@ -1983,24 +2111,25 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
         batches: [],
       };
       if (!cur.year && g.year) cur.year = g.year;
-      cur.batches.push({ _id: String(g._id), name: g.name, year: g.year || null });
+      if (isDeptBatch) cur.batches.push({ _id: String(g._id), name: g.name, year: g.year || null });
       studentMap.set(m.email, cur);
     }
   }
 
   const students = [...studentMap.values()].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
   const teachers = teachersAll
-    .filter((t) => String(t.departmentId || "") === did)
+    .filter((t) => String(t.departmentId || "") === did || String(dept.hodId || "") === t.userId)
     .map((t) => ({
       userId: t.userId,
       name: t.name || t.email,
       email: t.email,
+      isHod: String(dept.hodId || "") === t.userId,
       joinedAt: t.joinedAt,
     }));
 
   res.json({
     success: true,
-    department: dept,
+    department: { ...dept, hodName: dept.hodId ? tName.get(String(dept.hodId)) || null : null },
     students,
     batches: deptBatches.map((g) => ({ _id: g._id, name: g.name, year: g.year || null, memberCount: (g.members || []).length })),
     classes: linkedClasses.map((c) => {
@@ -2015,6 +2144,7 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
         advisorName: c.advisorId ? tName.get(String(c.advisorId)) || null : null,
         teacherCount: (c.teacherIds || []).length,
         totalCredits,
+        groupIds: (c.groupIds || []).map(String),
       };
     }),
     teachers,

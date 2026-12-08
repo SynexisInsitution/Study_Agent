@@ -15,7 +15,11 @@ import { Batch, InstitutionStudent, instOwner } from "../models/adminConfig.js";
 export const tenant = (req) => ({ institutionId: req.admin.institutionId });
 
 export const batchFilter = (req) =>
-  req.admin.isAdvisorOnly ? { ...tenant(req), advisorId: String(req.dbUser._id) } : tenant(req);
+  req.admin.isAdvisorOnly
+    ? { ...tenant(req), advisorId: String(req.dbUser._id) }
+    : req.admin.isHodOnly
+      ? { ...tenant(req), departmentId: { $in: req.admin.hodDeptIds || [] } }
+      : tenant(req);
 
 export const institutionTeacherIds = (req) => req.admin.institution.teachers.map((t) => t.userId);
 
@@ -28,6 +32,18 @@ export async function canSeeStudent(req, email) {
   if (req.admin.isAdvisorOnly) {
     const ids = (await advisorBatches(req)).flatMap((b) => b.groupIds);
     return !!(await StudentGroup.exists({ _id: { $in: ids }, "members.email": email }));
+  }
+  if (req.admin.isHodOnly) {
+    const dids = req.admin.hodDeptIds || [];
+    if (!dids.length) return false;
+    if (await InstitutionStudent.exists({ ...tenant(req), email, departmentId: { $in: dids } })) return true;
+    const ids = (await advisorBatches(req)).flatMap((b) => b.groupIds);
+    return !!(await StudentGroup.exists({
+      $or: [
+        { ownerId: instOwner(req.admin.institutionId), kind: "group", departmentId: { $in: dids }, "members.email": email },
+        ...(ids.length ? [{ _id: { $in: ids }, "members.email": email }] : []),
+      ],
+    }));
   }
   if (await InstitutionStudent.exists({ ...tenant(req), email })) return true;
   return !!(await StudentGroup.exists({

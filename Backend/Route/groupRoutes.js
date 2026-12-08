@@ -70,7 +70,7 @@ async function hodBatchQuery(userId) {
     Batch.find({
       institutionId: ws,
       archived: false,
-      $or: [{ teacherIds: uid }, { advisorId: uid }, { "subjects.teacherId": uid }],
+      $or: [{ teacherIds: uid }, { "subjects.teacherId": uid }],
     }).select("groupIds").lean(),
   ]);
   const isAdmin = (inst?.admins || []).map(String).includes(uid);
