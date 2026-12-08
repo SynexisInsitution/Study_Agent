@@ -235,8 +235,8 @@ export function TeachersTab({ b, teachers, full, patch }: {
                 {subjects.map((s, i) => (
                   <tr key={s._id || i} className="hover:bg-paper/50">
                     <td className="px-5 py-3">
-                      {s.teacherId ? (
-                        <Link href={`/teachers/${s.teacherId}`} className="font-medium hover:text-brand hover:underline">{s.subject}</Link>
+                      {s._id ? (
+                        <Link href={`/batches/${b._id}/courses/${s._id}`} className="font-medium hover:text-brand hover:underline">{s.subject}</Link>
                       ) : (
                         <span className="font-medium">{s.subject}</span>
                       )}

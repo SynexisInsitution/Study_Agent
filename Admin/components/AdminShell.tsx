@@ -58,7 +58,10 @@ const SECTIONS: Section[] = [
   {
     id: "batches", label: "Classes", Icon: Layers, base: ["/batches"], perm: "batches.view",
     action: { label: "New class", href: "/batches?new=1", perm: "batches.manage" },
-    links: [{ label: "All classes", href: "/batches" }],
+    links: [
+      { label: "All classes", href: "/batches" },
+      { label: "All courses", href: "/batches/courses" },
+    ],
     dynamic: [{
       title: "Your classes", url: "/api/admin/batches", href: (id) => `/batches/${id}`,
       map: (d) => asArr(d.batches).map((b) => ({ _id: String(b._id), name: String(b.name), meta: String(b.studentCount ?? "") })),

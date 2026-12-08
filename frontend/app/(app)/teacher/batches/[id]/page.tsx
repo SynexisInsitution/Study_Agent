@@ -9,7 +9,7 @@ import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, Empty, input } from "@/components/teacher/classrooms";
 
 type Student = { email: string; name: string; vivas: number; avg: number | null; best: number | null; last: number | null; lastAt: string | null; weakTopics: string[]; groups: string[]; bySubject: Record<string, number> };
-type Subj = { _id: string; subject: string; subjectCode: string; teacher: string; teacherId?: string; credits: number | null; hoursPerWeek: number | null; startDate: string | null; endDate: string | null; vivas: number; attempted: number; avg: number | null; weakTopics: string[] };
+type Subj = { _id: string; classroomId?: string | null; subject: string; subjectCode: string; teacher: string; teacherId?: string; credits: number | null; hoursPerWeek: number | null; startDate: string | null; endDate: string | null; vivas: number; attempted: number; avg: number | null; weakTopics: string[] };
 type Data = {
   batch: { _id: string; name: string; code: string; year: string; isAdvisor: boolean };
   groups: { _id: string; name: string; members: number }[];
@@ -93,8 +93,8 @@ export default function TeacherBatchPage() {
                   {d.subjects.map((x) => (
                     <tr key={x._id}>
                       <td className="px-5 py-3">
-                        {x.teacherId ? (
-                          <Link href={`/teacher/teachers/${x.teacherId}`} className="font-medium text-char hover:text-rust hover:underline">
+                        {x.classroomId ? (
+                          <Link href={`/teacher/classrooms/${x.classroomId}`} className="font-medium text-char hover:text-rust hover:underline">
                             {x.subject}
                           </Link>
                         ) : (

@@ -390,12 +390,14 @@ export async function subjectBreakdown(batch, people, withSessions = false) {
   const sessions = emails.length ? await EvaluationSession.find({ userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
     .select("userEmail totalScore maxScore completedAt fileId report.weakTopics").sort({ completedAt: -1 }).limit(5000).lean() : [];
   const fileIds = [...new Set(sessions.map((x) => String(x.fileId)))].filter(isId);
-  const [subOf, files, tUsers] = await Promise.all([
+  const [subOf, files, tUsers, rooms] = await Promise.all([
     subjectOfFiles(batch, fileIds),
     withSessions ? UserFile.find({ _id: { $in: fileIds } }).select("fileName").lean() : [],
     User.find({ _id: { $in: subjects.map((x) => x.teacherId).filter(isId) } }).select("name email").lean(),
+    StudentGroup.find({ batchId: String(batch._id), kind: { $ne: "group" }, archived: { $ne: true } }).select("_id subjectId ownerId").lean(),
   ]);
   const tName = new Map(tUsers.map((u) => [String(u._id), u.name || u.email]));
+  const roomBySub = new Map(rooms.filter((r) => r.subjectId).map((r) => [String(r.subjectId), String(r._id)]));
   const fName = new Map(files.map((f) => [String(f._id), f.fileName]));
   const agg = new Map(subjects.map((x) => [String(x._id), { sum: 0, n: 0, students: new Set(), weak: {} }]));
   const perStudent = new Map();
@@ -417,7 +419,7 @@ export async function subjectBreakdown(batch, people, withSessions = false) {
     subjects: subjects.map((x) => {
       const a = agg.get(String(x._id));
       return {
-        _id: String(x._id), subject: x.subject, subjectCode: x.subjectCode || "", teacher: tName.get(x.teacherId) || "", teacherId: x.teacherId,
+        _id: String(x._id), classroomId: roomBySub.get(String(x._id)) || null, subject: x.subject, subjectCode: x.subjectCode || "", teacher: tName.get(x.teacherId) || "", teacherId: x.teacherId,
         credits: x.credits ?? null, hoursPerWeek: x.hoursPerWeek ?? null, startDate: x.startDate || null, endDate: x.endDate || null,
         vivas: a.n, attempted: a.students.size, avg: a.n ? Math.round(a.sum / a.n) : null,
         weakTopics: Object.entries(a.weak).sort((p, q) => q[1] - p[1]).slice(0, 3).map(([t]) => t),

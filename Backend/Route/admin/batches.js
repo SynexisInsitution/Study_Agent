@@ -147,6 +147,71 @@ router.get("/admin/batches/:id/performance", can("batches.view"), wrap(async (re
   res.json({ success: true, ...perf, subjects: bySub.subjects });
 }));
 
+router.get("/admin/batches/:id/courses/:subjectId", can("batches.view"), wrap(async (req, res) => {
+  if (!isId(req.params.id)) return fail(res, 400, "Bad id");
+  const batch = await Batch.findOne({ ...(await resolveBatchScope(req)), _id: req.params.id }).select("-students").lean();
+  if (!batch) return fail(res, 404, "Batch not found");
+  const subj = (batch.subjects || []).find((s) => String(s._id) === String(req.params.subjectId));
+  if (!subj) return fail(res, 404, "Course not found");
+
+  const tMeta = (req.admin.institution.teachers || []).find((t) => String(t.userId) === String(subj.teacherId || ""));
+  const [groups, room] = await Promise.all([
+    StudentGroup.find({ _id: { $in: batch.groupIds || [] } }).select("name members").lean(),
+    StudentGroup.findOne({ batchId: String(batch._id), subjectId: String(subj._id), kind: { $ne: "group" }, archived: { $ne: true } }).select("_id name").lean(),
+  ]);
+  const stuMap = new Map();
+  groups.forEach((g) => (g.members || []).forEach((m) => !stuMap.has(m.email) && stuMap.set(m.email, { name: m.name || "", email: m.email })));
+  const emails = [...stuMap.keys()];
+  const roomId = room ? String(room._id) : null;
+
+  const docAssigns = roomId ? await ClassDocAssignment.find({ groupId: roomId }).lean() : [];
+  const docFileIds = [...new Set(docAssigns.map((a) => String(a.fileId)).filter(isId))];
+  const [docs, vivas, sessions] = await Promise.all([
+    docFileIds.length ? UserFile.find({ _id: { $in: docFileIds } }).select("fileName uploadedAt").lean() : [],
+    roomId
+      ? VivaAssignment.find({ workspaceId: String(req.admin.institutionId), groupIds: roomId }).select("title fileId dueAt createdAt").sort({ createdAt: -1 }).lean()
+      : [],
+    docFileIds.length && emails.length
+      ? EvaluationSession.find({ fileId: { $in: docFileIds }, userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
+          .select("userEmail fileId totalScore maxScore completedAt").sort({ completedAt: -1 }).lean()
+      : [],
+  ]);
+
+  const byEmail = new Map(emails.map((e) => [e, { email: e, name: stuMap.get(e)?.name || "", vivas: 0, sum: 0, lastAt: null }]));
+  for (const s of sessions) {
+    const r = byEmail.get(s.userEmail);
+    if (!r) continue;
+    r.vivas++;
+    r.sum += Math.round((s.totalScore / s.maxScore) * 100);
+    if (!r.lastAt) r.lastAt = s.completedAt;
+  }
+  const students = [...byEmail.values()].map((r) => ({
+    email: r.email, name: r.name, vivas: r.vivas, avg: r.vivas ? Math.round(r.sum / r.vivas) : null, lastAt: r.lastAt,
+  }));
+  const scored = students.filter((s) => s.avg !== null);
+
+  res.json({
+    success: true,
+    batch: { _id: batch._id, name: batch.name, code: batch.code, year: batch.year },
+    course: {
+      _id: subj._id, subject: subj.subject, subjectCode: subj.subjectCode || "",
+      credits: subj.credits ?? null, hoursPerWeek: subj.hoursPerWeek ?? null,
+      startDate: subj.startDate || null, endDate: subj.endDate || null,
+      teacherId: subj.teacherId || null, teacherName: tMeta ? (tMeta.name || tMeta.email) : null,
+      classroomId: roomId,
+    },
+    summary: {
+      students: emails.length,
+      docs: docs.length,
+      vivas: sessions.length,
+      avg: scored.length ? Math.round(scored.reduce((a, b) => a + b.avg, 0) / scored.length) : null,
+    },
+    docs: docs.map((d) => ({ _id: d._id, fileName: d.fileName, uploadedAt: d.uploadedAt })),
+    vivas,
+    students,
+  });
+}));
+
 /* ---------------- Batch stream (announcements only) ---------------- */
 
 async function streamBatch(req, res) {

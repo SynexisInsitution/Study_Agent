@@ -11,7 +11,7 @@ import { classroomApi, type ClassroomSummary, PageHeader, Empty, btn, input, err
 import { useTeacherPolicy } from "@/lib/teacherPolicy";
 
 export default function ClassroomsPage() {
-  const { can } = useTeacherPolicy();
+  const { can, independent } = useTeacherPolicy();
   const [q, setQ] = useState("");
   // debounce search so we don't hit the API on every keystroke
   const [qDebounced, setQDebounced] = useState("");
@@ -48,9 +48,9 @@ export default function ClassroomsPage() {
     <div className="w-full px-5 lg:px-7 py-5 space-y-5">
       {dialog}
       <PageHeader
-        crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Classrooms" }]}
-        title="All classrooms"
-        sub={totals ? `${totals.classrooms + assigned} classrooms${assigned ? ` (${assigned} assigned)` : ""} · ${totals.students} students in your own` : undefined}
+        crumbs={[{ label: "Teacher", href: "/teacher" }, { label: independent ? "Classrooms" : "Classes & courses" }]}
+        title={independent ? "All classrooms" : "Classes & courses"}
+        sub={totals ? `${totals.classrooms + assigned} ${independent ? "classrooms" : "assigned"}${independent && assigned ? ` (${assigned} assigned)` : ""} · ${totals.students} students in your own` : undefined}
         actions={<>
           <Link href="/teacher/classrooms/archived" className={btn.ghost}><Archive size={15} /> Archived</Link>
           {can("classrooms.create") && <Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link>}

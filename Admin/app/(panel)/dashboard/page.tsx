@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Users, GraduationCap, Layers, Mail, AlertTriangle, UsersRound } from "lucide-react";
+import { Users, GraduationCap, Layers, Mail, AlertTriangle, BookOpen } from "lucide-react";
 import { useAdmin, useGet, useTeachers } from "@/lib/admin";
 import { Card, PageHeader, Spinner, ErrorNote, Badge, Stat } from "@/components/ui";
 
 type Overview = {
-  stats: { teachers: number; students: number; groups: number; batches: number; pendingInvites: number; admins: number; batchesWithoutAdvisor: number };
+  stats: { teachers: number; students: number; groups: number; courses?: number; batches: number; pendingInvites: number; admins: number; batchesWithoutAdvisor: number };
   recentBatches: { _id: string; name: string; groups: number; teachers: number; advisorId: string | null }[];
 };
 
@@ -22,7 +22,7 @@ export default function Dashboard() {
 
   const tiles = [
     { label: "Students", value: s.students, icon: GraduationCap, href: "/students" },
-    { label: "Batches", value: s.groups, icon: UsersRound, href: "/students/groups" },
+    { label: "Courses", value: s.courses ?? 0, icon: BookOpen, href: "/batches/courses" },
     { label: "Classes", value: s.batches, icon: Layers, href: "/batches" },
     { label: "Teachers", value: s.teachers, icon: Users, href: "/teachers" },
     { label: "Pending invites", value: s.pendingInvites, icon: Mail, href: "/teachers" },

@@ -1,35 +1,11 @@
 import express from "express";
-import mongoose from "mongoose";
-import User from "../../models/user.js";
 import StudentGroup from "../../models/studentGroup.js";
-import { Institution, TeacherInvite } from "../../models/institution.js";
+import {  TeacherInvite } from "../../models/institution.js";
 import {
-  PERMISSIONS, SYSTEM_ROLES, DEFAULT_TEMPLATES,
-  AdminRole, AdminMember, Batch, Department, InstitutionSettings, AdminChannel, AdminMessage, InstitutionStudent, instOwner,
-  JoinRequest, BatchAnnouncement, TEACHER_PERMISSIONS, TeacherCode, AdminAiChat,
+ AdminMember, Batch, InstitutionSettings, InstitutionStudent, instOwner,
 } from "../../models/adminConfig.js";
-import ClassDocAssignment from "../../models/classDocAssignment.js";
-import { invalidateUserCache, requireRole } from "../../middleware/requireRole.js";
-import { hashToken, newToken, INVITE_TTL_DAYS } from "../../services/inviteService.js";
-import { sendTeacherInviteEmail } from "../../services/emailService.js";
-import { getTeacherPolicy, invalidateTeacherPolicy, seedTeacherRoles } from "../../services/teacherPolicy.js";
-import { computeUsage, rangeFrom } from "../../services/usageService.js";
-import { currentWorkspace, invalidateWorkspaceCache } from "../../services/workspaceContext.js";
-import { syncAssignedClassrooms, subjectOfFiles } from "../../services/assignedClasses.js";
-import EvaluationSession from "../../evaluation/evaluationSession.js";
-import ChatSession from "../../models/chatSession.js";
-import UserFile from "../../models/userFile.js";
-import { model as aiModel } from "../chat/chatbotGraph.js";
-import { lfConfig } from "../../services/langfuse.js";
-import { HumanMessage, AIMessage, SystemMessage } from "@langchain/core/messages";
-import VivaAssignment from "../../evaluation/vivaAssignment.js";
-import { Homework, HomeworkSubmission } from "../../models/homework.js";
-import { tenant, batchFilter, institutionTeacherIds, canSeeStudent, canSeeTeacher } from "../../services/adminScope.js";
-import {
-  fail, wrap, isId, EMAIL_RE, ensureSeed, adminContext, can, batchScope, instClassroomsQuery,
-  scopedTeacherSet, cleanStudents, addToDirectory, scopedGroupIds, hodScopeData, resolveBatchScope,
-  teacherSet, validGroupIds, withGroups, pct, mean, batchEmails, batchPerformance, subjectBreakdown,
-  syncInstitutionalRoles,
+import { wrap, can, batchScope, 
+  scopedTeacherSet, hodScopeData,
 } from "./shared.js";
 
 const router = express.Router();
@@ -88,6 +64,7 @@ router.get("/admin/overview", can("dashboard.view"), wrap(async (req, res) => {
       teachers: allowedTeachers ? allowedTeachers.size : institution.teachers.length,
       students,
       groups,
+      courses: batches.reduce((sum, b) => sum + (b.subjects?.length || 0), 0),
       batches: batches.length,
       pendingInvites,
       admins: adminCount + institution.admins.length,

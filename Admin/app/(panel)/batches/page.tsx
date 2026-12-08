@@ -83,7 +83,17 @@ export default function BatchesPage() {
                   {b.year && <span className="text-xs text-stone">{b.year}</span>}
                   {b.departmentName && <Badge tone="brand">{b.departmentName}</Badge>}
                 </div>
-                <p className="text-sm text-stone mt-3">{b.groups.length} groups · {b.studentCount} students · {b.teacherIds.length} teachers</p>
+                <p className="text-sm text-stone mt-3">
+                  {b.groups.length} groups · {b.studentCount} students · {b.teacherIds.length} teachers · {b.subjects?.length || 0} courses
+                </p>
+                {!!b.subjects?.length && (
+                  <div className="flex flex-wrap gap-1 mt-2">
+                    {b.subjects.slice(0, 4).map((s, idx) => (
+                      <Badge key={s._id || `${s.subject}-${idx}`}>{s.subjectCode ? `${s.subjectCode} · ` : ""}{s.subject}</Badge>
+                    ))}
+                    {b.subjects.length > 4 && <Badge>+{b.subjects.length - 4}</Badge>}
+                  </div>
+                )}
                 <p className="text-xs mt-2">
                   {b.advisorId ? <>Advisor: <span className="font-medium">{nameOf(b.advisorId)}</span></> : <Badge tone="warn">No advisor</Badge>}
                 </p>
