@@ -6,6 +6,7 @@ import { Mic, MicOff, Volume2, Loader2, RotateCcw, Check, Maximize, AlertTriangl
 import { useLiveViva } from "../hooks/useLiveViva";
 import { fetchSession } from "../services";
 import type { VivaSession } from "../types";
+import { StreamCheckCard, type StreamCheckHandle } from "./StreamCheckCard";
 
 const PHASE_LABEL: Record<string, string> = {
   connecting: "Connecting…",
@@ -24,6 +25,8 @@ export function LiveVivaScreen({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const boxRef = useRef<HTMLDivElement>(null);
   const camRef = useRef<HTMLVideoElement>(null);
+  const streamCheckRef = useRef<StreamCheckHandle>(null);
+  const [streamReady, setStreamReady] = useState(false);
   const v = useLiveViva(sessionId);
   const [info, setInfo] = useState<VivaSession | null>(null);
   useEffect(() => { fetchSession(sessionId).then(setInfo).catch(() => {}); }, [sessionId]);
@@ -161,8 +164,16 @@ export function LiveVivaScreen({ sessionId }: { sessionId: string }) {
                 <li>• The test runs in <b>full screen</b> with live camera monitoring. If you leave for over <b>2 minutes</b>, the viva auto-completes.</li>
                 <li>• Use headphones if you can, and sit somewhere quiet.</li>
               </ul>
+              <StreamCheckCard ref={streamCheckRef} onStatusChange={setStreamReady} />
               {v.error && <p className="text-red-400 text-sm mb-4">{v.error}</p>}
-              <button onClick={() => v.begin(boxRef.current)} className="px-8 py-3 rounded-xl bg-teal-600 hover:bg-teal-500 font-semibold inline-flex items-center gap-2">
+              <button
+                onClick={() => {
+                  streamCheckRef.current?.stop();
+                  v.begin(boxRef.current);
+                }}
+                disabled={!streamReady}
+                className="px-8 py-3 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-45 disabled:cursor-not-allowed font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
                 <Maximize size={18} /> Enter full screen &amp; start
               </button>
             </div>
