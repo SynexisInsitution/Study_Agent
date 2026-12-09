@@ -29,8 +29,9 @@ import {
   fail, wrap, isId, EMAIL_RE, ensureSeed, adminContext, can, batchScope, instClassroomsQuery,
   scopedTeacherSet, cleanStudents, addToDirectory, scopedGroupIds, hodScopeData, resolveBatchScope,
   teacherSet, validGroupIds, withGroups, pct, mean, batchEmails, batchPerformance, subjectBreakdown,
-  syncInstitutionalRoles,
+  syncInstitutionalRoles, resyncGroupClassrooms,
 } from "./shared.js";
+import { addTeacherToInstitution } from "../../services/institutionMembership.js";
 
 const router = express.Router();
 
@@ -164,6 +165,8 @@ router.post("/admin/students/remove", can("students.manage"), wrap(async (req, r
   if (req.admin.isAdvisorOnly) return fail(res, 403, "Your role can't do this");
   let emails = (req.body?.emails || []).map((e) => String(e).toLowerCase());
   const iid = req.admin.institutionId;
+  // Suggested by Claude: groups these students sit in, so their classrooms' rosters get refreshed
+  const touched = (await StudentGroup.find({ ownerId: instOwner(iid), kind: "group", "members.email": { $in: emails } }).select("_id").lean()).map((g) => String(g._id));
   if (req.admin.isHodOnly) {
     const allowed = await Promise.all(emails.map(async (em) => ((await canSeeStudent(req, em)) ? em : null)));
     emails = allowed.filter(Boolean);
@@ -171,10 +174,12 @@ router.post("/admin/students/remove", can("students.manage"), wrap(async (req, r
     const { groupIds } = await hodScopeData(req);
     await InstitutionStudent.deleteMany({ institutionId: iid, email: { $in: emails } });
     if (groupIds.length) await StudentGroup.updateMany({ ownerId: instOwner(iid), _id: { $in: groupIds } }, { $pull: { members: { email: { $in: emails } } } });
+    await resyncGroupClassrooms(iid, touched.filter((g) => groupIds.includes(g)));
     return res.json({ success: true });
   }
   await InstitutionStudent.deleteMany({ institutionId: iid, email: { $in: emails } });
   await StudentGroup.updateMany({ ownerId: instOwner(iid) }, { $pull: { members: { email: { $in: emails } } } });
+  await resyncGroupClassrooms(iid, touched);
   res.json({ success: true });
 }));
 
@@ -268,6 +273,7 @@ router.patch("/admin/groups/:id", can("students.manage"), wrap(async (req, res) 
     g.members = next.map(({ name, email }) => ({ name, email, joinedAt: old.get(email) || null }));
   }
   await g.save();
+  if (next !== current) await resyncGroupClassrooms(req.admin.institutionId, [String(g._id)]); // Suggested by Claude: keep teacher classroom rosters in step
   res.json({ success: true, group: g });
 }));
 
@@ -275,8 +281,12 @@ router.delete("/admin/groups/:id", can("students.manage"), wrap(async (req, res)
   if (req.admin.isAdvisorOnly) return fail(res, 403, "Your role can't do this");
   const g = await loadGroup(req, res);
   if (!g) return;
+  // Suggested by Claude: teachers of classes that used this group get their rosters refreshed
+  const usedBy = await Batch.find({ institutionId: req.admin.institutionId, groupIds: String(g._id) }).select("teacherIds subjects.teacherId").lean();
   await Batch.updateMany({ institutionId: req.admin.institutionId }, { $pull: { groupIds: String(g._id) } });
   await g.deleteOne();
+  const tids = new Set(usedBy.flatMap((b) => [...(b.teacherIds || []), ...(b.subjects || []).map((x) => x.teacherId).filter(Boolean)]));
+  await Promise.all([...tids].map((tid) => syncAssignedClassrooms(req.admin.institutionId, tid)));
   res.json({ success: true });
 }));
 
@@ -389,56 +399,104 @@ router.post("/admin/students/resend", can("students.manage"), wrap(async (req, r
   res.json({ success: true, resent: r.modifiedCount });
 }));
 
-/* ---------------- Join requests ---------------- */
+/* ---------------- Join codes & join requests ---------------- */
 
 const newJoinCode = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 
-router.get("/admin/join-code", can("teachers.manage"), wrap(async (req, res) => {
-  let s = await InstitutionSettings.findOne({ institutionId: req.admin.institutionId }).select("joinCode").lean();
-  if (!s?.joinCode) {
-    s = await InstitutionSettings.findOneAndUpdate({ institutionId: req.admin.institutionId }, { joinCode: newJoinCode() }, { returnDocument: "after", upsert: true }).lean();
+// Suggested by Claude: a code that no institution, department, batch or teacher code already uses
+async function freshCode() {
+  for (let i = 0; i < 10; i++) {
+    const c = newJoinCode();
+    if (c.length < 6) continue;
+    const taken = await Promise.all([
+      InstitutionSettings.exists({ joinCode: c }), Department.exists({ joinCode: c }),
+      StudentGroup.exists({ joinCode: c }), TeacherCode.exists({ code: c }),
+    ]);
+    if (!taken.some(Boolean)) return c;
   }
-  res.json({ success: true, joinCode: s.joinCode });
+  throw new Error("Could not generate a join code");
+}
+
+async function ensureDeptCode(dept) {
+  if (dept.joinCode) return dept.joinCode;
+  const code = await freshCode();
+  const d = await Department.findOneAndUpdate({ _id: dept._id, joinCode: null }, { joinCode: code }, { returnDocument: "after" }).lean();
+  return d?.joinCode || (await Department.findById(dept._id).select("joinCode").lean())?.joinCode || null;
+}
+
+// Suggested by Claude: Admin → institution code + every department's code; HOD → their department code (spec §6B)
+router.get("/admin/join-code", can("teachers.invite"), wrap(async (req, res) => {
+  const iid = req.admin.institutionId;
+  const deptQ = { institutionId: iid, ...(req.admin.isHodOnly ? { _id: { $in: req.admin.hodDeptIds || [] } } : {}) };
+  const depts = await Department.find(deptQ).select("name code joinCode").sort({ name: 1 }).lean();
+  const departments = await Promise.all(depts.map(async (d) => ({ _id: d._id, name: d.name, code: d.code, joinCode: await ensureDeptCode(d) })));
+  if (req.admin.isHodOnly) {
+    if (!departments.length) return fail(res, 403, "No department assigned");
+    return res.json({ success: true, scope: "department", joinCode: departments[0].joinCode, departmentId: departments[0]._id, departmentName: departments[0].name, departments });
+  }
+  let s = await InstitutionSettings.findOne({ institutionId: iid }).select("joinCode").lean();
+  if (!s?.joinCode) {
+    s = await InstitutionSettings.findOneAndUpdate({ institutionId: iid }, { joinCode: await freshCode() }, { returnDocument: "after", upsert: true }).lean();
+  }
+  res.json({ success: true, scope: "institution", joinCode: s.joinCode, departments });
 }));
 
-router.post("/admin/join-code/regenerate", can("teachers.manage"), wrap(async (req, res) => {
-  const s = await InstitutionSettings.findOneAndUpdate({ institutionId: req.admin.institutionId }, { joinCode: newJoinCode() }, { returnDocument: "after", upsert: true }).lean();
-  res.json({ success: true, joinCode: s.joinCode });
+// body: { departmentId? } — without it the institution code is regenerated (Admin only)
+router.post("/admin/join-code/regenerate", can("teachers.invite"), wrap(async (req, res) => {
+  const iid = req.admin.institutionId;
+  let departmentId = req.body?.departmentId ? String(req.body.departmentId) : null;
+  if (req.admin.isHodOnly) {
+    const dids = req.admin.hodDeptIds || [];
+    if (!dids.length) return fail(res, 403, "No department assigned");
+    departmentId = dids.includes(departmentId) ? departmentId : dids[0];
+  }
+  if (departmentId) {
+    if (!isId(departmentId)) return fail(res, 400, "Bad id");
+    const d = await Department.findOneAndUpdate({ _id: departmentId, institutionId: iid }, { joinCode: await freshCode() }, { returnDocument: "after" }).lean();
+    if (!d) return fail(res, 404, "Department not found");
+    return res.json({ success: true, scope: "department", departmentId: d._id, joinCode: d.joinCode });
+  }
+  if (!req.admin.perms.has("teachers.manage")) return fail(res, 403, "Your role can't do this");
+  const s = await InstitutionSettings.findOneAndUpdate({ institutionId: iid }, { joinCode: await freshCode() }, { returnDocument: "after", upsert: true }).lean();
+  res.json({ success: true, scope: "institution", joinCode: s.joinCode });
 }));
 
-router.get("/admin/join-requests", can("teachers.manage"), wrap(async (req, res) => {
+// Suggested by Claude: FA / HOD can see student join requests too (spec §6C); teacher requests stay admin-only
+router.get("/admin/join-requests", can("students.view"), wrap(async (req, res) => {
   const status = ["pending", "approved", "rejected"].includes(req.query.status) ? req.query.status : "pending";
+  const studentOnly = !req.admin.perms.has("teachers.manage");
+  const roleQ = studentOnly ? { role: "student" } : (["student", "teacher"].includes(req.query.role) ? { role: req.query.role } : {});
   const [requests, counts] = await Promise.all([
-    JoinRequest.find({ kind: { $ne: "teacher" }, institutionId: req.admin.institutionId, status, ...(["student", "teacher"].includes(req.query.role) ? { role: req.query.role } : {}) }).sort({ createdAt: -1 }).limit(500).lean(),
-    JoinRequest.aggregate([{ $match: { kind: { $ne: "teacher" }, institutionId: req.admin.institutionId } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
+    JoinRequest.find({ kind: { $ne: "teacher" }, institutionId: req.admin.institutionId, status, ...roleQ }).sort({ createdAt: -1 }).limit(500).lean(),
+    JoinRequest.aggregate([{ $match: { kind: { $ne: "teacher" }, institutionId: req.admin.institutionId, ...(studentOnly ? { role: "student" } : {}) } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
   ]);
-  res.json({ success: true, requests, counts: Object.fromEntries(counts.map((c) => [c._id, c.n])) });
+  res.json({ success: true, requests, counts: Object.fromEntries(counts.map((c) => [c._id, c.n])), needsGroup: req.admin.isAdvisorOnly || req.admin.isHodOnly });
 }));
 
 // body: { ids: string[], decision: "approve" | "reject", groupId? }
 router.post("/admin/join-requests/decide", can("students.manage"), wrap(async (req, res) => {
-  if (req.admin.isAdvisorOnly) return fail(res, 403, "Your role can't do this");
   const { ids = [], decision, groupId } = req.body || {};
   if (!["approve", "reject"].includes(decision)) return fail(res, 400, "Bad decision");
-  const all = await JoinRequest.find({ _id: { $in: ids.filter(isId) }, kind: { $ne: "teacher" }, institutionId: req.admin.institutionId, status: "pending" });
+  const scopedRole = req.admin.isAdvisorOnly || req.admin.isHodOnly;
+  const all = await JoinRequest.find({
+    _id: { $in: ids.filter(isId) }, kind: { $ne: "teacher" }, institutionId: req.admin.institutionId, status: "pending",
+    ...(req.admin.perms.has("teachers.manage") ? {} : { role: "student" }),
+  });
   if (!all.length) return fail(res, 404, "No pending requests");
   const now = new Date();
   const teacherReqs = all.filter((r) => r.role === "teacher");
   const reqs = all.filter((r) => r.role !== "teacher");
+  // Suggested by Claude: FA / HOD must place approved students into one of their own batches
+  if (decision === "approve" && reqs.length && scopedRole) {
+    const allowed = req.admin.isAdvisorOnly ? await scopedGroupIds(req) : (await hodScopeData(req)).groupIds;
+    if (!groupId || !allowed.includes(String(groupId))) return fail(res, 400, "Choose one of your batches to add these students to");
+  }
   if (decision === "approve" && teacherReqs.length) {
     if (!req.admin.perms.has("teachers.manage")) return fail(res, 403, "Your role can't add teachers");
     for (const r of teacherReqs) {
       const u = await User.findOne({ _id: r.userId, role: "teacher" }).lean();
       if (!u) { r.status = "rejected"; r.decidedAt = now; r.decidedBy = String(req.dbUser._id); await r.save(); continue; }
-      // first institution becomes the default; teachers can belong to several (workspaces)
-      if (!u.institutionId) await User.updateOne({ _id: u._id }, { institutionId: req.admin.institutionId });
-      await Institution.updateOne(
-        { _id: req.admin.institutionId, "teachers.userId": { $ne: String(u._id) } },
-        { $push: { teachers: { userId: String(u._id), name: u.name, email: u.email, joinedAt: now } } }
-      );
-      invalidateUserCache(String(u._id));
-      invalidateTeacherPolicy(String(u._id));
-      invalidateWorkspaceCache(String(u._id));
+      await addTeacherToInstitution(req.admin.institutionId, u, r.departmentId || null);
     }
   }
   if (decision === "approve" && reqs.length) {
@@ -456,6 +514,8 @@ router.post("/admin/join-requests/decide", can("students.manage"), wrap(async (r
         const have = new Set(g.members.map((m) => m.email));
         reqs.forEach((r) => !have.has(r.email) && g.members.push({ name: r.name, email: r.email, joinedAt: now }));
         await g.save();
+        if (g.departmentId) await InstitutionStudent.updateMany({ institutionId: iid, email: { $in: reqs.map((r) => r.email) }, departmentId: null }, { $set: { departmentId: g.departmentId } });
+        await resyncGroupClassrooms(iid, [String(g._id)]);
       }
     }
   }

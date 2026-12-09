@@ -192,7 +192,8 @@ export function TeachersTab({ b, teachers, full, patch }: {
   const subjects = b.subjects || [];
   const [edit, setEdit] = useState<{ i: number | null; row: Subject } | null>(null);
   const [delIdx, setDelIdx] = useState<number | null>(null);
-  const strip = (r: Subject): Subject => ({ teacherId: r.teacherId || "", subject: r.subject, subjectCode: r.subjectCode, credits: r.credits, hoursPerWeek: r.hoursPerWeek, startDate: r.startDate, endDate: r.endDate });
+  // Suggested by Claude: send _id back so the backend keeps each course (and its classroom) intact
+  const strip = (r: Subject): Subject => ({ ...(r._id ? { _id: r._id } : {}), teacherId: r.teacherId || "", subject: r.subject, subjectCode: r.subjectCode, credits: r.credits, hoursPerWeek: r.hoursPerWeek, startDate: r.startDate, endDate: r.endDate });
 
   const save = async () => {
     if (!edit) return;

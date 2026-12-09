@@ -48,10 +48,11 @@ const ORDINAL = (y: number) => (y === 1 ? "1st" : y === 2 ? "2nd" : y === 3 ? "3
 export default function DepartmentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { can } = useAdmin();
+  const { can, me } = useAdmin();
+  const isHod = me.role.key === "hod"; // Suggested by Claude: HOD edits their department's details only
   const { teachers: allTeachers } = useTeachers();
   const { data, error, loading, reload } = useGet<DetailResp>(`/api/admin/departments/${id}/detail`);
-  const canManage = can("departments.manage");
+  const canManage = can("departments.manage") && !isHod;
   const allGroupsRes = useGet<{ groups: Group[] }>(canManage ? "/api/admin/groups" : null);
   const allClassesRes = useGet<{ batches: Batch[] }>(canManage ? "/api/admin/batches" : null);
 
@@ -259,7 +260,7 @@ export default function DepartmentDetailPage() {
         action={can("departments.manage") && (
           <div className="flex items-center gap-2">
             <Button variant="ghost" onClick={openEdit}>Edit department</Button>
-            <Button variant="danger" onClick={delDept}><Trash2 className="w-4 h-4" /></Button>
+            {!isHod && <Button variant="danger" onClick={delDept}><Trash2 className="w-4 h-4" /></Button>}
           </div>
         )}
       />
@@ -758,7 +759,7 @@ export default function DepartmentDetailPage() {
             </Field>
           </div>
           <Field label="Head of Department (HOD)">
-            <Select value={form.hodId} onChange={(e) => setForm({ ...form, hodId: e.target.value })}>
+            <Select value={form.hodId} disabled={isHod} onChange={(e) => setForm({ ...form, hodId: e.target.value })}>{/* Suggested by Claude: only admins change the HOD */}
               <option value="">Unassigned</option>
               {allTeachers.map((t) => (
                 <option key={t.userId} value={t.userId}>{t.name || t.email}</option>

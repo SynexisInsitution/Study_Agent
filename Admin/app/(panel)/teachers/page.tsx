@@ -17,6 +17,7 @@ export default function TeachersPage() {
   const isFa = me.role.key === "faculty_advisor";
   const isHod = me.role.key === "hod";
   const manage = can("teachers.manage");
+  const canInvite = can("teachers.invite"); // Suggested by Claude: HOD can invite into their department
   const { data, error, loading, reload } = useGet<{ teachers: (Teacher & { roleId?: string | null })[]; invites: Invite[] }>("/api/admin/teachers");
   const { departments } = useDepartments();
   const troles = useGet<{ roles: { _id: string; key: string; name: string }[] }>(manage && can("roles.manage") ? "/api/admin/roles?scope=teacher" : null);
@@ -106,7 +107,7 @@ export default function TeachersPage() {
               ? "Teachers in your department. Only department teachers can be assigned to your department's classes."
               : "Teachers working under your institution. Their teacher role decides what they can do in the teacher app (Roles & access → Teacher roles)."
         }
-        action={manage && <Button onClick={() => { setOpen(true); setMsg(null); }}><UserPlus className="size-4" /> Invite teachers</Button>}
+        action={canInvite && <Button onClick={() => { setOpen(true); setMsg(null); }}><UserPlus className="size-4" /> Invite teachers</Button>}
       />
       <ErrorNote>{error}</ErrorNote>
       <Card>
@@ -218,7 +219,7 @@ export default function TeachersPage() {
         )}
       </Card>
 
-      {manage && !!data?.invites.length && (
+      {canInvite && !!data?.invites.length && (
         <Card className="mt-6">
           <h2 className="px-5 py-4 border-b border-line font-medium">Pending invites</h2>
           <ul className="divide-y divide-line">

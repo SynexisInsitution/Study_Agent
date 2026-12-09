@@ -2,6 +2,7 @@ import { invalidateWorkspaceCache } from "./workspaceContext.js";
 import crypto from "crypto";
 import User from "../models/user.js";
 import { Institution, TeacherInvite } from "../models/institution.js";
+import { addTeacherToInstitution } from "./institutionMembership.js";
 
 export const INVITE_TTL_DAYS = 7;
 
@@ -31,10 +32,8 @@ export async function acceptInvite(rawToken, user) {
   if (!institution) return { ok: false, reason: "Institution no longer exists" };
 
   const uid = String(user._id);
-  if (!institution.teachers.some((t) => t.userId === uid)) {
-    institution.teachers.push({ userId: uid, name: user.name, email: user.email });
-    await institution.save();
-  }
+  // Suggested by Claude: shared helper also applies the invite's departmentId (spec §6A)
+  await addTeacherToInstitution(institution._id, user, invite.departmentId || null);
 
   invite.status = "accepted";
   invite.acceptedBy = uid;

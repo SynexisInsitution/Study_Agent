@@ -37,7 +37,11 @@ router.get("/admin/overview", can("dashboard.view"), wrap(async (req, res) => {
   const [students, groups, pendingInvites, adminCount] = await Promise.all([
     req.admin.isAdvisorOnly
       ? (faGroupIds.length
-          ? StudentGroup.find({ _id: { $in: faGroupIds } }).select("members.email").lean().then((gs) => new Set(gs.flatMap((g) => (g.members || []).map((m) => m.email))).size)
+          // Suggested by Claude: count the same way as the Students tab (directory students in the advised class's groups)
+          ? StudentGroup.find({ _id: { $in: faGroupIds } }).select("members.email").lean().then((gs) => {
+              const emails = [...new Set(gs.flatMap((g) => (g.members || []).map((m) => m.email)))];
+              return emails.length ? InstitutionStudent.countDocuments({ institutionId: institution._id, email: { $in: emails } }) : 0;
+            })
           : Promise.resolve(0))
       : hodScope
         ? InstitutionStudent.countDocuments({

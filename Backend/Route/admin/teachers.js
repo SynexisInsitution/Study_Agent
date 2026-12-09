@@ -29,7 +29,7 @@ import {
   fail, wrap, isId, EMAIL_RE, ensureSeed, adminContext, can, batchScope, instClassroomsQuery,
   scopedTeacherSet, cleanStudents, addToDirectory, scopedGroupIds, hodScopeData, resolveBatchScope,
   teacherSet, validGroupIds, withGroups, pct, mean, batchEmails, batchPerformance, subjectBreakdown,
-  syncInstitutionalRoles,
+  syncInstitutionalRoles, detachTeacher,
 } from "./shared.js";
 
 const router = express.Router();
@@ -41,13 +41,15 @@ router.get("/admin/teachers", can("teachers.view"), wrap(async (req, res) => {
   const bScope = await resolveBatchScope(req);
   const [batches, invites, depts] = await Promise.all([
     Batch.find({ ...bScope, archived: false }).select("name teacherIds advisorId subjects.teacherId").lean(),
-    req.admin.perms.has("teachers.manage")
+    // Suggested by Claude: anyone who can invite sees pending invites (HOD: only their department's)
+    req.admin.perms.has("teachers.manage") || req.admin.perms.has("teachers.invite")
       ? TeacherInvite.find({
           institutionId: institution._id,
           status: "pending",
           expiresAt: { $gt: new Date() },
           ...(memberEmails.length ? { email: { $nin: memberEmails } } : {}),
-        }).select("email expiresAt createdAt").lean()
+          ...(req.admin.isHodOnly ? { departmentId: { $in: req.admin.hodDeptIds || [] } } : {}),
+        }).select("email expiresAt createdAt departmentId").lean()
       : [],
     Department.find({ institutionId: institution._id }).select("name code").lean(),
   ]);
@@ -64,8 +66,17 @@ router.get("/admin/teachers", can("teachers.view"), wrap(async (req, res) => {
   res.json({ success: true, teachers, invites });
 }));
 
-router.post("/admin/teachers/invite", can("teachers.manage"), wrap(async (req, res) => {
+// Suggested by Claude: HOD can invite (teachers.invite); the invite carries a departmentId
+router.post("/admin/teachers/invite", can("teachers.invite"), wrap(async (req, res) => {
   const institution = await Institution.findById(req.admin.institutionId);
+  let departmentId = req.body?.departmentId ? String(req.body.departmentId) : null;
+  if (req.admin.isHodOnly) {
+    const dids = req.admin.hodDeptIds || [];
+    if (!dids.length) return fail(res, 403, "No department assigned");
+    departmentId = dids.includes(departmentId) ? departmentId : dids[0];
+  } else if (departmentId && !(isId(departmentId) && (await Department.exists({ _id: departmentId, institutionId: req.admin.institutionId })))) {
+    return fail(res, 400, "Unknown department");
+  }
   const emails = [...new Set((req.body?.emails || []).map((e) => String(e).trim().toLowerCase()))].filter((e) => EMAIL_RE.test(e));
   if (!emails.length) return fail(res, 400, "No valid emails");
   if (emails.length > 100) return fail(res, 400, "Max 100 invites at once");
@@ -75,7 +86,7 @@ router.post("/admin/teachers/invite", can("teachers.manage"), wrap(async (req, r
     const raw = newToken();
     await TeacherInvite.updateMany({ institutionId: institution._id, email, status: "pending" }, { status: "revoked" });
     await TeacherInvite.create({
-      institutionId: institution._id, email, tokenHash: hashToken(raw), invitedBy: String(req.dbUser._id),
+      institutionId: institution._id, email, tokenHash: hashToken(raw), invitedBy: String(req.dbUser._id), departmentId,
       expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 86400000),
     });
     try {
@@ -88,24 +99,22 @@ router.post("/admin/teachers/invite", can("teachers.manage"), wrap(async (req, r
   res.json({ success: true, results });
 }));
 
-router.delete("/admin/teachers/invites/:id", can("teachers.manage"), wrap(async (req, res) => {
+router.delete("/admin/teachers/invites/:id", can("teachers.invite"), wrap(async (req, res) => {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
-  await TeacherInvite.updateOne({ _id: req.params.id, institutionId: req.admin.institutionId }, { status: "revoked" });
+  // Suggested by Claude: HOD can only revoke their department's invites
+  await TeacherInvite.updateOne({
+    _id: req.params.id, institutionId: req.admin.institutionId,
+    ...(req.admin.isHodOnly ? { departmentId: { $in: req.admin.hodDeptIds || [] } } : {}),
+  }, { status: "revoked" });
   res.json({ success: true });
 }));
 
 // Removing a teacher makes them independent again (their own data stays theirs)
 router.delete("/admin/teachers/:userId", can("teachers.manage"), wrap(async (req, res) => {
-  const { userId } = req.params;
-  const iid = req.admin.institutionId;
-  await Institution.updateOne({ _id: iid }, { $pull: { teachers: { userId } } });
-  await Batch.updateMany({ institutionId: iid }, { $pull: { teacherIds: userId } });
-  await Batch.updateMany({ institutionId: iid, advisorId: userId }, { advisorId: null });
-  const other = await Institution.findOne({ _id: { $ne: iid }, "teachers.userId": userId }).select("_id").lean();
-  await User.updateOne({ _id: userId, institutionId: iid, role: "teacher" }, { institutionId: other?._id || null });
-  invalidateUserCache(userId);
-  invalidateTeacherPolicy(userId);
-  invalidateWorkspaceCache(userId);
+  const userId = String(req.params.userId);
+  if (!institutionTeacherIds(req).includes(userId)) return fail(res, 404, "Teacher not found");
+  // Suggested by Claude: also clears HOD post, course assignments, classrooms and admin role
+  await detachTeacher(req.admin.institutionId, userId);
   res.json({ success: true });
 }));
 
@@ -190,7 +199,7 @@ router.get("/admin/teachers/:userId/detail", can("teachers.view"), wrap(async (r
   });
 }));
 
-// body: { batchIds: string[], advisorOf?: string[] } â€” set exactly which batches this teacher is on
+// body: { batchIds: string[], advisorOf?: string[] } — set exactly which batches this teacher is on
 router.put("/admin/teachers/:userId/batches", can("batches.manage"), wrap(async (req, res) => {
   const uid = String(req.params.userId);
   if (!(await canSeeTeacher(req, uid))) return fail(res, 404, "Teacher not found in your institution");
@@ -231,10 +240,13 @@ router.patch("/admin/teachers/:userId/department", can("teachers.manage"), wrap(
   const uid = String(req.params.userId);
   const departmentId = req.body?.departmentId || null;
   if (departmentId && !isId(departmentId)) return fail(res, 400, "Invalid departmentId");
-  await Institution.updateOne(
+  // Suggested by Claude: department must belong to this institution
+  if (departmentId && !(await Department.exists({ _id: departmentId, institutionId: req.admin.institutionId }))) return fail(res, 400, "Unknown department");
+  const r = await Institution.updateOne(
     { _id: req.admin.institutionId, "teachers.userId": uid },
     { $set: { "teachers.$.departmentId": departmentId } }
   );
+  if (!r.matchedCount) return fail(res, 404, "Teacher not found");
   res.json({ success: true });
 }));
 

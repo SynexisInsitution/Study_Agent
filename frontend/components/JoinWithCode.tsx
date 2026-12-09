@@ -5,7 +5,7 @@ import { Building2, GraduationCap, KeyRound, Loader2, Clock, CheckCircle2, XCirc
 import api from "@/lib/axios/api";
 
 type Mine = { _id: string; kind: "institution" | "teacher"; role: string; status: "pending" | "approved" | "rejected"; name: string; createdAt: string };
-type Result = { status: "pending" | "member"; kind: "institution" | "teacher" | "batch"; name: string };
+type Result = { status: "pending" | "member"; kind: "institution" | "teacher" | "batch"; name: string; joined?: boolean }; // Suggested by Claude: joined = added just now
 
 const errMsg = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message || "Something went wrong";
 
@@ -73,7 +73,7 @@ export default function JoinWithCode({ role, compact, onDone }: { role: "student
         <p className="mt-3 text-sm border border-line bg-paper px-3 py-2 rounded-lg flex items-center gap-2">
           {result.status === "member" ? <CheckCircle2 size={15} className="text-green-700" /> : <Clock size={15} className="text-rust" />}
           {result.status === "member"
-            ? <>You&apos;re already part of <b>{result.name}</b>.</>
+            ? (result.joined ? <>You&apos;ve joined <b>{result.name}</b>.</> : <>You&apos;re already part of <b>{result.name}</b>.</>)
             : <>Request sent to <b>{result.name}</b>. {result.kind === "institution" ? "An admin" : "The teacher"} will review it.</>}
         </p>
       )}

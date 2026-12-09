@@ -6,13 +6,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { UploadCloud, FileText, X, School, Check } from "lucide-react";
+import { UploadCloud, FileText, X } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
-import { classroomApi, btn, errMsg, notifyClassroomsChanged, type ClassroomSummary } from "./classrooms";
+import { btn, errMsg, notifyClassroomsChanged } from "./classrooms";
 
-export const openUploadDoc = (classId?: string) =>
-  window.dispatchEvent(new CustomEvent("open-upload-doc", { detail: { classId } }));
+export const openUploadDoc = (classId?: string, opts?: { stay?: boolean }) =>
+  window.dispatchEvent(new CustomEvent("open-upload-doc", { detail: { classId, stay: opts?.stay } }));
 
 export default function UploadDocModal() {
   const router = useRouter();
@@ -22,17 +22,17 @@ export default function UploadDocModal() {
   const [progress, setProgress] = useState<number | null>(null);
   const [step, setStep] = useState("");
   const [error, setError] = useState("");
-  const [classes, setClasses] = useState<ClassroomSummary[] | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [classId, setClassId] = useState<string | undefined>(undefined);
+  const [stay, setStay] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const o = (e: Event) => {
-      const cid = (e as CustomEvent).detail?.classId as string | undefined;
+      const detail = (e as CustomEvent).detail as { classId?: string; stay?: boolean } | undefined;
       setFile(null); setProgress(null); setStep(""); setError("");
-      setPicked(new Set(cid ? [cid] : []));
+      setClassId(detail?.classId);
+      setStay(!!detail?.stay);
       setOpen(true);
-      classroomApi.list().then(setClasses).catch(() => setClasses([]));
     };
     window.addEventListener("open-upload-doc", o);
     return () => window.removeEventListener("open-upload-doc", o);
@@ -50,7 +50,6 @@ export default function UploadDocModal() {
     if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return setError("Only PDF files are supported.");
     setError(""); setFile(f);
   };
-  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const upload = async () => {
     if (!file) return;
@@ -63,14 +62,14 @@ export default function UploadDocModal() {
         onUploadProgress: (e) => setProgress(e.total ? Math.round((e.loaded / e.total) * 100) : null),
       });
       const fid: string = data.file._id;
-      if (picked.size) {
-        setStep("Assigning to classrooms…");
-        for (const cid of picked) await api.put(`/api/teacher/docs/${fid}/classes/${cid}`, { sections: [] });
+      if (classId) {
+        setStep("Adding to classroom…");
+        await api.put(`/api/teacher/docs/${fid}/classes/${classId}`, { sections: [] });
       }
       notifyClassroomsChanged();
       window.dispatchEvent(new Event("synexis:docs-changed"));
       setOpen(false);
-      router.push(`/teacher/docs/${fid}?new=1`);
+      if (!stay) router.push(`/teacher/docs/${fid}?new=1`);
     } catch (e) {
       setError(errMsg(e, "Upload failed")); setProgress(null); setStep("");
     }
@@ -114,30 +113,6 @@ export default function UploadDocModal() {
             )}
           </div>
 
-          <div>
-            <p className="text-sm font-medium mb-1">Assign to classroom <span className="text-stone font-normal text-xs">(optional)</span></p>
-            <p className="text-xs text-stone mb-2">Links this doc to the selected classes. Manage sections and access on the doc page.</p>
-            {classes === null ? <div className="py-3 flex justify-center"><Loader size={18} /></div>
-              : !classes.length ? <p className="text-xs text-stone">No classrooms yet.</p>
-              : (
-                <ul className="space-y-1.5 max-h-48 overflow-y-auto">
-                  {classes.map((c) => {
-                    const on = picked.has(c._id);
-                    return (
-                      <li key={c._id}>
-                        <button type="button" onClick={() => toggle(c._id)} disabled={busy}
-                          className={`w-full flex items-center gap-3 rounded-lg border px-3 py-2 text-sm text-left cursor-pointer transition-colors ${on ? "border-rust bg-rust/5" : "border-line hover:border-rust/50"}`}>
-                          <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${on ? "bg-rust border-rust text-white" : "border-line"}`}>{on && <Check size={12} />}</span>
-                          <School size={14} className="text-[#2f6f6a]" />
-                          <span className="flex-1 truncate">{c.name}</span>
-                          <span className="font-label text-[11px] text-stone">{c.memberCount}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-          </div>
           {error && <p role="alert" className="rounded-lg border border-rust/40 text-rust px-3 py-2 text-sm">{error}</p>}
         </div>
 
@@ -146,7 +121,7 @@ export default function UploadDocModal() {
           <button onClick={() => setOpen(false)} disabled={busy} className={btn.ghost}>Cancel</button>
           <button onClick={upload} disabled={!file || busy} className={btn.primary}>
             {busy && <Loader size={16} />}
-            {busy ? (progress! < 100 ? `Uploading ${progress}%` : "Processing…") : picked.size ? `Upload & assign to ${picked.size}` : "Upload"}
+            {busy ? (progress! < 100 ? `Uploading ${progress}%` : "Processing…") : "Upload"}
           </button>
         </footer>
       </div>

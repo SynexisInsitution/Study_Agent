@@ -5,7 +5,7 @@ import api, { errMsg } from "./api";
 
 export type Permission =
   | "dashboard.view" | "departments.view" | "departments.manage"
-  | "students.view" | "students.manage" | "teachers.view" | "teachers.manage"
+  | "students.view" | "students.manage" | "teachers.view" | "teachers.manage" | "teachers.invite" // Suggested by Claude
   | "batches.view" | "batches.manage" | "roles.manage" | "branding.manage" | "email.manage"
   | "integrations.manage" | "chat.use";
 

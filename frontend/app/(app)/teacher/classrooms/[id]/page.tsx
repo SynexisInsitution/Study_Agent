@@ -10,6 +10,7 @@ import api from "@/lib/axios/api";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { openCreateAssignment } from "@/components/teacher/CreateAssignmentModal";
 import { openCreateHomework } from "@/components/teacher/CreateHomeworkModal";
+import { openUploadDoc } from "@/components/teacher/UploadDocModal";
 import ClassStream from "@/components/teacher/ClassStream";
 import { PipelineStrip, fetchPipeline, type Pipeline } from "@/components/teacher/ClassPipeline";
 
@@ -75,7 +76,11 @@ export default function ClassroomPage() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     window.addEventListener("synexis:assignments-changed", load);
-    return () => window.removeEventListener("synexis:assignments-changed", load);
+    window.addEventListener("synexis:docs-changed", load);
+    return () => {
+      window.removeEventListener("synexis:assignments-changed", load);
+      window.removeEventListener("synexis:docs-changed", load);
+    };
   }, [load]);
 
   // Docs shared with at least one student of this class
@@ -542,19 +547,18 @@ function Docs({ classId, all, direct, size, reload }: { classId: string; all: Te
                       <span className="block truncate font-medium">{d.fileName}</span>
                       <span className="block text-[11px] text-stone">{d.sections ? `${d.sections} sections` : "No sections yet"}{on ? " · assigned" : ""}</span>
                     </span>
-                    {on ? <span className="text-xs text-stone">Assigned</span>
-                      : d.sections ? (
-                        <button onClick={() => assign(d._id)} disabled={!!busy} className="font-label text-xs rounded-lg border border-line px-2.5 py-1.5 inline-flex items-center gap-1 hover:border-rust hover:text-rust cursor-pointer disabled:opacity-40">
-                          {busy === d._id ? <Loader size={11} /> : <Plus size={11} />} Assign
-                        </button>
-                      ) : <Link href={`/access/${d._id}?view=sections`} className="text-xs text-rust hover:underline">Add sections</Link>}
+                    {on ? <span className="text-xs text-stone">Assigned</span> : (
+                      <button onClick={() => assign(d._id)} disabled={!!busy} className="font-label text-xs rounded-lg border border-line px-2.5 py-1.5 inline-flex items-center gap-1 hover:border-rust hover:text-rust cursor-pointer disabled:opacity-40">
+                        {busy === d._id ? <Loader size={11} /> : <Plus size={11} />} Assign
+                      </button>
+                    )}
                   </li>
                 );
               })}
               {!all.length && <li className="py-4 text-sm text-stone">No docs yet.</li>}
             </ul>
             {msg && <p className="text-xs text-rust">{msg}</p>}
-            <Link href={`/teacher/docs/upload?class=${classId}`} onClick={() => setOpen(false)} className={`${btn.ghost} w-full justify-center`}><Upload size={14} /> Upload a new doc</Link>
+            <button type="button" onClick={() => { setOpen(false); openUploadDoc(classId, { stay: true }); }} className={`${btn.ghost} w-full justify-center`}><Upload size={14} /> Upload a new doc</button>
           </div>
         </div>
       )}

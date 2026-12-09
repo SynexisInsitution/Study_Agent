@@ -12,7 +12,10 @@ type Tab = "pending" | "approved" | "rejected";
 // Students who asked to join with the institution's join code
 export default function JoinRequests() {
   const { can, me } = useAdmin();
-  const manage = can("students.manage") && me.role.key !== "faculty_advisor";
+  // Suggested by Claude: FA / HOD approve student requests too, but must pick one of their batches
+  const manage = can("students.manage");
+  const staffView = can("teachers.manage"); // only admins see / approve teacher requests
+  const needsGroup = me.role.key === "faculty_advisor" || me.role.key === "hod";
   const [tab, setTab] = useState<Tab>("pending");
   const [who, setWho] = useState<"" | "student" | "teacher">("");
   const { data, loading, error, reload } = useGet<{ requests: Req[]; counts: Record<string, number> }>(`/api/admin/join-requests?status=${tab}${who ? `&role=${who}` : ""}`);
@@ -40,11 +43,11 @@ export default function JoinRequests() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex flex-wrap gap-2">
-        <div className="flex border border-line text-sm">
+        {staffView && <div className="flex border border-line text-sm">
           {([["", "Everyone"], ["student", "Students"], ["teacher", "Teachers"]] as const).map(([k, l]) => (
             <button key={k} onClick={() => { setWho(k); setSel(new Set()); }} className={`px-3 py-2 ${who === k ? "bg-brand/10 text-brand" : "text-stone hover:text-char"}`}>{l}</button>
           ))}
-        </div>
+        </div>}
         <div className="flex border border-line text-sm">
           {(["pending", "approved", "rejected"] as Tab[]).map((t) => (
             <button key={t} onClick={() => { setTab(t); setSel(new Set()); }}
@@ -57,10 +60,10 @@ export default function JoinRequests() {
         {manage && tab === "pending" && (
           <div className="flex items-center gap-2">
             <Select value={groupId} onChange={(e) => setGroupId(e.target.value)} className="w-52 py-1.5">
-              <option value="">Approve (students without a batch)</option>
+              <option value="">{needsGroup ? "Choose one of your batches…" : "Approve (students without a batch)"}</option>
               {groups.data?.groups.map((g) => <option key={g._id} value={g._id}>Approve into “{g.name}”</option>)}
             </Select>
-            <Button disabled={!sel.size} onClick={() => decide([...sel], "approve")}><Check className="size-4" /> Approve {sel.size || ""}</Button>
+            <Button disabled={!sel.size || (needsGroup && !groupId)} onClick={() => decide([...sel], "approve")}><Check className="size-4" /> Approve {sel.size || ""}</Button>
             <Button variant="danger" disabled={!sel.size} onClick={() => decide([...sel], "reject")}><X className="size-4" /></Button>
           </div>
         )}
@@ -95,7 +98,7 @@ export default function JoinRequests() {
                   <td className="px-5 py-3 text-xs text-stone">{new Date(r.decidedAt || r.createdAt).toLocaleDateString()}</td>
                   {manage && tab === "pending" && (
                     <td className="px-5 py-3 text-right whitespace-nowrap">
-                      <button onClick={() => decide([r._id], "approve")} className="text-xs text-brand hover:underline mr-3">Approve</button>
+                      <button disabled={needsGroup && !groupId} title={needsGroup && !groupId ? "Choose a batch first" : undefined} onClick={() => decide([r._id], "approve")} className="text-xs text-brand hover:underline mr-3 disabled:opacity-40 disabled:no-underline">Approve</button>
                       <button onClick={() => decide([r._id], "reject")} className="text-xs text-stone hover:text-red-700">Reject</button>
                     </td>
                   )}

@@ -44,6 +44,7 @@ const teacherInviteSchema = new mongoose.Schema(
     invitedBy: { type: String, required: true },
     expiresAt: { type: Date, required: true },
     acceptedBy: { type: String, default: null },
+    departmentId: { type: String, default: null }, // Suggested by Claude: invite sent by/for a department
   },
   { timestamps: true }
 );

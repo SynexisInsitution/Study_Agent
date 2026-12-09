@@ -65,6 +65,9 @@ router.post("/admin/batches", can("batches.manage"), wrap(async (req, res) => {
     departmentId = dids.length === 1 ? dids[0] : (dids.includes(String(departmentId || "")) ? departmentId : dids[0]);
   }
   if (!String(name || "").trim()) return fail(res, 400, "Name is required");
+  // Suggested by Claude: only accept a department of this institution
+  if (departmentId && !(isId(departmentId) && (await Department.exists({ _id: departmentId, institutionId: req.admin.institutionId }))))
+    return fail(res, 400, "Unknown department");
   const valid = teacherSet(req);
   const deptTeachers = req.admin.isHodOnly ? await scopedTeacherSet(req) : null;
   if (advisorId && !valid.has(advisorId)) return fail(res, 400, "Advisor must be a teacher in this institution");
@@ -86,10 +89,17 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
   const batch = await Batch.findOne({ ...(await resolveBatchScope(req)), _id: req.params.id });
   if (!batch) return fail(res, 404, "Batch not found");
   const b = req.body || {};
+  // Suggested by Claude: read the teacher list BEFORE edits so removed teachers get their classroom synced/archived
+  const prevTeachers = new Set([...(batch.teacherIds || []), ...(batch.subjects || []).map((s) => s.teacherId).filter(Boolean)]);
   const valid = teacherSet(req);
   const deptTeachers = req.admin.isHodOnly ? await scopedTeacherSet(req) : null;
   for (const k of ["name", "code", "year", "description", "archived"]) if (k in b) batch[k] = b[k];
-  if ("departmentId" in b && !req.admin.isHodOnly) batch.departmentId = b.departmentId || null;
+  if ("departmentId" in b && !req.admin.isHodOnly) {
+    // Suggested by Claude: only accept a department of this institution
+    if (b.departmentId && !(isId(b.departmentId) && (await Department.exists({ _id: b.departmentId, institutionId: req.admin.institutionId }))))
+      return fail(res, 400, "Unknown department");
+    batch.departmentId = b.departmentId || null;
+  }
   if ("teacherIds" in b) {
     const tids = (b.teacherIds || []).filter((t) => valid.has(t));
     if (deptTeachers && tids.some((t) => !deptTeachers.has(String(t)))) return fail(res, 400, "Teacher must belong to your department");
@@ -105,13 +115,18 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
     const num = (v) => (v === "" || v == null || isNaN(+v) ? null : +v);
     const day = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null);
     const rows = [];
+    // Suggested by Claude: keep each course's existing _id (classrooms are keyed by subjectId)
+    const knownSubIds = new Set((batch.subjects || []).map((s) => String(s._id)));
+    const usedSubIds = new Set();
     for (const r of Array.isArray(b.subjects) ? b.subjects.slice(0, 100) : []) {
       const tid = String(r?.teacherId || "").trim();
       if (tid && !valid.has(tid)) return fail(res, 400, "Teacher must be from this institution");
       if (deptTeachers && tid && !deptTeachers.has(tid)) return fail(res, 400, "Teacher must belong to your department");
       const subject = String(r.subject || "").trim();
       if (!subject) return fail(res, 400, "Course name is required");
-      const row = { teacherId: tid, subject, subjectCode: String(r.subjectCode || "").trim(), credits: num(r.credits), hoursPerWeek: num(r.hoursPerWeek), startDate: day(r.startDate), endDate: day(r.endDate) };
+      const keepId = r?._id && knownSubIds.has(String(r._id)) && !usedSubIds.has(String(r._id)) ? String(r._id) : null;
+      if (keepId) usedSubIds.add(keepId);
+      const row = { ...(keepId ? { _id: keepId } : {}), teacherId: tid, subject, subjectCode: String(r.subjectCode || "").trim(), credits: num(r.credits), hoursPerWeek: num(r.hoursPerWeek), startDate: day(r.startDate), endDate: day(r.endDate) };
       if (row.startDate && row.endDate && row.endDate < row.startDate) return fail(res, 400, `"${subject}": end date is before start date`);
       rows.push(row);
     }
@@ -119,8 +134,7 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
     // Assigned teachers = whoever teaches a course here
     batch.teacherIds = [...new Set(rows.map((r) => r.teacherId).filter(Boolean))];
   }
-  if ("teacherIds" in b && !("subjects" in b)) batch.subjects = (batch.subjects || []).filter((r) => batch.teacherIds.includes(r.teacherId));
-  const prevTeachers = new Set(batch.teacherIds || []);
+  if ("teacherIds" in b && !("subjects" in b)) batch.subjects = (batch.subjects || []).filter((r) => !r.teacherId || batch.teacherIds.includes(r.teacherId)); // Suggested by Claude: keep unassigned courses
   await batch.save();
   const syncTeachers = [...new Set([...prevTeachers, ...(batch.teacherIds || [])])];
   await Promise.all(syncTeachers.map((tid) => syncAssignedClassrooms(req.admin.institutionId, tid)));
@@ -132,8 +146,13 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
 
 router.delete("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) => {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
-  const del = await Batch.deleteOne({ _id: req.params.id, ...(await resolveBatchScope(req)) });
+  // Suggested by Claude: remember the class's teachers so their classrooms get archived after delete
+  const gone = await Batch.findOne({ _id: req.params.id, ...(await resolveBatchScope(req)) }).select("teacherIds subjects.teacherId").lean();
+  if (!gone) return fail(res, 404, "Batch not found");
+  const del = await Batch.deleteOne({ _id: gone._id });
   if (!del.deletedCount) return fail(res, 404, "Batch not found");
+  const goneTeachers = [...new Set([...(gone.teacherIds || []), ...(gone.subjects || []).map((s) => s.teacherId).filter(Boolean)])];
+  await Promise.all(goneTeachers.map((tid) => syncAssignedClassrooms(req.admin.institutionId, tid)));
   await AdminChannel.deleteMany({ batchId: req.params.id });
   await syncInstitutionalRoles(req.admin.institutionId);
   res.json({ success: true });
@@ -216,7 +235,7 @@ router.get("/admin/batches/:id/courses/:subjectId", can("batches.view"), wrap(as
 
 async function streamBatch(req, res) {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id"), null;
-  const b = await Batch.findOne({ ...batchScope(req), _id: req.params.id }).select("_id advisorId").lean();
+  const b = await Batch.findOne({ ...(await resolveBatchScope(req)), _id: req.params.id }).select("_id advisorId").lean(); // Suggested by Claude: same scope as the class list
   if (!b) return fail(res, 404, "Batch not found"), null;
   return b;
 }

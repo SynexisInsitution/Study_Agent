@@ -4,6 +4,7 @@ import { Institution, TeacherInvite } from "../models/institution.js";
 import { requireRole, invalidateUserCache } from "../middleware/requireRole.js";
 import { hashToken, newToken, INVITE_TTL_DAYS } from "../services/inviteService.js";
 import { sendTeacherInviteEmail } from "../services/emailService.js";
+import { detachTeacher } from "./admin/shared.js";
 
 const router = express.Router();
 const isAdmin = requireRole("institution_admin");
@@ -104,17 +105,11 @@ router.delete("/institutions/teachers/:userId", isAdmin, async (req, res) => {
   try {
     const institution = await loadAdminInstitution(req, res);
     if (!institution) return;
-    const before = institution.teachers.length;
-    institution.teachers = institution.teachers.filter((t) => t.userId !== req.params.userId);
-    if (institution.teachers.length === before) {
+    if (!institution.teachers.some((t) => t.userId === req.params.userId)) {
       return res.status(404).json({ success: false, message: "Teacher not found" });
     }
-    await institution.save();
-    await User.updateOne(
-      { _id: req.params.userId, institutionId: institution._id },
-      { institutionId: null }
-    );
-    invalidateUserCache(req.params.userId);
+    // Suggested by Claude: same full clean-up as the Admin Panel (HOD post, classes, classrooms, admin role)
+    await detachTeacher(institution._id, req.params.userId);
     res.json({ success: true });
   } catch (err) {
     console.error("Remove teacher error:", err);

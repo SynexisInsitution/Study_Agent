@@ -14,6 +14,7 @@ import { Institution, TeacherInvite } from "../models/institution.js";
 import { invalidateUserCache } from "../middleware/requireRole.js";
 import { invalidateTeacherPolicy } from "../services/teacherPolicy.js";
 import { invalidateWorkspaceCache } from "../services/workspaceContext.js";
+import { addTeacherToInstitution } from "../services/institutionMembership.js";
 
 const router = express.Router();
 
@@ -123,19 +124,11 @@ router.post("/notifications/:id/respond", async (req, res) => {
       if (!user) return res.status(404).json({ success: false, message: "User not found" });
       if (user.role === "institution_admin") return res.status(403).json({ success: false, message: "Institution admins can't join as teachers" });
       const uid = String(user._id);
-      if (!inst.teachers.some((t) => t.userId === uid)) {
-        inst.teachers.push({ userId: uid, name: user.name, email: user.email });
-        await inst.save();
-      }
+      // Suggested by Claude: shared helper also applies the invite's departmentId (spec §6A)
+      await addTeacherToInstitution(inst._id, user, invite.departmentId || null);
       invite.status = "accepted";
       invite.acceptedBy = uid;
       await invite.save();
-      if (!user.institutionId) {
-        await User.updateOne({ _id: user._id }, { institutionId: inst._id });
-      }
-      invalidateUserCache(uid);
-      invalidateTeacherPolicy(uid);
-      invalidateWorkspaceCache(uid);
       return res.json({ success: true, status: "accepted", institutionId: String(inst._id), institutionName: inst.name });
     }
 

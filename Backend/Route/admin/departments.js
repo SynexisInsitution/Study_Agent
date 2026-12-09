@@ -78,6 +78,7 @@ router.get("/admin/departments", can("departments.view"), wrap(async (req, res) 
 }));
 
 router.post("/admin/departments", can("departments.manage"), wrap(async (req, res) => {
+  if (req.admin.isHodOnly) return fail(res, 403, "Only admins can create departments"); // Suggested by Claude
   const { name, code = "", durationYears = 4, hodId = null, description = "" } = req.body || {};
   if (!String(name || "").trim()) return fail(res, 400, "Department name is required");
   const valid = teacherSet(req);
@@ -103,9 +104,12 @@ router.post("/admin/departments", can("departments.manage"), wrap(async (req, re
 
 router.patch("/admin/departments/:id", can("departments.manage"), wrap(async (req, res) => {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
+  // Suggested by Claude: HOD can edit only their own department(s), and can't reassign the HOD
+  if (req.admin.isHodOnly && !(req.admin.hodDeptIds || []).includes(String(req.params.id))) return fail(res, 403, "You can only manage your own department");
   const dept = await Department.findOne({ _id: req.params.id, institutionId: req.admin.institutionId });
   if (!dept) return fail(res, 404, "Department not found");
   const b = req.body || {};
+  if (req.admin.isHodOnly && "hodId" in b && String(b.hodId || "") !== String(dept.hodId || "")) return fail(res, 403, "Only admins can change the HOD");
   const valid = teacherSet(req);
   if ("name" in b && String(b.name || "").trim()) dept.name = String(b.name).trim();
   if ("code" in b) dept.code = String(b.code || "").trim();
@@ -127,6 +131,7 @@ router.patch("/admin/departments/:id", can("departments.manage"), wrap(async (re
 }));
 
 router.delete("/admin/departments/:id", can("departments.manage"), wrap(async (req, res) => {
+  if (req.admin.isHodOnly) return fail(res, 403, "Only admins can delete departments"); // Suggested by Claude
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
   const did = String(req.params.id);
   const del = await Department.deleteOne({ _id: did, institutionId: req.admin.institutionId });

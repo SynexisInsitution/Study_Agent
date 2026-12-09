@@ -12,7 +12,7 @@ import { Badge, Button, Card, Empty, ErrorNote, Field, Input, Modal, PageHeader,
 const ORDINAL = (y: number) => (y === 1 ? "1st" : y === 2 ? "2nd" : y === 3 ? "3rd" : `${y}th`);
 
 export default function DepartmentsPage() {
-  const { can } = useAdmin();
+  const { can, me } = useAdmin();
   const router = useRouter();
   const params = useSearchParams();
   const { data, error, loading, reload } = useGet<{ departments: Department[] }>("/api/admin/departments");
@@ -70,7 +70,7 @@ export default function DepartmentsPage() {
       <PageHeader
         title="Departments"
         sub={`${departments.length} department${departments.length === 1 ? "" : "s"} · organize courses, years, batches, classes & docs`}
-        action={can("departments.manage") && (
+        action={can("departments.manage") && me.role.key !== "hod" && ( // Suggested by Claude: only admins create departments
           <Button onClick={() => setOpen(true)}>
             <Plus className="w-4 h-4" /> New department
           </Button>

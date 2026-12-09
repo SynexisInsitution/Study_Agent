@@ -86,7 +86,7 @@ export async function ensureSeed(institutionId) {
 /**
  * RLS-style scope for institution-assigned classrooms:
  * Only active (non-archived), batch-linked classrooms inside this institution workspace
- * owned by the institution's teachers â€” never personal or archived classrooms.
+ * owned by the institution's teachers — never personal or archived classrooms.
  */
 export function instClassroomsQuery(req, teacherIds, extra = {}) {
   return {
@@ -149,6 +149,10 @@ export async function adminContext(req, res, next) {
     }
 
     if (!institution || !role) return fail(res, 403, "You don't have access to the admin panel");
+    // Suggested by Claude: system roles always carry their current default permissions
+    // (new defaults reach HOD / FA right away, not only after the owner's next visit seeds them)
+    const sysRole = role.system ? SYSTEM_ROLES.find((r) => r.key === role.key) : null;
+    if (sysRole) role = { ...role, permissions: [...new Set([...(role.permissions || []), ...sysRole.permissions])] };
 
     const isAdvisorOnly = role.key === "faculty_advisor";
     const filteredPerms = isAdvisorOnly
@@ -334,7 +338,7 @@ export const pct = (s) => (s.maxScore > 0 ? Math.round((s.totalScore / s.maxScor
 export const mean = (a) => (a.length ? Math.round(a.reduce((n, x) => n + x, 0) / a.length) : null);
 
 export async function batchEmails(req, id) {
-  const batch = await Batch.findOne({ ...batchScope(req), _id: id }).select("name groupIds subjects").lean();
+  const batch = await Batch.findOne({ ...(await resolveBatchScope(req)), _id: id }).select("name groupIds subjects").lean(); // Suggested by Claude: same scope as the class list (HOD)
   if (!batch) return null;
   const groups = await StudentGroup.find({ _id: { $in: batch.groupIds } }).select("members").lean();
   const people = new Map();
@@ -365,8 +369,8 @@ export async function batchPerformance(info) {
   })).sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1));
 
   const scored = students.filter((s) => s.avg !== null);
-  const bands = { "85â€“100": 0, "70â€“84": 0, "50â€“69": 0, "Below 50": 0 };
-  scored.forEach((s) => (s.avg >= 85 ? bands["85â€“100"]++ : s.avg >= 70 ? bands["70â€“84"]++ : s.avg >= 50 ? bands["50â€“69"]++ : bands["Below 50"]++));
+  const bands = { "85–100": 0, "70–84": 0, "50–69": 0, "Below 50": 0 };
+  scored.forEach((s) => (s.avg >= 85 ? bands["85–100"]++ : s.avg >= 70 ? bands["70–84"]++ : s.avg >= 50 ? bands["50–69"]++ : bands["Below 50"]++));
   return {
     summary: {
       students: emails.length,
@@ -401,7 +405,7 @@ export async function subjectBreakdown(batch, people, withSessions = false) {
   const fName = new Map(files.map((f) => [String(f._id), f.fileName]));
   const agg = new Map(subjects.map((x) => [String(x._id), { sum: 0, n: 0, students: new Set(), weak: {} }]));
   const perStudent = new Map();
-  const cell = new Map(); // email|sid â†’ {sum,n}
+  const cell = new Map(); // email|sid → {sum,n}
   for (const x of sessions) {
     const sid = subOf.get(String(x.fileId));
     if (!sid || !agg.has(sid)) continue;
@@ -484,4 +488,50 @@ export async function syncInstitutionalRoles(institutionId) {
     }
   }
   if (mOps.length) await Promise.all(mOps);
+}
+
+
+/**
+ * Suggested by Claude: fully detach a teacher from an institution.
+ * Clears membership, class/course assignments, advisor + HOD posts, archives their assigned
+ * classrooms and re-syncs admin roles, so a removed HOD/FA loses Admin Panel access at once.
+ */
+export async function detachTeacher(institutionId, userId) {
+  const iid = institutionId;
+  const uid = String(userId);
+  await Institution.updateOne({ _id: iid }, { $pull: { teachers: { userId: uid } } });
+  await Promise.all([
+    Batch.updateMany({ institutionId: iid }, { $pull: { teacherIds: uid } }),
+    Batch.updateMany({ institutionId: iid, advisorId: uid }, { $set: { advisorId: null } }),
+    Batch.updateMany(
+      { institutionId: iid, "subjects.teacherId": uid },
+      { $set: { "subjects.$[s].teacherId": "" } },
+      { arrayFilters: [{ "s.teacherId": uid }] }
+    ),
+    Department.updateMany({ institutionId: iid, hodId: uid }, { $set: { hodId: null } }),
+  ]);
+  await syncAssignedClassrooms(iid, uid); // no batches left → archives their assigned classrooms
+  await syncInstitutionalRoles(iid);
+  const user = isId(uid) ? await User.findById(uid).select("email").lean() : null;
+  if (user?.email) {
+    const autoRoles = await AdminRole.find({ institutionId: iid, key: { $in: ["hod", "faculty_advisor"] } }).select("_id").lean();
+    await AdminMember.deleteMany({ institutionId: iid, email: user.email.toLowerCase(), roleId: { $in: autoRoles.map((r) => r._id) } });
+  }
+  const other = await Institution.findOne({ _id: { $ne: iid }, "teachers.userId": uid }).select("_id").lean();
+  await User.updateOne({ _id: uid, institutionId: iid, role: "teacher" }, { institutionId: other?._id || null });
+  invalidateUserCache(uid);
+  invalidateTeacherPolicy(uid);
+  invalidateWorkspaceCache(uid);
+}
+
+/**
+ * Suggested by Claude: after a group's members change (or it is deleted), refresh the rosters of
+ * every teacher classroom built from the classes that use those groups.
+ */
+export async function resyncGroupClassrooms(institutionId, groupIds = []) {
+  const ids = [...new Set(groupIds.map(String))];
+  if (!ids.length) return;
+  const batches = await Batch.find({ institutionId, archived: false, groupIds: { $in: ids } }).select("teacherIds subjects.teacherId").lean();
+  const teachers = new Set(batches.flatMap((b) => [...(b.teacherIds || []), ...(b.subjects || []).map((x) => x.teacherId).filter(Boolean)]));
+  await Promise.all([...teachers].map((tid) => syncAssignedClassrooms(institutionId, tid)));
 }

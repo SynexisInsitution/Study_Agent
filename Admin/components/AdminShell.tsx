@@ -24,7 +24,7 @@ type Dyn = {
 type Link_ = { label: string; href: string; perm?: Permission };
 type Section = {
   id: string; label: string; Icon: typeof Users; base: string[]; perm?: Permission; anyPerm?: Permission[];
-  action?: { label: string; href: string; perm: Permission };
+  action?: { label: string; href: string; perm: Permission; hideForRoles?: string[] }; // Suggested by Claude: hideForRoles
   links: Link_[]; dynamic?: Dyn[];
 };
 
@@ -34,7 +34,7 @@ const SECTIONS: Section[] = [
   { id: "home", label: "Home", Icon: LayoutDashboard, base: ["/dashboard"], perm: "dashboard.view", links: [{ label: "Overview", href: "/dashboard" }] },
   {
     id: "departments", label: "Departments", Icon: Building2, base: ["/departments"], perm: "departments.view",
-    action: { label: "New department", href: "/departments?new=1", perm: "departments.manage" },
+    action: { label: "New department", href: "/departments?new=1", perm: "departments.manage", hideForRoles: ["hod"] },
     links: [{ label: "All departments", href: "/departments" }],
     dynamic: [{
       title: "Departments", url: "/api/admin/departments", href: (id) => `/departments/${id}`,
@@ -48,6 +48,7 @@ const SECTIONS: Section[] = [
       { label: "All students", href: "/students" },
       { label: "Not in a batch", href: "/students?view=ungrouped" },
       { label: "Invitations", href: "/students/invitations" },
+      { label: "Join requests", href: "/students/requests" }, // Suggested by Claude: FA / HOD approve student join requests here
       { label: "All batches", href: "/students/groups" },
     ],
     dynamic: [{
@@ -69,7 +70,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "teachers", label: "Teachers", Icon: Users, base: ["/teachers"], perm: "teachers.view",
-    action: { label: "Invite teachers", href: "/teachers?invite=1", perm: "teachers.manage" },
+    action: { label: "Invite teachers", href: "/teachers?invite=1", perm: "teachers.invite" }, // Suggested by Claude: HOD can invite
     links: [{ label: "All teachers", href: "/teachers" }],
     dynamic: [{
       title: "Faculty", url: "/api/admin/teachers", href: (id) => `/teachers/${id}`,
@@ -95,7 +96,7 @@ const SECTIONS: Section[] = [
       { label: "White label", href: "/branding", perm: "branding.manage" },
       { label: "Email & templates", href: "/email", perm: "email.manage" },
       { label: "Integrations", href: "/integrations", perm: "integrations.manage" },
-      { label: "Join code & requests", href: "/join-code", perm: "teachers.manage" },
+      { label: "Join code & requests", href: "/join-code", perm: "teachers.invite" }, // Suggested by Claude: HOD gets their department code
     ],
   },
 ];
@@ -200,7 +201,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     </nav>
   );
 
-  const action = active?.action && can(active.action.perm) ? active.action : null;
+  const action = active?.action && can(active.action.perm) && !active.action.hideForRoles?.includes(me.role.key) ? active.action : null;
   const panel = active && (
     <aside aria-label={`${active.label} navigation`} className="w-[248px] shrink-0 h-full flex flex-col bg-paper-2 border-r border-line">
       <div className="h-14 px-4 flex items-center justify-between border-b border-line">

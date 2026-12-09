@@ -6,6 +6,7 @@ import DateTimePicker from "@/components/teacher/DateTimePicker";
 // Open with openCreateAssignment({ classId?, fileId? }); links to /teacher/assignments/new are intercepted by TeacherShell.
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { X, ClipboardList, FileText, School, UsersRound, Check, ChevronDown, Shuffle, ListChecks, Sparkles, Trash2, Plus, Loader2, RefreshCw } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
@@ -67,10 +68,10 @@ export default function CreateAssignmentModal() {
   }, []);
   useEffect(() => {
     setSections(null); setPicked([]); setFixedQs([]); // questions belong to the old doc
-    // Topic list: only sections this classroom studies when opened from a classroom
-    if (fileId) api.get(`/api/teacher/docs/${fileId}/sections`, { params: { page: 1, limit: 100, topics: "1", ...(fixedClass ? { classId: fixedClass } : {}) } })
+    // Any parsed section of the doc can be picked for a viva — no classroom section permission needed
+    if (fileId) api.get(`/api/teacher/docs/${fileId}/sections`, { params: { page: 1, limit: 100, topics: "1", status: "parsed" } })
       .then((r) => setSections(r.data.sections || [])).catch(() => setSections([]));
-  }, [fileId, fixedClass]);
+  }, [fileId]);
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && !busy && setOpen(false);
@@ -141,22 +142,33 @@ export default function CreateAssignmentModal() {
         <div className="p-6 space-y-6 overflow-y-auto">
           {/* 1. Doc + topic */}
           <section className="grid md:grid-cols-2 gap-4">
-            <label className="block">
-              <span className={label}>Doc *</span>
-              {docs === null ? <div className="py-2"><Loader size={18} /></div> : docs.length === 0 && fixedClass ? (
-                <p className="py-2 text-xs text-stone">No doc is assigned to this classroom yet. Assign one from the doc page first.</p>
-              ) : (
-                <select value={fileId} onChange={(e) => setFileId(e.target.value)} className={select}>
-                  <option value="">Choose a doc…</option>
-                  {docs.map((d) => <option key={d._id} value={d._id}>{d.fileName}</option>)}
-                </select>
+            <div className="block">
+              <label className="block">
+                <span className={label}>Doc *</span>
+                {docs === null ? <div className="py-2"><Loader size={18} /></div> : docs.length === 0 && fixedClass ? (
+                  <p className="py-2 text-xs text-stone">No doc is assigned to this classroom yet. Assign one from the doc page first.</p>
+                ) : (
+                  <select value={fileId} onChange={(e) => setFileId(e.target.value)} className={select}>
+                    <option value="">Choose a doc…</option>
+                    {docs.map((d) => <option key={d._id} value={d._id}>{d.fileName}</option>)}
+                  </select>
+                )}
+              </label>
+              {fileId && (
+                <Link
+                  href={`/teacher/docs/${fileId}`}
+                  onClick={() => setOpen(false)}
+                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-rust hover:underline"
+                >
+                  <FileText size={12} /> Manage sections of this book →
+                </Link>
               )}
-            </label>
+            </div>
             <div className="block">
               <span className={label}>Sections * <span className="normal-case text-stone">{picked.length ? `· ${picked.length} picked` : "· pick one or more"}</span></span>
               {!fileId ? <p className="py-2 text-xs text-stone">Pick a doc first.</p>
                 : sections === null ? <div className="py-2"><Loader size={18} /></div>
-                : !sections.length ? <p className="py-2 text-xs text-stone">{fixedClass ? "This classroom has no sections of this doc." : "This doc has no sections yet — create them in Manage sections."}</p>
+                : !sections.length ? <p className="py-2 text-xs text-stone">This doc has no parsed sections yet — create &amp; parse them in Manage sections.</p>
                 : (
                   <div className="max-h-44 overflow-y-auto rounded-lg border border-line bg-paper divide-y divide-line">
                     {sections.map((s) => (

@@ -48,7 +48,7 @@ export default function StudentClassroomsPage() {
   const [classes, setClasses] = useState<Classroom[] | null>(null);
 
   const load = useCallback(() => {
-    api.get("/api/student/overview")
+    api.get("/api/student/overview", { headers: { "Cache-Control": "no-cache" } })
       .then((r) => setClasses(r.data.classrooms || []))
       .catch(() => setClasses([]));
   }, []);

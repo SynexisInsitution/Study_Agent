@@ -14,6 +14,7 @@ export const PERMISSIONS = [
   "dashboard.view",
   "students.view", "students.manage",
   "teachers.view", "teachers.manage",
+  "teachers.invite", // Suggested by Claude: invite teachers + staff join code (HOD gets it without full teachers.manage)
   "batches.view", "batches.manage",
   "departments.view", "departments.manage",
   "roles.manage",
@@ -29,7 +30,8 @@ export const SYSTEM_ROLES = [
   {
     key: "hod",
     name: "Head of Department",
-    permissions: ["dashboard.view", "departments.view", "students.view", "students.manage", "teachers.view", "batches.view", "batches.manage", "chat.use"],
+    // Suggested by Claude: HOD can manage their own department and invite teachers into it (spec §1, §3, §6)
+    permissions: ["dashboard.view", "departments.view", "departments.manage", "students.view", "students.manage", "teachers.view", "teachers.invite", "batches.view", "batches.manage", "chat.use"],
   },
   {
     key: "faculty_advisor",
@@ -93,10 +95,12 @@ const departmentSchema = new mongoose.Schema(
     durationYears: { type: Number, default: 4, min: 1, max: 6 },
     hodId: { type: String, default: null },
     description: { type: String, default: "", maxlength: 500 },
+    joinCode: { type: String, default: null }, // Suggested by Claude: department staff join code (HOD)
   },
   { timestamps: true }
 );
 departmentSchema.index({ institutionId: 1, name: 1 }, { unique: true });
+departmentSchema.index({ joinCode: 1 }, { unique: true, partialFilterExpression: { joinCode: { $type: "string" } } });
 
 const batchSchema = new mongoose.Schema(
   {

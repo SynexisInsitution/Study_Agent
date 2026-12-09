@@ -63,7 +63,8 @@ router.get("/admin/usage", can("dashboard.view"), wrap(async (req, res) => {
   ];
   const usage = await computeUsage({ units, from, to, days, teacherIds, workspaceId: String(req.admin.institutionId) });
   const aiQuestions = await AdminAiChat.aggregate([
-    { $match: { institutionId: req.admin.institutionId } },
+    // Suggested by Claude: HOD / FA only count their own AI questions, not the whole institution's
+    { $match: { institutionId: req.admin.institutionId, ...(req.admin.isHodOnly || req.admin.isAdvisorOnly ? { userId: String(req.dbUser._id) } : {}) } },
     { $unwind: "$messages" },
     { $match: { "messages.role": "user", "messages.at": { $gte: from, $lte: to } } },
     { $count: "n" },
@@ -73,7 +74,7 @@ router.get("/admin/usage", can("dashboard.view"), wrap(async (req, res) => {
 
 router.get("/admin/batches/:id/usage", can("batches.view"), wrap(async (req, res) => {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
-  const batch = await Batch.findOne({ _id: req.params.id, ...batchFilter(req) }).select("name advisorId teacherIds groupIds subjects").lean();
+  const batch = await Batch.findOne({ _id: req.params.id, ...(await resolveBatchScope(req)) }).select("name advisorId teacherIds groupIds subjects").lean(); // Suggested by Claude: same scope as the class list (HOD)
   if (!batch) return fail(res, 404, "Class not found");
   const { days, from, to } = rangeFrom(req.query.days);
   const inst = req.admin.institution;
@@ -156,7 +157,7 @@ router.get("/admin/departments/:id/usage", can("departments.view"), wrap(async (
 
 /* ---------------- Ask Synexis (admin AI assistant) ---------------- */
 
-const aiCache = new Map(); // userId â†’ { at, text }
+const aiCache = new Map(); // userId → { at, text }
 
 // Institution-wide facts the assistant may use, limited by this admin's scope (advisors: their batches only)
 async function buildAdminContext(req) {
@@ -167,7 +168,7 @@ async function buildAdminContext(req) {
   const inst = req.admin.institution;
   const iid = req.admin.institutionId;
   const tName = new Map(inst.teachers.map((t) => [t.userId, t.name || t.email]));
-  const batches = await Batch.find({ ...batchFilter(req), archived: false }).select("name code year advisorId teacherIds groupIds").lean();
+  const batches = await Batch.find({ ...(await resolveBatchScope(req)), archived: false }).select("name code year advisorId teacherIds groupIds").lean(); // Suggested by Claude: HOD sees dept-linked classes
   const groups = await StudentGroup.find({ _id: { $in: batches.flatMap((b) => b.groupIds) } }).select("name members").lean();
   const gById = new Map(groups.map((g) => [String(g._id), g]));
 
@@ -185,20 +186,23 @@ async function buildAdminContext(req) {
     const topWeak = Object.entries(weak).sort((a, c) => c[1] - a[1]).slice(0, 5).map(([t, n]) => `${t} (${n})`);
     const notTried = perf.students.filter((s) => !s.vivas).map((s) => s.name || s.email);
     lines.push(
-      `### ${b.name}${b.code ? ` [${b.code}]` : ""}${b.year ? ` Â· ${b.year}` : ""}`,
-      `- Advisor: ${tName.get(b.advisorId) || "none"} Â· Teachers: ${b.teacherIds.map((id) => tName.get(id)).filter(Boolean).join(", ") || "none"}`,
-      `- Groups: ${b.groupIds.map((id) => gById.get(id)?.name).filter(Boolean).join(", ") || "none"} Â· Students: ${perf.summary.students}`,
-      `- Viva average: ${perf.summary.avg ?? "n/a"}% Â· attempted ${perf.summary.attempted}/${perf.summary.students} Â· vivas completed ${perf.summary.vivas}`,
+      `### ${b.name}${b.code ? ` [${b.code}]` : ""}${b.year ? ` · ${b.year}` : ""}`,
+      `- Advisor: ${tName.get(b.advisorId) || "none"} · Teachers: ${b.teacherIds.map((id) => tName.get(id)).filter(Boolean).join(", ") || "none"}`,
+      `- Groups: ${b.groupIds.map((id) => gById.get(id)?.name).filter(Boolean).join(", ") || "none"} · Students: ${perf.summary.students}`,
+      `- Viva average: ${perf.summary.avg ?? "n/a"}% · attempted ${perf.summary.attempted}/${perf.summary.students} · vivas completed ${perf.summary.vivas}`,
       `- Score bands: ${Object.entries(perf.summary.bands).map(([k, v]) => `${k}%: ${v}`).join(", ")}`,
       `- Lowest: ${sorted.slice(0, 5).map((s) => `${s.name || s.email} ${s.avg}%`).join(", ") || "n/a"}`,
       `- Highest: ${sorted.slice(-5).reverse().map((s) => `${s.name || s.email} ${s.avg}%`).join(", ") || "n/a"}`,
       `- Common weak topics: ${topWeak.join(", ") || "n/a"}`,
-      `- Not attempted any viva (${notTried.length}): ${notTried.slice(0, 25).join(", ")}${notTried.length > 25 ? "â€¦" : ""}`
+      `- Not attempted any viva (${notTried.length}): ${notTried.slice(0, 25).join(", ")}${notTried.length > 25 ? "…" : ""}`
     );
   }
 
   // Teachers
-  const teacherIds = req.admin.isAdvisorOnly ? [...new Set(batches.flatMap((b) => b.teacherIds))] : inst.teachers.map((t) => t.userId);
+  // Suggested by Claude: HOD gets only their department's teachers (was: whole institution)
+  const teacherIds = req.admin.isAdvisorOnly
+    ? [...new Set(batches.flatMap((b) => b.teacherIds))]
+    : req.admin.isHodOnly ? [...(await scopedTeacherSet(req))] : inst.teachers.map((t) => t.userId);
   const [classrooms, vivas, hws] = await Promise.all([
     StudentGroup.find(instClassroomsQuery(req, teacherIds)).select("ownerId members").lean(),
     VivaAssignment.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds } }).select("ownerId").lean(),
@@ -214,22 +218,27 @@ async function buildAdminContext(req) {
     const done = sessions.filter((s) => vivaOwner.get(s.assignmentId) === id);
     const avg = done.length ? Math.round(done.reduce((n, s) => n + (s.totalScore / s.maxScore) * 100, 0) / done.length) : null;
     const inBatches = batches.filter((b) => b.teacherIds.includes(id)).map((b) => b.name + (b.advisorId === id ? " (advisor)" : ""));
-    lines.push(`- ${tName.get(id) || id}: batches ${inBatches.join(", ") || "none"} Â· ${cls.length} classrooms Â· ${studs.size} students Â· ${vivas.filter((v) => v.ownerId === id).length} vivas raised (${done.length} completions, avg ${avg ?? "n/a"}%) Â· ${hws.filter((h) => h.ownerId === id).length} assignments`);
+    lines.push(`- ${tName.get(id) || id}: batches ${inBatches.join(", ") || "none"} · ${cls.length} classrooms · ${studs.size} students · ${vivas.filter((v) => v.ownerId === id).length} vivas raised (${done.length} completions, avg ${avg ?? "n/a"}%) · ${hws.filter((h) => h.ownerId === id).length} assignments`);
   }
 
   // Enrolment (not for advisors)
   if (!req.admin.isAdvisorOnly) {
+    // Suggested by Claude: HOD enrolment is limited to their department (was: institution-wide)
+    const hod = req.admin.isHodOnly ? await hodScopeData(req) : null;
+    const dirQ = hod
+      ? { institutionId: iid, $or: [{ departmentId: { $in: hod.dids } }, ...(hod.emails.length ? [{ email: { $in: hod.emails } }] : [])] }
+      : { institutionId: iid };
     const [total, invited, pendingReq, instGroups] = await Promise.all([
-      InstitutionStudent.countDocuments({ institutionId: iid }),
-      InstitutionStudent.countDocuments({ institutionId: iid, status: "invited" }),
-      JoinRequest.countDocuments({ institutionId: iid, kind: { $ne: "teacher" }, status: "pending" }),
-      StudentGroup.find({ ownerId: instOwner(iid), kind: "group" }).select("name members").lean(),
+      InstitutionStudent.countDocuments(dirQ),
+      InstitutionStudent.countDocuments({ ...dirQ, status: "invited" }),
+      hod ? Promise.resolve(null) : JoinRequest.countDocuments({ institutionId: iid, kind: { $ne: "teacher" }, status: "pending" }),
+      StudentGroup.find({ ownerId: instOwner(iid), kind: "group", ...(hod ? { _id: { $in: hod.groupIds } } : {}) }).select("name members").lean(),
     ]);
     const grouped = new Set(instGroups.flatMap((g) => g.members.map((m) => m.email)));
-    const ungrouped = await InstitutionStudent.countDocuments({ institutionId: iid, email: { $nin: [...grouped] } });
+    const ungrouped = await InstitutionStudent.countDocuments({ ...dirQ, email: { $nin: [...grouped] } });
     lines.push(
       `\n## Enrolment`,
-      `- Students in list: ${total} Â· invited (not signed in): ${invited} Â· not in any group: ${ungrouped} Â· pending join requests: ${pendingReq}`,
+      `- Students in list: ${total} · invited (not signed in): ${invited} · not in any group: ${ungrouped} ${pendingReq == null ? "" : ` · pending join requests: ${pendingReq}`}`,
       `- Groups: ${instGroups.map((g) => `${g.name} (${g.members.length})`).join(", ") || "none"}`
     );
   }
@@ -245,7 +254,7 @@ const AI_RULES = `
 2. Answer only from the INSTITUTION data above: batches, groups, students, teachers, viva results and enrolment. Never invent names, numbers or results; if something isn't in the data, say so.
 3. Prefer short answers with clean Markdown tables for comparisons and rankings. Show percentages.
 4. When useful, end with one concrete suggestion (e.g. which batch or teacher needs attention).
-5. If the data needed isn't there yet (e.g. no batches or no completed vivas), don't just apologise: say so in one line, then share what does exist (counts of students, groups, teachers, batches) and the exact next step in the admin panel (e.g. "Batches â†’ New batch, then assign groups").
+5. If the data needed isn't there yet (e.g. no batches or no completed vivas), don't just apologise: say so in one line, then share what does exist (counts of students, groups, teachers, batches) and the exact next step in the admin panel (e.g. "Batches → New batch, then assign groups").
 6. Politely decline questions unrelated to running the institution.`;
 
 router.get("/admin/ai/chats", can("dashboard.view"), wrap(async (req, res) => {
@@ -274,8 +283,8 @@ router.delete("/admin/ai/chats/:id", can("dashboard.view"), wrap(async (req, res
   res.json({ success: true });
 }));
 
-// POST /api/admin/ai/chat  body: { chatId?, message } â†’ Server-Sent Events:
-//   {type:"chat", chatId, title} Â· {type:"status", text} Â· {type:"text", text} Â· {type:"done"} Â· {type:"error", message}
+// POST /api/admin/ai/chat  body: { chatId?, message } → Server-Sent Events:
+//   {type:"chat", chatId, title} · {type:"status", text} · {type:"text", text} · {type:"done"} · {type:"error", message}
 router.post("/admin/ai/chat", can("dashboard.view"), async (req, res) => {
   const message = String(req.body?.message || "").trim().slice(0, 4000);
   if (!message) return fail(res, 400, "Ask something first");

@@ -71,11 +71,15 @@ export async function canSeeTeacher(req, userId) {
     const t = req.admin.institution.teachers.find((x) => x.userId === uid);
     if (t?.departmentId && dids.includes(String(t.departmentId))) return true;
     if (await Department.exists({ ...tenant(req), _id: { $in: dids }, hodId: uid })) return true;
+    // Suggested by Claude: also count un-departmented classes linked to this department's groups (same as the class list)
+    const deptGroupIds = (await StudentGroup.find({ ownerId: instOwner(req.admin.institutionId), kind: "group", departmentId: { $in: dids } }).select("_id").lean()).map((g) => String(g._id));
     return !!(await Batch.exists({
       ...tenant(req),
       archived: false,
-      departmentId: { $in: dids },
-      $or: [{ advisorId: uid }, { teacherIds: uid }, { "subjects.teacherId": uid }],
+      $and: [
+        { $or: [{ departmentId: { $in: dids } }, ...(deptGroupIds.length ? [{ departmentId: { $in: [null, ""] }, groupIds: { $in: deptGroupIds } }] : [])] },
+        { $or: [{ advisorId: uid }, { teacherIds: uid }, { "subjects.teacherId": uid }] },
+      ],
     }));
   }
   return true;

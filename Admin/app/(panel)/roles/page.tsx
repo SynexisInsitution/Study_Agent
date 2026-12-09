@@ -492,7 +492,8 @@ type Row = {
 
 const ADMIN_PERM_LABEL: Record<string, string> = {
   "dashboard.view": "Dashboard", "students.view": "View students", "students.manage": "Manage students",
-  "teachers.view": "View teachers", "teachers.manage": "Manage teachers", "batches.view": "View classes",
+  "teachers.view": "View teachers", "teachers.manage": "Manage teachers", "teachers.invite": "Invite teachers & join code",
+  "departments.view": "View departments", "departments.manage": "Manage departments", "chat.use": "Staff chat", // Suggested by Claude "batches.view": "View classes",
   "batches.manage": "Manage classes", "roles.manage": "Roles & access", "branding.manage": "White label",
   "email.manage": "Email", "integrations.manage": "Integrations",
 };
