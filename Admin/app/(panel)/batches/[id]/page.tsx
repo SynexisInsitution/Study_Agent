@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { PerformanceTab, StreamTab, TeachersTab } from "./tabs";
 import { ArrowLeft, Trash2, Plus, X, Search, UsersRound, Check, GraduationCap, Users } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
-import { useAdmin, useDepartments, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group } from "@/lib/admin";
+import { useAdmin, useDepartments, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group, type Teacher } from "@/lib/admin";
 import { PageHeader, Card, Button, Input, Select, Field, Spinner, ErrorNote, Badge, Modal, Empty } from "@/components/ui";
 import UsageView from "@/components/UsageView";
 
@@ -17,11 +17,13 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
   const router = useRouter();
   const params2 = useSearchParams();
   const tab = (["overview", "teachers", "students", "performance", "stream", "usage"].includes(params2.get("tab") || "") ? params2.get("tab") : "overview") as "overview" | "teachers" | "students" | "performance" | "stream" | "usage";
-  const { can } = useAdmin();
+  const { can, me } = useAdmin();
   const full = can("batches.manage");
   const { data, error, loading, reload } = useGet<{ batch: Batch; students: BatchStudent[] }>(`/api/admin/batches/${id}`);
   const allGroups = useGet<{ groups: Group[] }>(full ? "/api/admin/groups" : null);
   const { teachers, nameOf } = useTeachers();
+  // Suggested by Claude: teachers this user may put on courses (FA: the class's department; HOD: their department)
+  const pickable = useGet<{ teachers: Teacher[] }>(`/api/admin/batches/${id}/assignable-teachers`);
   const { departments } = useDepartments();
   const [pickOpen, setPickOpen] = useState(false);
   const [pick, setPick] = useState<string[]>([]);
@@ -123,7 +125,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
           unitHref={(u) => (u.kind === "group" ? `/students/groups?g=${u.id}` : u.kind === "teacher" ? `/teachers/${u.id}` : null)}
         />
       )}
-      {tab === "teachers" && <TeachersTab b={b} teachers={teachers} full={full} patch={patch} />}
+      {tab === "teachers" && <TeachersTab b={b} teachers={teachers} pickable={pickable.data?.teachers} full={full || (me.role.key === "faculty_advisor" && b.advisorId === me.user._id)} patch={patch} />}
       {tab === "overview" && (
       <div className="grid lg:grid-cols-3 gap-5 items-start">
         <div className="space-y-4">

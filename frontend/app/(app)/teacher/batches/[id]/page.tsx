@@ -82,7 +82,7 @@ export default function TeacherBatchPage() {
           <div className="space-y-4 min-w-0">
           <div className="card overflow-hidden">
             <h2 className="font-label font-semibold px-5 py-4 border-b border-line">Subjects</h2>
-            {!d.subjects.length ? <p className="px-5 py-6 text-sm text-stone">No subjects set for this class yet. The admin adds them under the class&apos;s Teachers tab.</p> : (
+            {!d.subjects.length ? <p className="px-5 py-6 text-sm text-stone">No subjects set for this class yet. As faculty advisor you can add them in the Admin Panel, on this class&apos;s Courses tab.</p> : (
               <div className="overflow-x-auto"><table className="w-full text-sm">
                 <thead><tr className="font-label text-[11px] text-stone uppercase tracking-[0.12em] border-b border-line bg-paper/60 text-left">
                   <th className="px-5 py-2.5 font-medium">Subject</th><th className="px-3 py-2.5 font-medium">Teacher</th>

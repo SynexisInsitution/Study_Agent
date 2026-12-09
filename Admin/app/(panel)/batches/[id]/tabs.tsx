@@ -186,9 +186,12 @@ const d10 = (v: string | null) => (v ? String(v).slice(0, 10) : "");
 const fmt = (v: string | null) => (v ? new Date(v).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 const weeks = (a: string | null, b: string | null) => (a && b ? Math.max(1, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 6048e5)) : null);
 
-export function TeachersTab({ b, teachers, full, patch }: {
-  b: Batch; teachers: Teacher[]; full: boolean; patch: (body: Record<string, unknown>) => Promise<boolean>;
+export function TeachersTab({ b, teachers: listed, pickable, full, patch }: {
+  b: Batch; teachers: Teacher[]; pickable?: Teacher[]; full: boolean; patch: (body: Record<string, unknown>) => Promise<boolean>;
 }) {
+  // Suggested by Claude: names come from both lists; the course-teacher dropdown offers only teachers this user may assign
+  const teachers = [...listed, ...(pickable || []).filter((p) => !listed.some((t) => t.userId === p.userId))];
+  const options = pickable || listed;
   const subjects = b.subjects || [];
   const [edit, setEdit] = useState<{ i: number | null; row: Subject } | null>(null);
   const [delIdx, setDelIdx] = useState<number | null>(null);
@@ -248,7 +251,7 @@ export function TeachersTab({ b, teachers, full, patch }: {
                         <div className="flex items-center gap-1.5">
                           <Select value={s.teacherId || ""} onChange={(e) => changeTeacher(i, e.target.value)} className="py-1 text-xs">
                             <option value="">Not assigned</option>
-                            {teachers.map((t) => <option key={t.userId} value={t.userId}>{t.name || t.email}</option>)}
+                            {options.map((t) => <option key={t.userId} value={t.userId}>{t.name || t.email}</option>)}
                           </Select>
                           {s.teacherId && b.advisorId === s.teacherId && <Badge tone="brand">Advisor</Badge>}
                         </div>
@@ -287,7 +290,7 @@ export function TeachersTab({ b, teachers, full, patch }: {
               </div>
               <Field label="Teacher"><Select value={r.teacherId || ""} onChange={(e) => set({ teacherId: e.target.value })}>
                 <option value="">Not assigned</option>
-                {teachers.map((t) => <option key={t.userId} value={t.userId}>{t.name || t.email}</option>)}
+                {options.map((t) => <option key={t.userId} value={t.userId}>{t.name || t.email}</option>)}
               </Select></Field>
               <div className="grid grid-cols-2 gap-2">
                 <Field label="Credits"><Input type="number" min={0} step={0.5} value={r.credits ?? ""} onChange={(e) => set({ credits: e.target.value === "" ? null : +e.target.value })} /></Field>

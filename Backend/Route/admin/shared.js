@@ -197,7 +197,8 @@ export const batchScope = (req) => batchFilter(req);
 export async function scopedTeacherSet(req) {
   const selfId = String(req.dbUser._id);
   if (req.admin.isAdvisorOnly) {
-    const batches = await Batch.find(batchScope(req)).select("advisorId teacherIds subjects.teacherId").lean();
+    // Suggested by Claude: only active (non-archived) advised classes count, same as the FA overview
+    const batches = await Batch.find({ ...batchScope(req), archived: false }).select("advisorId teacherIds subjects.teacherId").lean();
     const ids = new Set([selfId]);
     batches.forEach((b) => {
       if (b.advisorId) ids.add(String(b.advisorId));

@@ -34,6 +34,28 @@ import {
 
 const router = express.Router();
 
+/**
+ * Suggested by Claude: who may change a class's courses.
+ * Owner/Admin/HOD need batches.manage (HOD includes every FA power); a Faculty Advisor may
+ * add / edit / remove courses on the class they advise (batchScope already limits FA to it).
+ */
+const canEditCourses = (req, res, next) =>
+  req.admin.perms.has("batches.manage") || req.admin.isAdvisorOnly ? next() : fail(res, 403, "Your role can't do this");
+
+/**
+ * Suggested by Claude: teachers this user may put on this class's courses.
+ * null = any institution teacher (Owner/Admin). HOD: their department's teachers.
+ * FA: teachers of the class's department (any teacher if the class has none) + teachers already on the class + self.
+ */
+async function assignableTeacherIds(req, batch) {
+  if (req.admin.isHodOnly) return scopedTeacherSet(req);
+  if (!req.admin.isAdvisorOnly) return null;
+  const dep = batch.departmentId ? String(batch.departmentId) : null;
+  const ids = new Set([String(req.dbUser._id), ...(batch.teacherIds || []), ...(batch.subjects || []).map((x) => x.teacherId).filter(Boolean)]);
+  (req.admin.institution.teachers || []).forEach((t) => { if (!dep || String(t.departmentId || "") === dep) ids.add(String(t.userId)); });
+  return ids;
+}
+
 router.get("/admin/batches", can("batches.view"), wrap(async (req, res) => {
   const q = await resolveBatchScope(req);
   if (req.query.archived !== "true") q.archived = false;
@@ -84,15 +106,20 @@ router.post("/admin/batches", can("batches.manage"), wrap(async (req, res) => {
 }));
 
 // Body may contain any of: name, code, year, description, archived, teacherIds, advisorId, groupIds
-router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) => {
+router.patch("/admin/batches/:id", canEditCourses, wrap(async (req, res) => {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
   const batch = await Batch.findOne({ ...(await resolveBatchScope(req)), _id: req.params.id });
   if (!batch) return fail(res, 404, "Batch not found");
   const b = req.body || {};
+  // Suggested by Claude: an FA without batches.manage may only change courses
+  if (!req.admin.perms.has("batches.manage")) {
+    const other = Object.keys(b).filter((k) => k !== "subjects");
+    if (other.length) return fail(res, 403, "Faculty advisors can only change this class's courses");
+  }
   // Suggested by Claude: read the teacher list BEFORE edits so removed teachers get their classroom synced/archived
   const prevTeachers = new Set([...(batch.teacherIds || []), ...(batch.subjects || []).map((s) => s.teacherId).filter(Boolean)]);
   const valid = teacherSet(req);
-  const deptTeachers = req.admin.isHodOnly ? await scopedTeacherSet(req) : null;
+  const deptTeachers = await assignableTeacherIds(req, batch); // Suggested by Claude: HOD = department, FA = class's department
   for (const k of ["name", "code", "year", "description", "archived"]) if (k in b) batch[k] = b[k];
   if ("departmentId" in b && !req.admin.isHodOnly) {
     // Suggested by Claude: only accept a department of this institution
@@ -121,7 +148,7 @@ router.patch("/admin/batches/:id", can("batches.manage"), wrap(async (req, res) 
     for (const r of Array.isArray(b.subjects) ? b.subjects.slice(0, 100) : []) {
       const tid = String(r?.teacherId || "").trim();
       if (tid && !valid.has(tid)) return fail(res, 400, "Teacher must be from this institution");
-      if (deptTeachers && tid && !deptTeachers.has(tid)) return fail(res, 400, "Teacher must belong to your department");
+      if (deptTeachers && tid && !deptTeachers.has(tid)) return fail(res, 400, req.admin.isAdvisorOnly ? "Teacher must belong to this class's department" : "Teacher must belong to your department");
       const subject = String(r.subject || "").trim();
       if (!subject) return fail(res, 400, "Course name is required");
       const keepId = r?._id && knownSubIds.has(String(r._id)) && !usedSubIds.has(String(r._id)) ? String(r._id) : null;
@@ -156,6 +183,19 @@ router.delete("/admin/batches/:id", can("batches.manage"), wrap(async (req, res)
   await AdminChannel.deleteMany({ batchId: req.params.id });
   await syncInstitutionalRoles(req.admin.institutionId);
   res.json({ success: true });
+}));
+
+// Suggested by Claude: teachers the signed-in user may pick for this class's courses (course teacher dropdown)
+router.get("/admin/batches/:id/assignable-teachers", can("batches.view"), wrap(async (req, res) => {
+  if (!isId(req.params.id)) return fail(res, 400, "Bad id");
+  const batch = await Batch.findOne({ ...(await resolveBatchScope(req)), _id: req.params.id }).select("departmentId teacherIds subjects.teacherId").lean();
+  if (!batch) return fail(res, 404, "Batch not found");
+  const ids = await assignableTeacherIds(req, batch);
+  const teachers = (req.admin.institution.teachers || [])
+    .filter((t) => !ids || ids.has(String(t.userId)))
+    .map((t) => ({ userId: t.userId, name: t.name || "", email: t.email, departmentId: t.departmentId || null }));
+  const canEdit = req.admin.perms.has("batches.manage") || req.admin.isAdvisorOnly;
+  res.json({ success: true, teachers, canEdit });
 }));
 
 router.get("/admin/batches/:id/performance", can("batches.view"), wrap(async (req, res) => {
