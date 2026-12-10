@@ -317,18 +317,30 @@ router.get("/admin/students/:email/detail", can("students.view"), wrap(async (re
   const classIds = classrooms.map((c) => String(c._id));
   const studentId = user ? String(user._id) : null;
 
+  const allClassIds = [...new Set([...classIds, ...gIds])];
   const [vivas, homework] = await Promise.all([
-    VivaAssignment.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds }, $or: [{ studentEmails: email }, { groupIds: { $in: classIds } }] })
+    VivaAssignment.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds }, $or: [{ studentEmails: email }, ...(allClassIds.length ? [{ groupIds: { $in: allClassIds } }] : [])] })
       .select("title ownerId fileId sectionTitle difficulty dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
-    Homework.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds }, studentEmails: email }).select("title ownerId maxMarks dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
+    Homework.find({ workspaceId: String(req.admin.institutionId), ownerId: { $in: teacherIds }, $or: [{ studentEmails: email }, ...(allClassIds.length ? [{ groupIds: { $in: allClassIds } }] : [])] })
+      .select("title ownerId maxMarks dueAt createdAt").sort({ createdAt: -1 }).limit(200).lean(),
   ]);
   const teacherFiles = await UserFile.find({ workspaceId: String(req.admin.institutionId), userId: { $in: teacherIds } }).select("_id fileName").lean();
   const fileName = new Map(teacherFiles.map((f) => [String(f._id), f.fileName]));
+  const vivaIds = vivas.map((v) => String(v._id));
   const [sessions, subs] = await Promise.all([
-    EvaluationSession.find({
-      fileId: { $in: [...fileName.keys()] },
-      $or: [{ userEmail: email }, ...(studentId ? [{ userId: studentId }] : [])],
-    }).select("assignmentId fileId status totalScore maxScore completedAt createdAt questions.topicTitle questions.score report.weakTopics").sort({ createdAt: -1 }).limit(500).lean(),
+    (fileName.size || vivaIds.length)
+      ? EvaluationSession.find({
+          $and: [
+            {
+              $or: [
+                ...(fileName.size ? [{ fileId: { $in: [...fileName.keys()] } }] : []),
+                ...(vivaIds.length ? [{ assignmentId: { $in: vivaIds } }] : []),
+              ],
+            },
+            { $or: [{ userEmail: email }, ...(studentId ? [{ userId: studentId }] : [])] },
+          ],
+        }).select("assignmentId fileId status totalScore maxScore completedAt createdAt questions.topicTitle questions.score report.weakTopics").sort({ createdAt: -1 }).limit(500).lean()
+      : [],
     HomeworkSubmission.find({ homeworkId: { $in: homework.map((h) => String(h._id)) }, email }).select("homeworkId submittedAt marks").lean(),
   ]);
 

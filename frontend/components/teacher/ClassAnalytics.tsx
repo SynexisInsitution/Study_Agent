@@ -10,6 +10,7 @@ import { LineChart, BarChart, Donut } from "./charts";
 import { Empty } from "./classrooms";
 import { PromoteModal, DemoteModal, type Pipeline, type PromoteStudent } from "./ClassPipeline";
 import { ROUNDS_ENABLED } from "@/lib/features";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
 
 export type ClassStudent = {
   email: string; name: string; picture: string | null; joined: boolean; avgScore: number | null; vivas: number; chats: number;
@@ -55,26 +56,30 @@ const heat = (v: number | null) =>
 
 function Panel({ title, icon, action, children, className = "" }: { title: string; icon?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`card flex flex-col min-w-0 ${className}`}>
-      <header className="h-12 px-5 flex items-center justify-between">
-        <h3 className="font-semibold text-[15px] flex items-center gap-2"><span className="text-rust">{icon}</span>{title}</h3>
+    <SpotlightCard variant="surface" className={`flex flex-col min-w-0 ${className}`}>
+      <header className="h-12 px-5 flex items-center justify-between border-b border-line/60">
+        <h3 className="font-semibold text-[14px] tracking-tight flex items-center gap-2"><span className="text-rust">{icon}</span>{title}</h3>
         {action}
       </header>
-      <div className="px-5 pb-5 flex-1">{children}</div>
-    </section>
+      <div className="p-5 flex-1">{children}</div>
+    </SpotlightCard>
   );
 }
 
-function Kpi({ label, value, sub, icon }: { label: string; value: React.ReactNode; sub?: string; icon: React.ReactNode }) {
+function Kpi({ label, value, sub, icon, href }: { label: string; value: React.ReactNode; sub?: string; icon: React.ReactNode; href: string }) {
   return (
-    <div className="card p-4 min-w-0">
-      <div className="flex items-center justify-between text-stone">
-        <span className="text-xs font-medium truncate">{label}</span>
-        <span className="w-8 h-8 rounded-lg bg-rust/10 text-rust flex items-center justify-center">{icon}</span>
-      </div>
-      <p className="font-label font-bold text-[26px] leading-none mt-2">{value}</p>
-      {sub && <p className="text-[11px] text-stone mt-1.5 truncate">{sub}</p>}
-    </div>
+    <Link href={href} className="block group min-w-0 cursor-pointer">
+      <SpotlightCard variant="surface" className="p-4 h-full transition-transform duration-200 group-hover:-translate-y-0.5">
+        <div className="flex items-center justify-between text-stone">
+          <span className="text-xs font-medium truncate group-hover:text-rust transition-colors">
+            {label} <span className="opacity-0 group-hover:opacity-100 transition-opacity">→</span>
+          </span>
+          <span className="w-8 h-8 rounded-xl border border-line bg-paper text-rust flex items-center justify-center shrink-0">{icon}</span>
+        </div>
+        <p className="font-semibold text-[26px] leading-none tracking-tight tabular-nums text-char mt-2.5">{value}</p>
+        {sub && <p className="text-[11px] text-stone mt-1.5 truncate">{sub}</p>}
+      </SpotlightCard>
+    </Link>
   );
 }
 
@@ -99,12 +104,12 @@ export function ClassOverviewTab({ d }: { d: ClassOverview }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        <Kpi label="Class average" value={k.avgScore == null ? "—" : `${k.avgScore}%`} sub={`${k.triedViva} of ${k.students} tested`} icon={<TrendingUp size={15} />} />
-        <Kpi label="Students" value={k.students} sub={`${k.joined} signed up · ${k.active7} active this week`} icon={<Users size={15} />} />
-        <Kpi label="Syllabus coverage" value={k.coverage == null ? "—" : `${k.coverage}%`} sub="avg of open topics tested" icon={<Target size={15} />} />
-        <Kpi label="Key points covered" value={k.keyPoints == null ? "—" : `${k.keyPoints}%`} sub="in viva answers" icon={<CheckCircle2 size={15} />} />
-        <Kpi label="Vivas" value={k.vivas} sub={`${k.assignments} assignments`} icon={<Mic size={15} />} />
-        <Kpi label="AI chats" value={k.chats} sub={`${k.questionsAsked} questions asked`} icon={<MessageSquare size={15} />} />
+        <Kpi href="?tab=Results" label="Class average" value={k.avgScore == null ? "—" : `${k.avgScore}%`} sub={`${k.triedViva} of ${k.students} tested`} icon={<TrendingUp size={15} />} />
+        <Kpi href="?tab=Students" label="Students" value={k.students} sub={`${k.joined} signed up · ${k.active7} active this week`} icon={<Users size={15} />} />
+        <Kpi href="?tab=Results" label="Syllabus coverage" value={k.coverage == null ? "—" : `${k.coverage}%`} sub="avg of open topics tested" icon={<Target size={15} />} />
+        <Kpi href="?tab=Results" label="Key points covered" value={k.keyPoints == null ? "—" : `${k.keyPoints}%`} sub="in viva answers" icon={<CheckCircle2 size={15} />} />
+        <Kpi href="?tab=Results" label="Vivas" value={k.vivas} sub={`${k.assignments} assignments`} icon={<Mic size={15} />} />
+        <Kpi href="?tab=Usage" label="AI chats" value={k.chats} sub={`${k.questionsAsked} questions asked`} icon={<MessageSquare size={15} />} />
       </div>
 
       <div className="grid xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">

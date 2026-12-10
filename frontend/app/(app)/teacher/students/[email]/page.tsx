@@ -372,35 +372,73 @@ export default function StudentProfilePage() {
         )}
 
         {tab === "Vivas" && (
-          p.vivas.length ? (
-            <div className="space-y-3">
-              {p.vivas.map((v) => (
-                <details key={v._id} className="card group">
-                  <summary className="p-5 flex flex-wrap items-center gap-4 cursor-pointer list-none">
-                    <Link href={`/teacher/vivas/${v._id}`} onClick={(e) => e.stopPropagation()} className={`font-label font-bold text-2xl w-16 hover:underline ${tone(v.score)}`}>{v.score ?? "—"}{v.score != null && "%"}</Link>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium truncate">{v.assignment}</p>
-                      <p className="text-xs text-stone truncate">{v.doc} · {v.difficulty} · {fmt(v.date)}</p>
+          <div className="space-y-5">
+            {p.assignments.length > 0 && (
+              <div className="space-y-2.5">
+                <h3 className="font-semibold text-sm text-char">All vivas ({p.assignments.length})</h3>
+                <div className="card overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="font-label text-[11px] uppercase tracking-[0.15em] text-stone text-left">
+                        {["Viva", "Doc / section", "Assigned", "Status", "Score"].map((h) => <th key={h} className="font-normal px-4 py-3">{h}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {p.assignments.map((a) => (
+                        <tr key={a._id} className="border-t border-line hover:bg-line/20 transition-colors">
+                          <td className="px-4 py-3">
+                            <Link href={`/teacher/vivas/results/${a._id}`} className="font-medium hover:text-rust hover:underline underline-offset-4">{a.title}</Link>
+                            <span className="block text-xs text-stone">{a.difficulty}</span>
+                          </td>
+                          <td className="px-4 py-3 text-stone">{a.doc}{a.section && <span className="block text-xs">{a.section}</span>}</td>
+                          <td className="px-4 py-3 text-stone">{fmt(a.assignedAt)}</td>
+                          <td className="px-4 py-3">
+                            <span className={`font-label text-xs rounded-full px-2.5 py-0.5 border ${a.status === "completed" ? "border-[#2f6f6a]/40 text-[#2f6f6a]" : a.status === "in_progress" ? "border-rust/40 text-rust" : "border-line text-stone"}`}>
+                              {a.status.replace("_", " ")}
+                            </span>
+                          </td>
+                          <td className={`px-4 py-3 font-label ${tone(a.score)}`}>{a.score == null ? "—" : `${a.score}%`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {p.vivas.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="font-semibold text-sm text-char">Completed viva reports ({p.vivas.length})</h3>
+                {p.vivas.map((v) => (
+                  <details key={v._id} className="card group">
+                    <summary className="p-5 flex flex-wrap items-center gap-4 cursor-pointer list-none">
+                      <Link href={`/teacher/vivas/${v._id}`} onClick={(e) => e.stopPropagation()} className={`font-label font-bold text-2xl w-16 hover:underline ${tone(v.score)}`}>{v.score ?? "—"}{v.score != null && "%"}</Link>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium truncate">{v.assignment}</p>
+                        <p className="text-xs text-stone truncate">{v.doc} · {v.difficulty} · {fmt(v.date)}</p>
+                      </div>
+                      {(v.integrity.tabSwitches > 0 || v.integrity.fullscreenExits > 0) && (
+                        <span className="text-xs border border-rust/40 text-rust px-2 py-1">{v.integrity.tabSwitches} tab switches · {v.integrity.fullscreenExits} fullscreen exits</span>
+                      )}
+                      <span className="font-label text-xs text-stone group-open:rotate-90 transition-transform">▸</span>
+                    </summary>
+                    <div className="px-5 pt-3 border-t border-line">
+                      <Link href={`/teacher/vivas/${v._id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-rust text-white px-3 py-2 text-xs font-label hover:bg-rust-dark">
+                        View full report: every question, answer, key points &amp; timing →
+                      </Link>
                     </div>
-                    {(v.integrity.tabSwitches > 0 || v.integrity.fullscreenExits > 0) && (
-                      <span className="text-xs border border-rust/40 text-rust px-2 py-1">{v.integrity.tabSwitches} tab switches · {v.integrity.fullscreenExits} fullscreen exits</span>
-                    )}
-                    <span className="font-label text-xs text-stone group-open:rotate-90 transition-transform">▸</span>
-                  </summary>
-                  <div className="px-5 pt-3 border-t border-line">
-                    <Link href={`/teacher/vivas/${v._id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-rust text-white px-3 py-2 text-xs font-label hover:bg-rust-dark">
-                      View full report: every question, answer, key points &amp; timing →
-                    </Link>
-                  </div>
-                  <div className="px-5 pb-5 border-t border-line pt-4 text-sm space-y-3">
-                    {v.summary && <p>{v.summary}</p>}
-                    {v.weakTopics.length > 0 && <p><span className="font-label text-rust">Weak:</span> {v.weakTopics.join(", ")}</p>}
-                    {v.strengths.length > 0 && <p><span className="font-label">Strong:</span> {v.strengths.join(", ")}</p>}
-                  </div>
-                </details>
-              ))}
-            </div>
-          ) : <Empty title="No completed vivas yet" />
+                    <div className="px-5 pb-5 border-t border-line pt-4 text-sm space-y-3">
+                      {v.summary && <p>{v.summary}</p>}
+                      {v.weakTopics.length > 0 && <p><span className="font-label text-rust">Weak:</span> {v.weakTopics.join(", ")}</p>}
+                      {v.strengths.length > 0 && <p><span className="font-label">Strong:</span> {v.strengths.join(", ")}</p>}
+                    </div>
+                  </details>
+                ))}
+              </div>
+            )}
+
+            {!p.assignments.length && !p.vivas.length && <Empty title="No vivas assigned or completed yet" />}
+          </div>
         )}
 
         {tab === "Assignments" && (
@@ -434,33 +472,6 @@ export default function StudentProfilePage() {
               </table>
             </div>
           ) : <Empty title="No assignments for this student yet" />}
-          <h3 className="font-semibold pt-2">Vivas assigned</h3>
-          {p.assignments.length ? (
-            <div className="card overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="font-label text-[11px] uppercase tracking-[0.15em] text-stone text-left">
-                    {["Assignment", "Doc / section", "Assigned", "Status", "Score"].map((h) => <th key={h} className="font-normal px-4 py-3">{h}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.assignments.map((a) => (
-                    <tr key={a._id} className="border-t border-line">
-                      <td className="px-4 py-3">{a.title}<span className="block text-xs text-stone">{a.difficulty}</span></td>
-                      <td className="px-4 py-3 text-stone">{a.doc}{a.section && <span className="block text-xs">{a.section}</span>}</td>
-                      <td className="px-4 py-3 text-stone">{fmt(a.assignedAt)}</td>
-                      <td className="px-4 py-3">
-                        <span className={`font-label text-xs px-2 py-1 border ${a.status === "completed" ? "border-line" : a.status === "in_progress" ? "border-rust/40 text-rust" : "border-rust bg-rust text-paper-2"}`}>
-                          {a.status.replace("_", " ")}
-                        </span>
-                      </td>
-                      <td className={`px-4 py-3 font-label ${tone(a.score)}`}>{a.score == null ? "—" : `${a.score}%`}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <p className="text-sm text-stone">No vivas assigned.</p>}
           </div>
         )}
 

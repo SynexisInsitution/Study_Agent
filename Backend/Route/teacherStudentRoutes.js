@@ -169,16 +169,30 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
     const fileName = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
     const memberName = groups.flatMap((g) => g.members).find((m) => m.email === email)?.name || "";
 
-    const [grants, sessions, assignments, chats] = await Promise.all([
+    const assignments = await VivaAssignment.find({
+      ownerId: teacherId,
+      $or: [{ studentEmails: email }, ...(groupIds.length ? [{ groupIds: { $in: groupIds } }] : [])],
+    }).select("title fileId sectionTitle difficulty count createdAt dueAt").sort({ createdAt: -1 }).lean();
+    const assignmentIds = assignments.map((a) => String(a._id));
+
+    const [grants, sessions, chats] = await Promise.all([
       SectionGrant.find({ fileId: { $in: fileIds }, grantedToEmail: email, status: "active" }).lean(),
-      EvaluationSession.find({ fileId: { $in: fileIds }, $or: [{ userEmail: email }, ...(studentId ? [{ userId: studentId }] : [])] })
-        .select("fileId assignmentId status totalScore maxScore questions.topicTitle questions.score questions.coveredPoints questions.missingPoints questions.answeredAt report createdAt completedAt difficulty tabSwitches fullscreenExits")
-        .sort({ createdAt: -1 })
-        .lean(),
-      VivaAssignment.find({
-        ownerId: teacherId,
-        $or: [{ studentEmails: email }, ...(groupIds.length ? [{ groupIds: { $in: groupIds } }] : [])],
-      }).select("title fileId sectionTitle difficulty count createdAt dueAt").sort({ createdAt: -1 }).lean(),
+      (fileIds.length || assignmentIds.length)
+        ? EvaluationSession.find({
+            $and: [
+              {
+                $or: [
+                  ...(fileIds.length ? [{ fileId: { $in: fileIds } }] : []),
+                  ...(assignmentIds.length ? [{ assignmentId: { $in: assignmentIds } }] : []),
+                ],
+              },
+              { $or: [{ userEmail: email }, ...(studentId ? [{ userId: studentId }] : [])] },
+            ],
+          })
+            .select("fileId assignmentId status totalScore maxScore questions.topicTitle questions.score questions.coveredPoints questions.missingPoints questions.answeredAt report createdAt completedAt difficulty tabSwitches fullscreenExits")
+            .sort({ createdAt: -1 })
+            .lean()
+        : [],
       studentId
         ? ChatSession.find({ userId: studentId, fileId: { $in: fileIds } }).select("chatId fileId title updatedAt createdAt").sort({ updatedAt: -1 }).lean()
         : [],
@@ -287,9 +301,7 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
       };
     });
 
-    const assignmentRows = assignments
-      .filter((a) => fileIds.includes(a.fileId))
-      .map((a) => {
+    const assignmentRows = assignments.map((a) => {
         const s = sessions.find((x) => x.assignmentId === String(a._id));
         return {
           _id: String(a._id),
