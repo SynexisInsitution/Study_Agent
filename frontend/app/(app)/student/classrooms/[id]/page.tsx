@@ -15,7 +15,7 @@ import { PerQuestionAnswers } from "@/components/student/StudentHomework";
 import { PdfReaderPanel } from "@/src/chat/[id]/components/PdfReaderPanel";
 import { StudentPipelineStrip, type StudentPipeline } from "@/components/teacher/ClassPipeline";
 
-type Tab = "overview" | "stream" | "assignments" | "vivas" | "docs" | "students" | "performance" | "calendar";
+type Tab = "overview" | "stream" | "work" | "docs" | "students" | "performance" | "calendar";
 
 type StreamComment = { _id: string; name: string; email: string; role: string; text: string; at: string };
 type StreamItem = {
@@ -197,6 +197,11 @@ export default function StudentClassroomDetailPage() {
     .filter((x) => x.dueAt && x.status === "pending")
     .sort((a, b) => new Date(a.dueAt!).getTime() - new Date(b.dueAt!).getTime());
 
+  const mergedWork = [
+    ...homework.map((h) => ({ kind: "homework" as const, item: h, sortAt: new Date(h.createdAt || h.dueAt || 0).getTime() })),
+    ...vivas.map((v) => ({ kind: "viva" as const, item: v, sortAt: new Date(v.createdAt || v.dueAt || 0).getTime() })),
+  ].sort((a, b) => b.sortAt - a.sortAt);
+
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-6">
       <input ref={fileRef} type="file" hidden accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => uploadHw(e.target.files?.[0])} />
@@ -230,8 +235,7 @@ export default function StudentClassroomDetailPage() {
         {([
           ["overview", "Overview", LayoutDashboard],
           ["stream", `Stream (${stream.length})`, MessageSquare],
-          ["assignments", `Assignments (${homework.length})`, FilePen],
-          ["vivas", `Vivas (${vivas.length})`, Mic],
+          ["work", `Assignments & Vivas (${mergedWork.length})`, FilePen],
           ["docs", `Docs (${docs.length})`, FileText],
           ["students", `Students (${studentsList.length || classroom.students})`, Users],
           ["performance", "Performance", BarChart3],
@@ -281,8 +285,8 @@ export default function StudentClassroomDetailPage() {
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-semibold flex items-center gap-2"><Award size={16} className="text-rust" /> Upcoming &amp; Active Work</h2>
-                <button type="button" onClick={() => setTab("assignments")} className="text-xs text-rust hover:underline inline-flex items-center gap-1 cursor-pointer">
-                  All assignments <ArrowRight size={12} />
+                <button type="button" onClick={() => setTab("work")} className="text-xs text-rust hover:underline inline-flex items-center gap-1 cursor-pointer">
+                  View all <ArrowRight size={12} />
                 </button>
               </div>
               <div className="card divide-y divide-line">
@@ -292,7 +296,7 @@ export default function StudentClassroomDetailPage() {
                   (upcoming.length ? upcoming : [...homework.map((h) => ({ ...h, kind: "homework" as const })), ...vivas.map((v) => ({ ...v, kind: "viva" as const }))])
                     .slice(0, 5)
                     .map((item) => (
-                      <button key={`${item.kind}:${item._id}`} type="button" onClick={() => setTab(item.kind === "viva" ? "vivas" : "assignments")}
+                      <button key={`${item.kind}:${item._id}`} type="button" onClick={() => { setTab("work"); if (item.kind === "homework") setOpenHw(item._id); }}
                         className="w-full text-left p-4 flex items-center gap-3 hover:bg-paper transition cursor-pointer">
                         <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${item.kind === "viva" ? "bg-[#6b5ca5]/10 text-[#6b5ca5]" : "bg-rust/10 text-rust"}`}>
                           {item.kind === "viva" ? <Mic size={16} /> : <FilePen size={16} />}
@@ -377,8 +381,8 @@ export default function StudentClassroomDetailPage() {
                             <button
                               type="button"
                               onClick={() => {
-                                if (item.kind === "assignment") { setTab("assignments"); setOpenHw(item._id); }
-                                else if (item.kind === "viva") { setTab("vivas"); }
+                                if (item.kind === "assignment") { setTab("work"); setOpenHw(item._id); }
+                                else if (item.kind === "viva") { setTab("work"); }
                                 else if (item.kind === "doc") { setTab("docs"); }
                               }}
                               className="font-semibold mt-0.5 text-left text-char hover:text-rust hover:underline cursor-pointer"
@@ -434,136 +438,131 @@ export default function StudentClassroomDetailPage() {
         </div>
       )}
 
-      {/* 3. ASSIGNMENTS TAB (Written Homework in this class) */}
-      {tab === "assignments" && (
+      {/* 3. MERGED ASSIGNMENTS & VIVAS TAB (Chronological, latest on top) */}
+      {tab === "work" && (
         <div className="card divide-y divide-line">
-          {homework.length === 0 ? (
-            <p className="p-6 text-sm text-stone">No written assignments in this classroom yet.</p>
+          {mergedWork.length === 0 ? (
+            <p className="p-6 text-sm text-stone">No assignments or voice vivas in this classroom yet.</p>
           ) : (
-            homework.map((h) => {
-              const ex = openHw === h._id;
-              const s = h.submission;
-              const overdue = !s && h.dueAt && new Date(h.dueAt) < new Date();
-              return (
-                <div key={h._id} className="p-4 text-sm">
-                  <div className="flex items-center gap-3">
-                    <span className="w-9 h-9 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><FilePen size={16} /></span>
-                    <button type="button" onClick={() => setOpenHw(ex ? "" : h._id)} className="min-w-0 flex-1 text-left cursor-pointer">
-                      <p className="font-medium truncate flex items-center gap-1">{h.title} <ChevronDown size={13} className={`text-stone transition-transform ${ex ? "rotate-180" : ""}`} /></p>
-                      <p className={`text-xs ${overdue ? "text-rust" : "text-stone"}`}>
-                        {h.questions.length} question{h.questions.length === 1 ? "" : "s"} · {h.maxScore} marks
-                        {h.createdAt ? ` · Assigned: ${new Date(h.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
-                        {h.dueAt ? ` · Due: ${new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
-                        {s?.submittedAt ? ` · Submitted on: ${new Date(s.submittedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
-                      </p>
-                    </button>
-                    {s?.marks != null ? (
-                      <span className="text-[11px] font-label rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2.5 py-1 inline-flex items-center gap-1">
-                        <CheckCircle2 size={11} /> {s.marks}/{h.maxScore} ({h.pct}%)
-                      </span>
-                    ) : h.answerMode === "per_question" ? (
-                      <button type="button" onClick={() => setOpenHw(ex ? "" : h._id)}
-                        className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer">
-                        <FilePen size={12} /> {s?.answers?.length ? `${s.answers.length}/${h.questions.length} answered` : "Answer"}
+            mergedWork.map((entry) => {
+              if (entry.kind === "homework") {
+                const h = entry.item;
+                const ex = openHw === h._id;
+                const s = h.submission;
+                const overdue = !s && h.dueAt && new Date(h.dueAt) < new Date();
+                return (
+                  <div key={`hw:${h._id}`} className="p-4 text-sm">
+                    <div className="flex items-center gap-3">
+                      <span className="w-9 h-9 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><FilePen size={16} /></span>
+                      <button type="button" onClick={() => setOpenHw(ex ? "" : h._id)} className="min-w-0 flex-1 text-left cursor-pointer">
+                        <p className="font-medium truncate flex items-center gap-1">{h.title} <ChevronDown size={13} className={`text-stone transition-transform ${ex ? "rotate-180" : ""}`} /></p>
+                        <p className={`text-xs ${overdue ? "text-rust" : "text-stone"}`}>
+                          {h.questions.length} question{h.questions.length === 1 ? "" : "s"} · {h.maxScore} marks
+                          {h.createdAt ? ` · Assigned: ${new Date(h.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                          {h.dueAt ? ` · Due: ${new Date(h.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                          {s?.submittedAt ? ` · Submitted on: ${new Date(s.submittedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
+                        </p>
                       </button>
+                      {s?.marks != null ? (
+                        <span className="text-[11px] font-label rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2.5 py-1 inline-flex items-center gap-1">
+                          <CheckCircle2 size={11} /> {s.marks}/{h.maxScore} ({h.pct}%)
+                        </span>
+                      ) : h.answerMode === "per_question" ? (
+                        <button type="button" onClick={() => setOpenHw(ex ? "" : h._id)}
+                          className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer">
+                          <FilePen size={12} /> {s?.answers?.length ? `${s.answers.length}/${h.questions.length} answered` : "Answer"}
+                        </button>
+                      ) : (
+                        <button type="button" onClick={() => pickFile(h._id)} disabled={uploadingHw === h._id}
+                          className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                          {uploadingHw === h._id ? <Loader size={12} /> : <Upload size={12} />} {s ? "Re-upload" : "Upload answer"}
+                        </button>
+                      )}
+                    </div>
+                    {(ex || hwMsg[h._id]) && (
+                      <div className="mt-3 pl-12 space-y-2">
+                        {ex && s?.feedback && <p className="text-xs rounded-lg bg-paper border border-rust/30 px-3 py-2 font-medium">Teacher Feedback: {s.feedback}</p>}
+                        {ex && h.instructions && <p className="whitespace-pre-wrap text-stone text-xs">{h.instructions}</p>}
+                        {ex && h.answerMode === "per_question" && (
+                          <PerQuestionAnswers
+                            key={s?.submittedAt || h._id}
+                            h={{ ...h, maxMarks: h.maxScore, teacher: classroom.teacher }}
+                            onSaved={load}
+                          />
+                        )}
+                        {ex && h.answerMode !== "per_question" && h.questions.length > 0 && (
+                          <ol className="list-decimal pl-5 space-y-1 text-xs">
+                            {h.questions.map((q, i) => <li key={i} className="whitespace-pre-wrap">{q}</li>)}
+                          </ol>
+                        )}
+                        {s && h.answerMode !== "per_question" && <p className="text-xs text-stone inline-flex items-center gap-1"><FileText size={12} /> {s.fileName} · submitted {new Date(s.submittedAt).toLocaleString()}</p>}
+                        {hwMsg[h._id] && <p className="text-xs text-rust">{hwMsg[h._id]}</p>}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              const v = entry.item;
+              return (
+                <div key={`viva:${v._id}`} className="p-4 flex flex-wrap items-center gap-4 text-sm">
+                  <span className="w-9 h-9 rounded-xl bg-[#6b5ca5]/10 text-[#6b5ca5] flex items-center justify-center shrink-0"><Mic size={16} /></span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold truncate">{v.title}</p>
+                      <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-[#6b5ca5]/10 text-[#6b5ca5] capitalize">
+                        {v.difficulty}
+                      </span>
+                      <span className={`font-label text-[10px] px-2 py-0.5 rounded-full ${v.dueAt && v.pct == null && new Date(v.dueAt) < new Date() ? "bg-rust/12 text-rust" : "bg-paper border border-line text-stone"}`}>
+                        {v.dueAt ? `Due: ${new Date(v.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : "No due date"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {v.createdAt && <span>Assigned: {new Date(v.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} ·</span>}
+                      <span>{v.fileName}</span>
+                    </p>
+                    <p className="text-xs text-stone flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {v.sectionTitle && <span>Topic: <span className="text-char">{v.sectionTitle}</span> ·</span>}
+                      <span>{v.count} question{v.count === 1 ? "" : "s"}</span>
+                      <span>· {v.answerTimeSec}s/answer</span>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {v.pct != null ? (
+                      <>
+                        <span className="font-label text-xs rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2.5 py-1">
+                          {v.score}/{v.maxScore} ({v.pct}%)
+                        </span>
+                        {v.sessionId && (
+                          <Link href={`/student/vivas/${v.sessionId}/report`} className="font-label text-xs rounded-lg border border-line bg-paper px-3 py-1.5 hover:border-rust hover:text-rust">
+                            View Report
+                          </Link>
+                        )}
+                      </>
                     ) : (
-                      <button type="button" onClick={() => pickFile(h._id)} disabled={uploadingHw === h._id}
-                        className="font-label text-xs rounded-lg bg-rust text-white px-3 py-1.5 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
-                        {uploadingHw === h._id ? <Loader size={12} /> : <Upload size={12} />} {s ? "Re-upload" : "Upload answer"}
+                      <button
+                        type="button"
+                        disabled={startingViva === v._id}
+                        onClick={async () => {
+                          setStartingViva(v._id);
+                          try {
+                            const { data: res } = await api.post(`/api/evaluation/assignments/${v._id}/start`);
+                            const sid = res?.session?._id || res?.session?.sessionId;
+                            if (sid) router.push(`/student/vivas/${sid}`);
+                          } finally {
+                            setStartingViva(null);
+                          }
+                        }}
+                        className="font-label text-xs rounded-lg bg-[#6b5ca5] text-white px-3.5 py-1.5 inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer disabled:opacity-50"
+                      >
+                        {startingViva === v._id ? <Loader size={12} /> : <Play size={12} />}
+                        {v.status === "in_progress" ? "Resume Viva" : "Start Viva"}
                       </button>
                     )}
                   </div>
-                  {(ex || hwMsg[h._id]) && (
-                    <div className="mt-3 pl-12 space-y-2">
-                      {ex && s?.feedback && <p className="text-xs rounded-lg bg-paper border border-rust/30 px-3 py-2 font-medium">Teacher Feedback: {s.feedback}</p>}
-                      {ex && h.instructions && <p className="whitespace-pre-wrap text-stone text-xs">{h.instructions}</p>}
-                      {ex && h.answerMode === "per_question" && (
-                        <PerQuestionAnswers
-                          key={s?.submittedAt || h._id}
-                          h={{ ...h, maxMarks: h.maxScore, teacher: classroom.teacher }}
-                          onSaved={load}
-                        />
-                      )}
-                      {ex && h.answerMode !== "per_question" && h.questions.length > 0 && (
-                        <ol className="list-decimal pl-5 space-y-1 text-xs">
-                          {h.questions.map((q, i) => <li key={i} className="whitespace-pre-wrap">{q}</li>)}
-                        </ol>
-                      )}
-                      {s && h.answerMode !== "per_question" && <p className="text-xs text-stone inline-flex items-center gap-1"><FileText size={12} /> {s.fileName} · submitted {new Date(s.submittedAt).toLocaleString()}</p>}
-                      {hwMsg[h._id] && <p className="text-xs text-rust">{hwMsg[h._id]}</p>}
-                    </div>
-                  )}
                 </div>
               );
             })
-          )}
-        </div>
-      )}
-
-      {/* 4. VIVAS TAB (All voice vivas in this class) */}
-      {tab === "vivas" && (
-        <div className="card divide-y divide-line">
-          {vivas.length === 0 ? (
-            <p className="p-6 text-sm text-stone">No voice vivas assigned to this classroom yet.</p>
-          ) : (
-            vivas.map((v) => (
-              <div key={v._id} className="p-4 flex flex-wrap items-center gap-4 text-sm">
-                <span className="w-9 h-9 rounded-xl bg-[#6b5ca5]/10 text-[#6b5ca5] flex items-center justify-center shrink-0"><Mic size={16} /></span>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold truncate">{v.title}</p>
-                    <span className="font-label text-[10px] px-2 py-0.5 rounded-full bg-[#6b5ca5]/10 text-[#6b5ca5] capitalize">
-                      {v.difficulty}
-                    </span>
-                    <span className={`font-label text-[10px] px-2 py-0.5 rounded-full ${v.dueAt && v.pct == null && new Date(v.dueAt) < new Date() ? "bg-rust/12 text-rust" : "bg-paper border border-line text-stone"}`}>
-                      {v.dueAt ? `Due: ${new Date(v.dueAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : "No due date"}
-                    </span>
-                  </div>
-                  <p className="text-xs text-stone flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    {v.createdAt && <span>Assigned: {new Date(v.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} ·</span>}
-                    <span>{v.fileName}</span>
-                  </p>
-                  <p className="text-xs text-stone flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    {v.sectionTitle && <span>Topic: <span className="text-char">{v.sectionTitle}</span> ·</span>}
-                    <span>{v.count} question{v.count === 1 ? "" : "s"}</span>
-                    <span>· {v.answerTimeSec}s/answer</span>
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {v.pct != null ? (
-                    <>
-                      <span className="font-label text-xs rounded-full bg-[#2f6f6a]/12 text-[#2f6f6a] px-2.5 py-1">
-                        {v.score}/{v.maxScore} ({v.pct}%)
-                      </span>
-                      {v.sessionId && (
-                        <Link href={`/student/vivas/${v.sessionId}/report`} className="font-label text-xs rounded-lg border border-line bg-paper px-3 py-1.5 hover:border-rust hover:text-rust">
-                          View Report
-                        </Link>
-                      )}
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={startingViva === v._id}
-                      onClick={async () => {
-                        setStartingViva(v._id);
-                        try {
-                          const { data: res } = await api.post(`/api/evaluation/assignments/${v._id}/start`);
-                          const sid = res?.session?._id || res?.session?.sessionId;
-                          if (sid) router.push(`/student/vivas/${sid}`);
-                        } finally {
-                          setStartingViva(null);
-                        }
-                      }}
-                      className="font-label text-xs rounded-lg bg-[#6b5ca5] text-white px-3.5 py-1.5 inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer disabled:opacity-50"
-                    >
-                      {startingViva === v._id ? <Loader size={12} /> : <Play size={12} />}
-                      {v.status === "in_progress" ? "Resume Viva" : "Start Viva"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))
           )}
         </div>
       )}
