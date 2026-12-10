@@ -31,7 +31,7 @@ function EmptyChart({ height, label = "No data yet" }: { height: number; label?:
   );
 }
 
-export const PALETTE = ["#c4622d", "#2f6f6a", "#d9a441", "#6b5ca5", "#8a8178", "#b84a6a"];
+export const PALETTE = ["#4f46e5", "#0f766e", "#09090b", "#6b5ca5", "#71717a", "#0284c7"];
 
 type Series = { name: string; values: (number | null)[]; color?: string };
 

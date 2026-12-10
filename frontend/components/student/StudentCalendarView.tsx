@@ -22,7 +22,7 @@ type Cls = { _id: string; name: string };
 
 const KIND = {
   event: { label: "Events", I: CalendarDays, bar: "bg-[#3b6ea5]", soft: "bg-[#3b6ea5]/12 text-[#3b6ea5] border-[#3b6ea5]/30" },
-  assignment: { label: "Assignments due", I: FilePen, bar: "bg-[#c4622d]", soft: "bg-rust/10 text-rust border-rust/30" },
+  assignment: { label: "Assignments due", I: FilePen, bar: "bg-rust", soft: "bg-rust/10 text-rust border-rust/30" },
   viva: { label: "Vivas due", I: Mic, bar: "bg-[#6b5ca5]", soft: "bg-[#6b5ca5]/12 text-[#6b5ca5] border-[#6b5ca5]/30" },
 } as const;
 

@@ -44,7 +44,7 @@ function groupRounds(list: Classroom[]): Card[] {
   return out;
 }
 
-const COLORS = ["#c4622d", "#2f6f6a", "#6b5ca5", "#d9a441", "#1c1a17"];
+const COLORS = ["#09090b", "#18181b", "#312e81", "#0f766e", "#27272a"];
 
 export default function StudentClassroomsPage() {
   const router = useRouter();

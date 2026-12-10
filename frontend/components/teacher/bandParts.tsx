@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { DonutPart } from "./charts";
 
 export type Band = { band: string; lo?: number; hi?: number; count: number; students?: { email: string; name: string; avgScore: number }[] };
-const COLORS = ["#c4622d", "#d9a441", "#8a8178", "#2f6f6a", "#1c1a17"];
+const COLORS = ["#4f46e5", "#71717a", "#a1a1aa", "#0f766e", "#09090b"];
 
 /** Score-band donut parts: hover lists the students, click opens them in Students. */
 export function bandParts(bands: Band[]): DonutPart[] {

@@ -113,7 +113,7 @@ export function ClassOverviewTab({ d }: { d: ClassOverview }) {
         </Panel>
         <Panel title="Student status" icon={<Activity size={15} />}>
           <Donut center={k.students} sub="students" size={140} parts={(Object.keys(STATUS) as ClassStudent["status"][]).map((s, i) => ({
-            label: STATUS[s].label, value: d.statusCount[s] || 0, color: ["#2f6f6a", "#c4622d", "#d9a441", "#b9b2a8", "#8a8178"][i],
+            label: STATUS[s].label, value: d.statusCount[s] || 0, color: ["#0f766e", "#4f46e5", "#71717a", "#a1a1aa", "#52525b"][i],
             // hover a legend row → list of students in that status
             detail: (() => {
               const list = d.students.filter((x) => x.status === s);
@@ -729,7 +729,7 @@ export function ClassUsageTab({ d }: { d: ClassOverview }) {
     <div className="space-y-4">
       <Panel title="Daily activity" icon={<Activity size={15} />} action={<span className="text-xs text-stone">last 14 days</span>}>
         <BarChart labels={d.daily.map((x) => new Date(x.date).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}
-          series={[{ name: "Vivas", values: d.daily.map((x) => x.vivas), color: "#c4622d" }, { name: "AI chats", values: d.daily.map((x) => x.chats), color: "#2f6f6a" }]} />
+          series={[{ name: "Vivas", values: d.daily.map((x) => x.vivas), color: "#4f46e5" }, { name: "AI chats", values: d.daily.map((x) => x.chats), color: "#0f766e" }]} />
       </Panel>
       <Panel title="Usage by student" icon={<Users size={15} />}>
         <ul className="divide-y divide-line">

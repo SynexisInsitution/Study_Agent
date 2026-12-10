@@ -23,8 +23,8 @@
   --color-mist: #9aa3b2;
   --color-paper: #f5f0e8;
   --color-paper-2: #fbf8f2;
-  --color-rust: #c4622d;
-  --color-rust-dark: #a84f20;
+  --color-rust: #4f46e5;
+  --color-rust-dark: #4338ca;
   --color-char: #1c1a17;
   --color-stone: #6b645b;
   --color-line: #e2d9cb;
@@ -36,8 +36,8 @@
   --color-char: #f3ede2;
   --color-stone: #a8a094;
   --color-line: #34302a;
-  --color-rust: #e07a3f;
-  --color-rust-dark: #f08d52;
+  --color-rust: #6366f1;
+  --color-rust-dark: #818cf8;
 }
 
 
@@ -98,8 +98,8 @@ body {
   --color-char: #09090b;
   --color-line: rgba(9, 9, 11, 0.085);
   --color-stone: #52525b;
-  --color-rust: #c4622d;
-  --color-rust-dark: #a84f20;
+  --color-rust: #4f46e5;
+  --color-rust-dark: #4338ca;
 }
 
 /* Instant tactile press feedback across mobile & desktop */
@@ -142,8 +142,8 @@ body {
   --color-char: #f4f4f5;
   --color-line: rgba(255, 255, 255, 0.085);
   --color-stone: #a1a1aa;
-  --color-rust: #e07a3f;
-  --color-rust-dark: #f08d52;
+  --color-rust: #6366f1;
+  --color-rust-dark: #818cf8;
 }
 
 [data-theme="dark"] .app-surface select,
