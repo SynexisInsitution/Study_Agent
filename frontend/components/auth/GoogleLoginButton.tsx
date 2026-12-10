@@ -3,7 +3,15 @@
 import { useEffect, useRef } from "react";
 
 // Renders Google's sign-in button and hands the ID token to the parent.
-export default function GoogleLoginButton({ onCredential }: { onCredential: (googleToken: string) => void }) {
+export default function GoogleLoginButton({
+  onCredential,
+  theme,
+  shape = "rectangular",
+}: {
+  onCredential: (googleToken: string) => void;
+  theme?: "filled_black" | "outline";
+  shape?: "rectangular" | "pill";
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const cb = useRef(onCredential);
 
@@ -30,16 +38,16 @@ export default function GoogleLoginButton({ onCredential }: { onCredential: (goo
       });
 
       window.google.accounts.id.renderButton(ref.current, {
-        theme: document.documentElement.dataset.theme === "dark" ? "filled_black" : "outline",
+        theme: theme ?? (document.documentElement.dataset.theme === "dark" ? "filled_black" : "outline"),
         size: "large",
-        shape: "rectangular",
+        shape,
         text: "continue_with",
         width: 320,
       });
     }, 100);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [theme, shape]);
 
   return <div ref={ref} className="min-h-[44px] flex justify-center" />;
 }
