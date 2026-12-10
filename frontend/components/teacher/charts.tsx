@@ -175,10 +175,10 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
           return (
             <li key={p.label} className="relative group">
               {p.href
-                ? <Link href={p.href} className="flex items-center gap-2 rounded-md px-1.5 py-0.5 -mx-1.5 hover:bg-paper">{row}</Link>
-                : <span className="flex items-center gap-2">{row}</span>}
+                ? <Link href={p.href} className="flex items-center gap-2 rounded-md px-1.5 py-0.5 -mx-1.5 hover:bg-paper cursor-pointer">{row}</Link>
+                : <span className={`flex items-center gap-2 ${p.detail ? "cursor-pointer" : ""}`}>{row}</span>}
               {p.detail && (
-                <div role="tooltip" className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition absolute left-0 top-full mt-1 z-30 w-64 max-h-64 overflow-y-auto card p-3 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
+                <div role="tooltip" className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition absolute right-0 top-full mt-1 z-40 w-64 max-h-64 overflow-y-auto card p-3 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
                   {p.detail}
                 </div>
               )}

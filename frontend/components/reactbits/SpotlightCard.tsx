@@ -52,16 +52,17 @@ export default function SpotlightCard({
       }}
       onMouseEnter={() => setOpacity(0.85)}
       onMouseLeave={() => setOpacity(0)}
-      className={`relative overflow-hidden ${baseClass} ${className}`}
+      className={`relative ${baseClass} ${className}`}
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 transition-opacity duration-500 ease-in-out"
-        style={{
-          opacity,
-          background: `radial-gradient(520px circle at ${position.x}px ${position.y}px, ${resolvedSpotlight}, transparent 45%)`,
-        }}
-      />
+      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] overflow-hidden">
+        <div
+          className="absolute inset-0 transition-opacity duration-500 ease-in-out"
+          style={{
+            opacity,
+            background: `radial-gradient(520px circle at ${position.x}px ${position.y}px, ${resolvedSpotlight}, transparent 45%)`,
+          }}
+        />
+      </div>
       <div className="relative z-10 h-full">{children}</div>
     </div>
   );
