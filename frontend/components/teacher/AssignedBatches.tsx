@@ -19,7 +19,11 @@ const fmt = (v: string | null) => (v ? new Date(v).toLocaleDateString(undefined,
 export default function AssignedBatches({ q = "", onCount }: { q?: string; onCount?: (n: number) => void }) {
   const router = useRouter();
   const [data, setData] = useState<{ batches: B[]; institution: { name: string } | null } | null>(null);
-  useEffect(() => { api.get("/api/teacher/batches").then((r) => setData(r.data)).catch(() => setData(null)); }, []);
+  useEffect(() => {
+    api.get("/api/teacher/batches")
+      .then((r) => setData(r.data))
+      .catch(() => setData({ batches: [], institution: null }));
+  }, []);
 
   const cards: Card[] = (data?.batches || []).flatMap((b) => [
     ...(b.isAdvisor ? [{ key: `${b._id}-fa`, href: `/teacher/batches/${b._id}`, role: "advisor" as const, b }] : []),

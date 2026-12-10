@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { School, Users, FileText, Mic, ArrowRight, Building2 } from "lucide-react";
 import api from "@/lib/axios/api";
-import { Loader } from "@/components/brand/Logo";
 import { STUDENT_CHANGED } from "@/components/student/StudentShell";
 import SpotlightCard from "@/components/reactbits/SpotlightCard";
 import AnimatedContent from "@/components/reactbits/AnimatedContent";
@@ -62,7 +61,29 @@ export default function StudentClassroomsPage() {
     return () => window.removeEventListener(STUDENT_CHANGED, load);
   }, [load]);
 
-  if (!classes) return <div className="py-20 flex justify-center"><Loader size={36} label="Loading classes" /></div>;
+  if (!classes) {
+    return (
+      <div className="w-full px-5 lg:px-8 py-6 space-y-6 animate-pulse" aria-label="Loading classes">
+        <div className="space-y-2">
+          <div className="h-5 w-20 rounded-full bg-line/70" />
+          <div className="h-8 w-48 rounded-lg bg-line" />
+          <div className="h-3.5 w-80 max-w-full rounded bg-line/60" />
+        </div>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="card overflow-hidden">
+              <div className="h-24 bg-line/60" />
+              <div className="p-4 space-y-3">
+                <div className="h-4 w-36 rounded bg-line" />
+                <div className="h-3 w-24 rounded bg-line/60" />
+                <div className="h-3 w-full rounded bg-line/50" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full px-5 lg:px-8 py-6 space-y-6 font-sans">

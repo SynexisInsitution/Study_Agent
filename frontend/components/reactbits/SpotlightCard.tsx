@@ -28,14 +28,12 @@ export default function SpotlightCard({
   const resolvedSpotlight =
     spotlightColor ??
     (variant === "surface"
-      ? typeof document !== "undefined" && document.documentElement.dataset.theme === "dark"
-        ? "rgba(255, 255, 255, 0.06)"
-        : "rgba(9, 9, 11, 0.035)"
+      ? "color-mix(in srgb, var(--color-rust) 9%, rgba(255, 255, 255, 0.25))"
       : "rgba(255, 255, 255, 0.08)");
 
   const baseClass =
     variant === "surface"
-      ? "rounded-2xl border border-line bg-paper-2 transition-all duration-200 hover:border-char/20"
+      ? "card rounded-2xl border bg-paper-2"
       : "rounded-2xl border border-white/[0.08] bg-[#0B0B0F] transition-colors duration-300 hover:border-white/[0.16]";
 
   return (

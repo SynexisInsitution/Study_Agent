@@ -90,15 +90,18 @@ body {
   .syn-node { animation-duration: 3s !important; }
 }
 
-/* App workspace surface: pure white & obsidian with indigo accent */
+/* App workspace surface: frosted alabaster glass & obsidian with indigo accent */
 .app-surface {
-  --color-paper: #ffffff;
-  --color-paper-2: #ffffff;
+  --color-paper: #f3f4f8;
+  --color-paper-2: rgba(255, 255, 255, 0.78);
   --color-char: #09090b;
-  --color-line: rgba(9, 9, 11, 0.085);
+  --color-line: rgba(15, 23, 42, 0.08);
   --color-stone: #52525b;
   --color-rust: #4f46e5;
   --color-rust-dark: #4338ca;
+  background-image:
+    radial-gradient(900px circle at 12% 0%, color-mix(in srgb, var(--color-rust) 7%, transparent), transparent 55%),
+    radial-gradient(700px circle at 88% 8%, color-mix(in srgb, var(--color-rust) 5%, transparent), transparent 50%);
 }
 
 /* Instant tactile press feedback & hand cursors across mobile & desktop */
@@ -148,6 +151,7 @@ body {
   --color-stone: #a1a1aa;
   --color-rust: #6366f1;
   --color-rust-dark: #818cf8;
+  background-image: none;
 }
 
 [data-theme="dark"] .app-surface select,
@@ -157,36 +161,52 @@ body {
 }
 
 @utility card {
-  background: var(--color-paper-2);
-  border: 1px solid var(--color-line);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid color-mix(in srgb, var(--color-rust) 18%, rgba(255, 255, 255, 0.85));
   border-radius: 1rem;
-  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.03);
-  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 10px -2px rgba(15, 23, 42, 0.05),
+    0 8px 24px -6px color-mix(in srgb, var(--color-rust) 8%, rgba(15, 23, 42, 0.04));
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.22s ease;
 }
 
 .card:hover {
-  border-color: rgba(9, 9, 11, 0.18);
+  background: rgba(255, 255, 255, 0.86);
+  border-color: color-mix(in srgb, var(--color-rust) 38%, rgba(255, 255, 255, 0.9));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 4px 14px -2px rgba(15, 23, 42, 0.06),
+    0 12px 28px -6px color-mix(in srgb, var(--color-rust) 12%, rgba(15, 23, 42, 0.06));
 }
 
 a.card:hover,
 button.card:hover {
-  border-color: rgba(9, 9, 11, 0.24);
+  border-color: color-mix(in srgb, var(--color-rust) 46%, rgba(255, 255, 255, 0.9));
   transform: translateY(-2px);
-  box-shadow: 0 10px 26px rgba(9, 9, 11, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 6px 18px -2px rgba(15, 23, 42, 0.07),
+    0 16px 34px -6px color-mix(in srgb, var(--color-rust) 16%, rgba(15, 23, 42, 0.08));
 }
 
 [data-theme="dark"] .card {
-  border-color: rgba(255, 255, 255, 0.09);
+  background: var(--color-paper-2);
+  backdrop-filter: none;
+  border-color: color-mix(in srgb, var(--color-rust) 34%, rgba(255, 255, 255, 0.1));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
 [data-theme="dark"] .card:hover {
-  border-color: rgba(255, 255, 255, 0.17);
+  border-color: color-mix(in srgb, var(--color-rust) 60%, rgba(255, 255, 255, 0.16));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
 [data-theme="dark"] a.card:hover,
 [data-theme="dark"] button.card:hover {
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: color-mix(in srgb, var(--color-rust) 68%, rgba(255, 255, 255, 0.2));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 36px rgba(0, 0, 0, 0.55);
 }
 

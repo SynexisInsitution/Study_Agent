@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Users, Archive, FileText } from "lucide-react";
-import { Loader } from "@/components/brand/Logo";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { useServerPage } from "@/components/ui/Pager";
 import AssignedBatches from "@/components/teacher/AssignedBatches";
@@ -45,14 +44,16 @@ export default function ClassroomsPage() {
   };
 
   const shown = list || [];
-  const [assigned, setAssigned] = useState(0);
+  const [assigned, setAssigned] = useState<number | null>(null);
+  const loading = list === null || assigned === null;
+  const assignedCount = assigned ?? 0;
   return (
     <div className="w-full px-5 lg:px-7 py-5 space-y-5">
       {dialog}
       <PageHeader
         crumbs={[{ label: "Teacher", href: "/teacher" }, { label: independent ? "Classrooms" : "Classes & courses" }]}
         title={independent ? "All classrooms" : "Classes & courses"}
-        sub={totals ? `${totals.classrooms + assigned} ${independent ? "classrooms" : "assigned"}${independent && assigned ? ` (${assigned} assigned)` : ""} · ${totals.students} students in your own` : undefined}
+        sub={totals && assigned !== null ? `${totals.classrooms + assignedCount} ${independent ? "classrooms" : "assigned"}${independent && assignedCount ? ` (${assignedCount} assigned)` : ""} · ${totals.students} students in your own` : undefined}
         actions={<>
           <Link href="/teacher/classrooms/archived" className={btn.ghost}><Archive size={15} /> Archived</Link>
           {can("classrooms.create") && <Link href="/teacher/classrooms/new" className={btn.primary}><Plus size={16} /> New classroom</Link>}
@@ -65,11 +66,29 @@ export default function ClassroomsPage() {
 
       <AssignedBatches q={qDebounced} onCount={setAssigned} />
 
-      {list === null ? (
-        <div className="py-20 flex justify-center"><Loader size={44} /></div>
+      {loading ? (
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4 animate-pulse" aria-label="Loading classrooms">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="card p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="h-5 w-40 rounded bg-line" />
+                <div className="h-6 w-12 rounded-full bg-line/70" />
+              </div>
+              <div className="space-y-2">
+                <div className="h-3.5 w-full rounded bg-line/60" />
+                <div className="h-3.5 w-2/3 rounded bg-line/50" />
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <div className="h-5 w-32 rounded-full bg-line/70" />
+                <div className="h-5 w-8 rounded-full bg-line/50" />
+              </div>
+              <div className="h-3 w-24 rounded bg-line/50" />
+            </div>
+          ))}
+        </div>
       ) : error ? (
         <p role="alert" className="border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>
-      ) : totals?.classrooms === 0 && assigned > 0 ? (
+      ) : totals?.classrooms === 0 && assignedCount > 0 ? (
         can("classrooms.create") ? <p className="text-sm text-stone">You haven&apos;t created any classrooms of your own yet.</p> : null
       ) : totals?.classrooms === 0 ? (
         <Empty title="No classrooms yet">

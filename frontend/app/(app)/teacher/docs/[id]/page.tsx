@@ -28,7 +28,6 @@ type Data = {
   accessCount: number;
 };
 
-const MODE_LABEL: Record<Mode, string> = { assign: "Chat", full: "Chat + read PDF", see: "Outline only" };
 const TABS = ["Assigned classrooms", "Sections & topics", "Student access"] as const;
 
 export default function DocPage() {
@@ -480,38 +479,55 @@ export default function DocPage() {
               </div>
             )}
             <div className="flex items-center gap-3 mb-3">
-              <label className="flex items-center gap-2 border border-line bg-paper px-3 py-1.5 w-72 focus-within:border-rust">
+              <label className="flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2 w-72 focus-within:border-rust">
                 <Search size={13} className="text-stone" />
                 <input value={accQ} onChange={(e) => setAccQ(e.target.value)} placeholder="Search name or email…" className="bg-transparent outline-none text-sm w-full" />
               </label>
               <span className="text-xs text-stone">{acc.total} student{acc.total === 1 ? "" : "s"}</span>
             </div>
-            <section className="card overflow-x-auto">
+            <SpotlightCard variant="surface" className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="text-xs text-stone text-left border-b border-line"><th className="font-medium px-4 py-3">Student</th><th className="font-medium px-4 py-3">Classes</th><th className="font-medium px-4 py-3">Sections open</th></tr></thead>
-                <tbody>
-                  {acc.rows.map((a) => (
-                    <tr key={a.email} className="border-t border-line first:border-t-0">
-                      <td className="px-4 py-3">
-                        <Link href={`/teacher/students/${encodeURIComponent(a.email)}`} className="hover:text-rust">{a.name || a.email}</Link>
-                        {a.name && <span className="block text-[11px] text-stone">{a.email}</span>}
+                <thead>
+                  <tr className="text-xs text-stone text-left border-b border-line bg-paper/50">
+                    <th className="font-medium px-4 py-3 w-16">#</th>
+                    <th className="font-medium px-4 py-3">Student</th>
+                    <th className="font-medium px-4 py-3">Email / ID</th>
+                    <th className="font-medium px-4 py-3">Classes</th>
+                    <th className="font-medium px-4 py-3 text-right">Sections open</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {acc.rows.map((a, idx) => (
+                    <tr key={a.email} className="hover:bg-paper/50 transition-colors">
+                      <td className="px-4 py-3 font-label text-xs text-stone">
+                        {String(idx + 1).padStart(2, "0")}
                       </td>
-                      <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{a.classes.length ? a.classes.map((c) => <span key={c._id} className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5">{c.name}</span>) : <span className="text-[11px] text-stone">Direct share</span>}</div></td>
+                      <td className="px-4 py-3 font-medium">
+                        <Link href={`/teacher/students/${encodeURIComponent(a.email)}`} className="hover:text-rust transition-colors">
+                          {a.name || a.email}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-stone font-label">{a.email}</td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
-                          {a.sections.map((x) => <span key={x.sectionId} className="text-[11px] rounded-full bg-paper px-2 py-0.5">{x.title} · <span className="text-stone">{MODE_LABEL[x.mode]}</span></span>)}
+                          {a.classes.length ? a.classes.map((c) => <span key={c._id} className="text-[11px] rounded-full bg-[#2f6f6a]/10 text-[#2f6f6a] px-2 py-0.5">{c.name}</span>) : <span className="text-[11px] text-stone">Direct share</span>}
                         </div>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <span className="font-label text-xs rounded-full border border-line bg-paper px-2.5 py-0.5 text-stone">
+                          {a.sections.length} {a.sections.length === 1 ? "section" : "sections"}
+                        </span>
                       </td>
                     </tr>
                   ))}
-                  {!acc.rows.length && !acc.loading && <tr><td colSpan={3} className="px-4 py-6 text-sm text-stone">No students match.</td></tr>}
+                  {!acc.rows.length && !acc.loading && <tr><td colSpan={5} className="px-4 py-6 text-sm text-stone">No students match.</td></tr>}
                 </tbody>
               </table>
               {/* infinite scroll: next page loads when this comes into view */}
               <div ref={sentinel} className="h-1" />
               {acc.loading && <div className="py-3 flex justify-center"><Loader2 size={16} className="animate-spin text-stone" /></div>}
               {!acc.loading && acc.page > 0 && acc.page >= acc.pages && acc.rows.length > 20 && <p className="py-3 text-center text-[11px] text-stone">All {acc.total} loaded</p>}
-            </section>
+            </SpotlightCard>
           </>
         )
       )}

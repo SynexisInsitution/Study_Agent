@@ -301,36 +301,36 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
             <button onClick={exportCsv} disabled={!c.members.length} className={btn.ghost}><Download size={14} /> Export CSV</button>
           </div>
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <table className="w-full text-sm [&_th]:whitespace-nowrap">
           <thead className="bg-paper/60">
             <tr className="font-label text-[11px] uppercase tracking-[0.06em] text-stone text-left">
-              <th className="font-normal px-4 py-3">Student</th>
-              <th className="font-normal px-4 py-3 hidden md:table-cell">Email</th>
-              <th className="font-normal px-4 py-3">Batch</th>
-              <th className="font-normal px-4 py-3 hidden sm:table-cell">Avg score</th>
-              <th className="font-normal px-4 py-3 hidden lg:table-cell">Coverage</th>
-              <th className="font-normal px-4 py-3 hidden lg:table-cell">Vivas · chats</th>
-              <th className="font-normal px-4 py-3 hidden md:table-cell">Last active</th>
-              <th className="font-normal px-4 py-3">Status</th>
+              <th className="font-normal px-3 py-3">Student</th>
+              <th className="font-normal px-3 py-3 hidden 2xl:table-cell">Email</th>
+              <th className="font-normal px-3 py-3">Batch</th>
+              <th className="font-normal px-3 py-3 hidden sm:table-cell">Avg score</th>
+              <th className="font-normal px-3 py-3 hidden lg:table-cell">Coverage</th>
+              <th className="font-normal px-3 py-3 hidden xl:table-cell">Vivas · chats</th>
+              <th className="font-normal px-3 py-3 hidden md:table-cell">Last active</th>
+              <th className="font-normal px-3 py-3">Status</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((m, idx) => (
               <tr key={m.email} className="border-t border-line">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-3">
+                <td className="px-3 py-3">
+                  <div className="flex items-center gap-2.5">
                     <Avatar s={{ name: m.name, email: m.email, picture: statOf(m.email)?.picture }} />
                     <div className="min-w-0">
                       <Link href={`/teacher/students/${encodeURIComponent(m.email)}`} className="truncate block hover:text-rust hover:underline underline-offset-4">
                         {m.name || statOf(m.email)?.name || (statOf(m.email)?.joined || statOf(m.email)?.lastActive ? m.email.split("@")[0] : <span className="text-stone">Not signed in yet</span>)}
                       </Link>
-                      <p className="text-xs text-stone truncate md:hidden">{m.email}</p>
+                      <p className="text-xs text-stone truncate 2xl:hidden">{m.email}</p>
                     </div>
                   </div>
                 </td>
-                <td className="px-4 py-3 text-stone hidden md:table-cell">{m.email}</td>
-                <td className="px-4 py-3">
+                <td className="px-3 py-3 text-stone hidden 2xl:table-cell">{m.email}</td>
+                <td className="px-3 py-3">
                   <div className="flex flex-wrap gap-1">
                     {(groupOf[m.email] || []).map((g) => (
                       <Link key={g._id} href={`/teacher/students/groups/${g._id}`} className="text-[11px] rounded-full bg-[#6b5ca5]/10 text-[#6b5ca5] px-2 py-0.5 whitespace-nowrap hover:bg-[#6b5ca5]/20">{g.name}</Link>
@@ -339,13 +339,13 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
                   </div>
                 </td>
                 {(() => { const st = statOf(m.email); return (<>
-                <td className={`px-4 py-3 font-label hidden sm:table-cell ${st?.avgScore != null && st.avgScore < 50 ? "text-rust" : ""}`}>{st?.avgScore == null ? "—" : `${st.avgScore}%`}{st?.rank ? <span className="text-stone text-[11px]"> #{st.rank}</span> : null}</td>
-                <td className="px-4 py-3 hidden lg:table-cell">
+                <td className={`px-3 py-3 font-label hidden sm:table-cell ${st?.avgScore != null && st.avgScore < 50 ? "text-rust" : ""}`}>{st?.avgScore == null ? "—" : `${st.avgScore}%`}{st?.rank ? <span className="text-stone text-[11px]"> #{st.rank}</span> : null}</td>
+                <td className="px-3 py-3 hidden lg:table-cell">
                   <div className="flex items-center gap-2"><div className="w-16 h-1.5 rounded-full bg-line"><div className="h-full rounded-full bg-[#2f6f6a]" style={{ width: `${st?.coverage ?? 0}%` }} /></div><span className="font-label text-xs text-stone">{st ? `${st.testedTopics}/${st.openTopics}` : "—"}</span></div>
                 </td>
-                <td className="px-4 py-3 font-label text-xs text-stone hidden lg:table-cell">{st ? `${st.vivas} · ${st.chats}` : "—"}</td>
-                <td className="px-4 py-3 text-xs text-stone hidden md:table-cell">{st ? agoShort(st.lastActive) : "—"}</td>
-                <td className="px-4 py-3">
+                <td className="px-3 py-3 font-label text-xs text-stone hidden xl:table-cell">{st ? `${st.vivas} · ${st.chats}` : "—"}</td>
+                <td className="px-3 py-3 text-xs text-stone hidden md:table-cell whitespace-nowrap">{st ? agoShort(st.lastActive) : "—"}</td>
+                <td className="px-3 py-3">
                   {st && (() => {
                     const reasons = statusReasons(st);
                     const extra = reasons.length - 1;
