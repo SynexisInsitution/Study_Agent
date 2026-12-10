@@ -1,0 +1,1072 @@
+{
+  "at": "2026-12-09T19:30:46.951Z",
+  "base": "http://localhost:4000/api",
+  "results": [
+    {
+      "id": "B09",
+      "title": "FA becomes HOD (still FA)",
+      "checks": [
+        {
+          "ok": true,
+          "label": "F role",
+          "got": "hod",
+          "want": "hod"
+        },
+        {
+          "ok": true,
+          "label": "H role",
+          "got": 403,
+          "want": 403
+        },
+        {
+          "ok": true,
+          "label": "F Overview classes",
+          "got": 2,
+          "want": 2
+        },
+        {
+          "ok": true,
+          "label": "F Overview students",
+          "got": 18,
+          "want": 18
+        },
+        {
+          "ok": true,
+          "label": "F Overview courses",
+          "got": 5,
+          "want": 5
+        },
+        {
+          "ok": true,
+          "label": "F Overview teachers",
+          "got": 4,
+          "want": 4
+        },
+        {
+          "ok": true,
+          "label": "F portal cards",
+          "got": {
+            "fa": [
+              "CSE-A"
+            ],
+            "subjects": [
+              "CSE-A·CS207"
+            ]
+          },
+          "want": {
+            "fa": [
+              "CSE-A"
+            ],
+            "subjects": [
+              "CSE-A·CS207"
+            ]
+          }
+        }
+      ],
+      "watch": [],
+      "ms": 4295,
+      "status": "pass"
+    },
+    {
+      "id": "B10",
+      "title": "HOD removed → clean drop back to FA",
+      "checks": [
+        {
+          "ok": true,
+          "label": "F role",
+          "got": "faculty_advisor",
+          "want": "faculty_advisor"
+        },
+        {
+          "ok": true,
+          "label": "F Overview classes",
+          "got": 1,
+          "want": 1
+        },
+        {
+          "ok": true,
+          "label": "F Overview students",
+          "got": 10,
+          "want": 10
+        },
+        {
+          "ok": true,
+          "label": "F Overview courses",
+          "got": 4,
+          "want": 4
+        },
+        {
+          "ok": true,
+          "label": "F Overview teachers",
+          "got": 3,
+          "want": 3
+        },
+        {
+          "ok": true,
+          "label": "F departments",
+          "got": 403,
+          "want": 403
+        },
+        {
+          "ok": true,
+          "label": "F join code",
+          "got": 403,
+          "want": 403
+        }
+      ],
+      "watch": [],
+      "ms": 3609,
+      "status": "pass"
+    },
+    {
+      "id": "B11",
+      "title": "HOD of one department, FA in another",
+      "checks": [
+        {
+          "ok": true,
+          "label": "F role",
+          "got": "hod",
+          "want": "hod"
+        },
+        {
+          "ok": true,
+          "label": "F Overview classes",
+          "got": 0,
+          "want": 0
+        },
+        {
+          "ok": true,
+          "label": "F Overview students",
+          "got": 6,
+          "want": 6
+        },
+        {
+          "ok": true,
+          "label": "F Overview teachers",
+          "got": 2,
+          "want": 2
+        },
+        {
+          "ok": true,
+          "label": "F portal FA card",
+          "got": [
+            "CSE-A"
+          ],
+          "want": [
+            "CSE-A"
+          ]
+        }
+      ],
+      "watch": [
+        {
+          "label": "F opens CSE-A in Admin",
+          "got": 404,
+          "note": "gap: advised class hidden while HOD elsewhere"
+        }
+      ],
+      "ms": 4093,
+      "status": "pass"
+    },
+    {
+      "id": "B12",
+      "title": "Every admin role removed, subject stays",
+      "checks": [
+        {
+          "ok": true,
+          "label": "F role after HOD cleared",
+          "got": "faculty_advisor",
+          "want": "faculty_advisor"
+        },
+        {
+          "ok": true,
+          "label": "F role after advisor cleared",
+          "got": 403,
+          "want": 403
+        },
+        {
+          "ok": true,
+          "label": "F portal cards",
+          "got": {
+            "fa": [],
+            "subjects": [
+              "CSE-A·CS207"
+            ]
+          },
+          "want": {
+            "fa": [],
+            "subjects": [
+              "CSE-A·CS207"
+            ]
+          }
+        }
+      ],
+      "watch": [],
+      "ms": 3864,
+      "status": "pass"
+    },
+    {
+      "id": "B13",
+      "title": "FA moves from one teacher to another",
+      "checks": [
+        {
+          "ok": true,
+          "label": "F role",
+          "got": "faculty_advisor",
+          "want": "faculty_advisor"
+        },
+        {
+          "ok": true,
+          "label": "F Overview classes",
+          "got": 2,
+          "want": 2
+        },
+        {
+          "ok": true,
+          "label": "F Overview students",
+          "got": 18,
+          "want": 18
+        },
+        {
+          "ok": true,
+          "label": "F Overview courses",
+          "got": 5,
+          "want": 5
+        },
+        {
+          "ok": true,
+          "label": "F Overview teachers",
+          "got": 3,
+          "want": 3
+        },
+        {
+          "ok": true,
+          "label": "T2 role",
+          "got": 403,
+          "want": 403
+        },
+        {
+          "ok": true,
+          "label": "T2 portal cards",
+          "got": {
+            "fa": [],
+            "subjects": [
+              "CSE-A·CS201",
+              "CSE-A·CS205"
+            ]
+          },
+          "want": {
+            "fa": [],
+            "subjects": [
+              "CSE-A·CS201",
+              "CSE-A·CS205"
+            ]
+          }
+        }
+      ],
+      "watch": [],
+      "ms": 5123,
+      "status": "pass"
+    },
+    {
+      "id": "B14",
+      "title": "HOD handed over",
+      "checks": [
+        {
+          "ok": true,
+          "label": "H role",
+          "got": "hod",
+          "want": "hod"
+        },
+        {
+          "ok": true,
+          "label": "H role after handover",
+          "got": 403,
+          "want": 403
+        },
+        {
+          "ok": true,
+          "label": "T3 role",
+          "got": "hod",
+          "want": "hod"
+        },
+        {
+          "ok": true,
+          "label": "T3 Overview classes",
+          "got": 2,
+          "want": 2
+        },
+        {
+          "ok": true,
+          "label": "T3 Overview students",
+          "got": 18,
+          "want": 18
+        },
+        {
+          "ok": true,
+          "label": "T3 portal cards",
+          "got": [
+            "CSE-A·CS203",
+            "CSE-B·CS301"
+          ],
+          "want": [
+            "CSE-A·CS203",
+            "CSE-B·CS301"
+          ]
+        }
+      ],
+      "watch": [],
+      "ms": 6265,
+      "status": "pass"
+    },
+    {
+      "id": "B15",
+      "title": "HOD of two departments, then one taken away",
+      "checks": [
+        {
+          "ok": true,
+          "label": "T3 Overview classes",
+          "got": 2,
+          "want": 2
+        },
+        {
+          "ok": true,
+          "label": "T3 Overview students",
+          "got": 24,
+          "want": 24
+        },
+        {
+          "ok": true,
+          "label": "T3 Overview teachers",
+          "got": 5,
+          "want": 5
+        },
+        {
+          "ok": true,
+          "label": "T3 departments",
+          "got": [
+            "CSE",
+            "ECE"
+          ],
+          "want": [
+            "CSE",
+            "ECE"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "T3 join codes",
+          "got": 2,
+          "want": 2
+        },
+        {
+          "ok": true,
+          "label": "T3 role",
+          "got": "hod",
+          "want": "hod"
+        },
+        {
+          "ok": true,
+          "label": "T3 Overview classes",
+          "got": 0,
+          "want": 0
+        },
+        {
+          "ok": true,
+          "label": "T3 Overview students",
+          "got": 6,
+          "want": 6
+        },
+        {
+          "ok": true,
+          "label": "T3 Overview teachers",
+          "got": 3,
+          "want": 3
+        }
+      ],
+      "watch": [
+        {
+          "label": "F's department after B11",
+          "got": "ECE",
+          "note": "gap: HOD posting moved F's home department"
+        }
+      ],
+      "ms": 10984,
+      "status": "pass"
+    },
+    {
+      "id": "B16",
+      "title": "Manual Admin role beats auto HOD",
+      "checks": [
+        {
+          "ok": true,
+          "label": "T3 role",
+          "got": "admin",
+          "want": "admin"
+        },
+        {
+          "ok": true,
+          "label": "T3 Overview classes",
+          "got": 2,
+          "want": 2
+        },
+        {
+          "ok": true,
+          "label": "T3 Overview students",
+          "got": 24,
+          "want": 24
+        },
+        {
+          "ok": true,
+          "label": "T3 Overview teachers",
+          "got": 6,
+          "want": 6
+        },
+        {
+          "ok": true,
+          "label": "T3 roles page",
+          "got": 403,
+          "want": 403
+        },
+        {
+          "ok": true,
+          "label": "T3 role after removal",
+          "got": "hod",
+          "want": "hod"
+        }
+      ],
+      "watch": [],
+      "ms": 3727,
+      "status": "pass"
+    },
+    {
+      "id": "B17",
+      "title": "Owner can't become HOD",
+      "checks": [
+        {
+          "ok": true,
+          "label": "set Owner as HOD",
+          "got": 400,
+          "want": 400
+        },
+        {
+          "ok": true,
+          "label": "O role",
+          "got": "owner",
+          "want": "owner"
+        }
+      ],
+      "watch": [],
+      "ms": 1586,
+      "status": "pass"
+    },
+    {
+      "id": "B18",
+      "title": "FA + subject teacher removed from the institution",
+      "checks": [
+        {
+          "ok": true,
+          "label": "F role",
+          "got": 403,
+          "want": 403
+        },
+        {
+          "ok": true,
+          "label": "CSE-A advisor",
+          "got": null,
+          "want": null
+        },
+        {
+          "ok": true,
+          "label": "CSE-B advisor",
+          "got": null,
+          "want": null
+        },
+        {
+          "ok": true,
+          "label": "CS207 teacher",
+          "got": "",
+          "want": ""
+        },
+        {
+          "ok": true,
+          "label": "F active classrooms",
+          "got": 0,
+          "want": 0
+        },
+        {
+          "ok": true,
+          "label": "F portal institution",
+          "got": null,
+          "want": null
+        },
+        {
+          "ok": true,
+          "label": "T3 role",
+          "got": "hod",
+          "want": "hod"
+        }
+      ],
+      "watch": [],
+      "ms": 4396,
+      "status": "pass"
+    },
+    {
+      "id": "C19",
+      "title": "Subject moved to another teacher",
+      "checks": [
+        {
+          "ok": true,
+          "label": "T2 cards",
+          "got": [
+            "CSE-A·CS205"
+          ],
+          "want": [
+            "CSE-A·CS205"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "T3 cards",
+          "got": [
+            "CSE-A·CS201",
+            "CSE-A·CS203",
+            "CSE-B·CS301"
+          ],
+          "want": [
+            "CSE-A·CS201",
+            "CSE-A·CS203",
+            "CSE-B·CS301"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "FA view CS201 teacher",
+          "got": "6b19ab0ce6eb168218c01a85",
+          "want": "6b19ab0ce6eb168218c01a85"
+        },
+        {
+          "ok": true,
+          "label": "T2's old CS201 classroom archived",
+          "want": true
+        },
+        {
+          "ok": true,
+          "label": "T3 new CS201 roster",
+          "got": 10,
+          "want": 10
+        }
+      ],
+      "watch": [
+        {
+          "label": "docs in T3's new CS201 classroom",
+          "got": 0,
+          "note": "gap: doc stays in old classroom 6b19ab121621cd8b433d3f03"
+        }
+      ],
+      "ms": 29167,
+      "status": "pass"
+    },
+    {
+      "id": "C20",
+      "title": "Subject deleted",
+      "checks": [
+        {
+          "ok": true,
+          "label": "T3 cards",
+          "got": [
+            "CSE-B·CS301"
+          ],
+          "want": [
+            "CSE-B·CS301"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "H Overview courses",
+          "got": 4,
+          "want": 4
+        },
+        {
+          "ok": true,
+          "label": "F Overview courses",
+          "got": 3,
+          "want": 3
+        },
+        {
+          "ok": true,
+          "label": "FA view subjects",
+          "got": 3,
+          "want": 3
+        }
+      ],
+      "watch": [],
+      "ms": 30929,
+      "status": "pass"
+    },
+    {
+      "id": "C21",
+      "title": "Subject with no teacher survives other edits",
+      "checks": [
+        {
+          "ok": true,
+          "label": "CS211 still listed",
+          "got": {
+            "_id": "6b19ab5d1b5a814a8fa884c1",
+            "classroomId": null,
+            "subject": "CS211",
+            "subjectCode": "CS211",
+            "teacher": "",
+            "teacherId": "",
+            "credits": null,
+            "hoursPerWeek": null,
+            "startDate": null,
+            "endDate": null,
+            "vivas": 0,
+            "attempted": 0,
+            "avg": null,
+            "weakTopics": []
+          },
+          "want": true
+        },
+        {
+          "ok": true,
+          "label": "CS211 teacher",
+          "got": "",
+          "want": ""
+        },
+        {
+          "ok": true,
+          "label": "classrooms for CS211",
+          "got": 0,
+          "want": 0
+        }
+      ],
+      "watch": [],
+      "ms": 24902,
+      "status": "pass"
+    },
+    {
+      "id": "C22",
+      "title": "Class archived, then restored",
+      "checks": [
+        {
+          "ok": true,
+          "label": "T2 role (archived)",
+          "got": 403,
+          "want": 403
+        },
+        {
+          "ok": true,
+          "label": "T3 cards (archived)",
+          "got": [
+            "CSE-A·CS203"
+          ],
+          "want": [
+            "CSE-A·CS203"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "H Overview classes",
+          "got": 1,
+          "want": 1
+        },
+        {
+          "ok": true,
+          "label": "T2 role (restored)",
+          "got": "faculty_advisor",
+          "want": "faculty_advisor"
+        },
+        {
+          "ok": true,
+          "label": "T3 cards (restored)",
+          "got": [
+            "CSE-A·CS203",
+            "CSE-B·CS301"
+          ],
+          "want": [
+            "CSE-A·CS203",
+            "CSE-B·CS301"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "H Overview classes",
+          "got": 2,
+          "want": 2
+        }
+      ],
+      "watch": [],
+      "ms": 27536,
+      "status": "pass"
+    },
+    {
+      "id": "C23",
+      "title": "Class moved to another department",
+      "checks": [
+        {
+          "ok": true,
+          "label": "H classes",
+          "got": [
+            "CSE-A"
+          ],
+          "want": [
+            "CSE-A"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "T4 classes",
+          "got": [
+            "CSE-B"
+          ],
+          "want": [
+            "CSE-B"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "T2 role",
+          "got": "faculty_advisor",
+          "want": "faculty_advisor"
+        },
+        {
+          "ok": true,
+          "label": "T2 Overview classes",
+          "got": 1,
+          "want": 1
+        },
+        {
+          "ok": true,
+          "label": "T2 Overview students",
+          "got": 8,
+          "want": 8
+        }
+      ],
+      "watch": [
+        {
+          "label": "H Overview students",
+          "got": 18,
+          "note": "gap: students keep old directory department (was 18)"
+        }
+      ],
+      "ms": 28134,
+      "status": "pass"
+    },
+    {
+      "id": "C24",
+      "title": "Class deleted",
+      "checks": [
+        {
+          "ok": true,
+          "label": "T2 role",
+          "got": 403,
+          "want": 403
+        },
+        {
+          "ok": true,
+          "label": "T2 portal cards",
+          "got": {
+            "fa": [],
+            "subjects": [
+              "CSE-A·CS201",
+              "CSE-A·CS205"
+            ]
+          },
+          "want": {
+            "fa": [],
+            "subjects": [
+              "CSE-A·CS201",
+              "CSE-A·CS205"
+            ]
+          }
+        },
+        {
+          "ok": true,
+          "label": "T3 cards",
+          "got": [
+            "CSE-A·CS203"
+          ],
+          "want": [
+            "CSE-A·CS203"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "H Overview classes",
+          "got": 1,
+          "want": 1
+        }
+      ],
+      "watch": [],
+      "ms": 25736,
+      "status": "pass"
+    },
+    {
+      "id": "C25",
+      "title": "Department deleted under its HOD",
+      "checks": [
+        {
+          "ok": true,
+          "label": "H role",
+          "got": 403,
+          "want": 403
+        },
+        {
+          "ok": true,
+          "label": "F role",
+          "got": "faculty_advisor",
+          "want": "faculty_advisor"
+        },
+        {
+          "ok": true,
+          "label": "CSE-A department",
+          "got": null,
+          "want": null
+        },
+        {
+          "ok": true,
+          "label": "T2 cards",
+          "got": [
+            "CSE-A·CS201",
+            "CSE-A·CS205"
+          ],
+          "want": [
+            "CSE-A·CS201",
+            "CSE-A·CS205"
+          ]
+        }
+      ],
+      "watch": [],
+      "ms": 23592,
+      "status": "pass"
+    },
+    {
+      "id": "D26",
+      "title": "Subject teacher sees only their subjects",
+      "checks": [
+        {
+          "ok": true,
+          "label": "T3 portal cards",
+          "got": {
+            "fa": [],
+            "subjects": [
+              "CSE-A·CS203",
+              "CSE-B·CS301"
+            ]
+          },
+          "want": {
+            "fa": [],
+            "subjects": [
+              "CSE-A·CS203",
+              "CSE-B·CS301"
+            ]
+          }
+        },
+        {
+          "ok": true,
+          "label": "T3 Students count",
+          "got": 18,
+          "want": 18
+        },
+        {
+          "ok": true,
+          "label": "T3 whole-class view",
+          "got": 403,
+          "want": 403
+        }
+      ],
+      "watch": [],
+      "ms": 27430,
+      "status": "pass"
+    },
+    {
+      "id": "D27",
+      "title": "FA's own numbers come from their subjects",
+      "checks": [
+        {
+          "ok": true,
+          "label": "T2 Students count",
+          "got": 10,
+          "want": 10
+        },
+        {
+          "ok": true,
+          "label": "T2 Students are all CSE-A",
+          "got": [],
+          "want": true
+        },
+        {
+          "ok": true,
+          "label": "CSE-B FA card status",
+          "got": 200,
+          "want": 200
+        },
+        {
+          "ok": true,
+          "label": "CSE-B FA card students",
+          "got": 8,
+          "want": 8
+        },
+        {
+          "ok": true,
+          "label": "CSE-B subjects",
+          "got": [
+            "CS301"
+          ],
+          "want": [
+            "CS301"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "CS301 teacher",
+          "got": "6b19abe6e6eb168218c01c86",
+          "want": "6b19abe6e6eb168218c01c86"
+        },
+        {
+          "ok": true,
+          "label": "CS301 has viva results",
+          "got": 3,
+          "want": true
+        }
+      ],
+      "watch": [],
+      "ms": 24698,
+      "status": "pass"
+    },
+    {
+      "id": "D28",
+      "title": "FA card: one student across every subject",
+      "checks": [
+        {
+          "ok": true,
+          "label": "F status",
+          "got": 200,
+          "want": 200
+        },
+        {
+          "ok": true,
+          "label": "F sees subjects",
+          "got": [
+            "CS201",
+            "CS203",
+            "CS205",
+            "CS207"
+          ],
+          "want": [
+            "CS201",
+            "CS203",
+            "CS205",
+            "CS207"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "F sees one result per subject",
+          "got": 4,
+          "want": 4
+        },
+        {
+          "ok": true,
+          "label": "T2 same URL",
+          "got": 403,
+          "want": 403
+        }
+      ],
+      "watch": [],
+      "ms": 26786,
+      "status": "pass"
+    },
+    {
+      "id": "D29",
+      "title": "Results follow the subject when its teacher changes",
+      "checks": [
+        {
+          "ok": true,
+          "label": "T2 cards",
+          "got": [
+            "CSE-A·CS205"
+          ],
+          "want": [
+            "CSE-A·CS205"
+          ]
+        },
+        {
+          "ok": true,
+          "label": "T3 has CS201 card",
+          "want": true
+        },
+        {
+          "ok": true,
+          "label": "FA view CS201 vivas kept",
+          "got": 3,
+          "want": 3
+        },
+        {
+          "ok": true,
+          "label": "FA view CS201 teacher",
+          "got": "6b19ac19e6eb168218c01d6c",
+          "want": "6b19ac19e6eb168218c01d6c"
+        }
+      ],
+      "watch": [],
+      "ms": 28841,
+      "status": "pass"
+    },
+    {
+      "id": "D30",
+      "title": "Roster follows the class",
+      "checks": [
+        {
+          "ok": true,
+          "label": "CSE-A classrooms",
+          "got": 4,
+          "want": 4
+        },
+        {
+          "ok": true,
+          "label": "S1 in every CSE-A card",
+          "got": [
+            "CSE-A · CS201",
+            "CSE-A · CS203",
+            "CSE-A · CS205",
+            "CSE-A · CS207"
+          ],
+          "want": true
+        },
+        {
+          "ok": true,
+          "label": "S1 in no CSE-B card",
+          "want": true
+        },
+        {
+          "ok": true,
+          "label": "F FA card students",
+          "got": 11,
+          "want": 11
+        },
+        {
+          "ok": true,
+          "label": "F Overview students",
+          "got": 11,
+          "want": 11
+        },
+        {
+          "ok": true,
+          "label": "S1 left every CSE-A card",
+          "want": true
+        },
+        {
+          "ok": true,
+          "label": "F Overview students",
+          "got": 10,
+          "want": 10
+        }
+      ],
+      "watch": [],
+      "ms": 32463,
+      "status": "pass"
+    }
+  ]
+}

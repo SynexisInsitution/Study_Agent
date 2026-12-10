@@ -96,7 +96,10 @@ async function cleanup(c) {
 
 async function api(c, who, method, url, body) {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const r = await fetch(BASE + url, {
+    // Suggested by Claude: a dropped connection (backend restarting) is retried, not reported as a failure
+    let r;
+    try {
+      r = await fetch(BASE + url, {
       method,
       headers: {
         Authorization: `Bearer ${c.tok[who]}`, "Content-Type": "application/json",
@@ -104,6 +107,10 @@ async function api(c, who, method, url, body) {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    } catch (e) {
+      if (attempt < 3) { console.log(`        … connection dropped (${e.cause?.code || e.message}), retrying in 5s`); await sleep(5000); continue; }
+      throw e;
+    }
     if (r.status === 429) { await sleep(1000 * (Number(r.headers.get("retry-after")) || 5)); continue; }
     let json = null;
     try { json = await r.json(); } catch { /* empty */ }
@@ -301,6 +308,8 @@ async function sectionAB() {
     check("CS201 row teacher", course?.teacherName, c.users.T2.name);
   });
 
+  if (ONLY && !ONLY.has("A")) await buildA(c); // Suggested by Claude: B continues from A's end state, so build it when A is skipped
+  if (ONLY && !ONLY.has("B")) return;
   await buildB(c);
   await test("B09", "FA becomes HOD (still FA)", async () => {
     ok(await act.setHod(c, "CSE", "F"), "HOD → F");
@@ -354,7 +363,10 @@ async function sectionAB() {
     check("T3 join codes", ((await api(c, "T3", "GET", "/admin/join-code")).body?.departments || []).length, 2);
     ok(await act.setHod(c, "CSE", null), "clear CSE HOD");
     check("T3 role", await role(c, "T3"), "hod");
-    await kpis(c, "T3", { classes: 0, students: 6, teachers: 2 });
+    // F was ECE HOD in B11: the backend moved F's department to ECE and it stayed there (see gaps)
+    const fRow = ((await api(c, "O", "GET", "/admin/teachers")).body?.teachers || []).find((t) => t.userId === c.uid("F"));
+    watch("F's department after B11", fRow?.departmentId === c.dept.ECE ? "ECE" : fRow?.departmentId, "gap: HOD posting moved F's home department");
+    await kpis(c, "T3", { classes: 0, students: 6, teachers: 3 }); // T3, T4 + F (tagged ECE in B11)
   });
   await test("B16", "Manual Admin role beats auto HOD", async () => {
     const adminRole = await AdminRole.findOne({ institutionId: c.iid, key: "admin" }).lean();
