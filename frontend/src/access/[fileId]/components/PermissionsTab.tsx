@@ -537,19 +537,26 @@ export function PermissionsTab({
                               const busy = toggling === `${c._id}:${s._id}`;
                               const isParsed = s.parseStatus === "parsed";
                               return (
-                                <label key={c._id} className="flex items-center gap-2 text-xs">
+                                <div key={c._id} className="flex items-center gap-2 text-xs">
                                   {tab === "all" && <span className="w-36 truncate text-stone" title={c.name}>{c.name}</span>}
-                                  <select value={mode} disabled={busy} onChange={(e) => setMode(c, s._id, e.target.value)}
-                                    title={!isParsed ? "Parse this section first before granting chat access" : undefined}
-                                    className={`rounded-lg border px-2.5 py-1 text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${mode ? "border-[#2f6f6a] text-[#2f6f6a] bg-[#2f6f6a]/10" : "border-line bg-paper text-stone"}`}>
-                                    <option value="">No access</option>
-                                    <option value="see">Outline only</option>
-                                    <option value="assign" disabled={!isParsed}>Chat{!isParsed ? " (parse first)" : ""}</option>
-                                    <option value="full" disabled={!isParsed}>Chat + read PDF{!isParsed ? " (parse first)" : ""}</option>
-                                  </select>
+                                  <div title={!isParsed ? "Parse this section first before granting chat access" : undefined}>
+                                    <Dropdown
+                                      value={mode}
+                                      disabled={busy}
+                                      onChange={(v) => setMode(c, s._id, v)}
+                                      label={`Access for ${s.title}`}
+                                      className="w-44"
+                                      options={[
+                                        { value: "", label: "No access" },
+                                        { value: "see", label: "Outline only" },
+                                        { value: "assign", label: `Chat${!isParsed ? " (parse first)" : ""}`, disabled: !isParsed },
+                                        { value: "full", label: `Chat + read PDF${!isParsed ? " (parse first)" : ""}`, disabled: !isParsed },
+                                      ]}
+                                    />
+                                  </div>
                                   {!isParsed && !mode && <span className="text-[11px] text-stone">Parse first</span>}
                                   {busy && <Loader2 size={11} className="animate-spin text-stone" />}
-                                </label>
+                                </div>
                               );
                             })}
                           </div>

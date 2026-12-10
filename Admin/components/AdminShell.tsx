@@ -88,9 +88,10 @@ const SECTIONS: Section[] = [
     }],
   },
   {
-    id: "settings", label: "Settings", Icon: Settings, base: ["/roles", "/branding", "/email", "/integrations", "/usage", "/join-code"],
+    id: "settings", label: "Settings", Icon: Settings, base: ["/settings", "/roles", "/branding", "/email", "/integrations", "/usage", "/join-code"],
     anyPerm: ["roles.manage", "branding.manage", "email.manage", "integrations.manage", "dashboard.view", "students.view"],
     links: [
+      { label: "Profile & theme", href: "/settings" },
       { label: "Usage", href: "/usage", perm: "dashboard.view" },
       { label: "Roles & access", href: "/roles", perm: "roles.manage" },
       { label: "White label", href: "/branding", perm: "branding.manage" },

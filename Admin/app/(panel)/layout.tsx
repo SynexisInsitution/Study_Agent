@@ -24,25 +24,34 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
 
   useEffect(() => { load(); }, [load]);
 
-  // Same light/dark choice as the landing page toggle
+  // Same light/dark & accent choice as the settings toggle
   useEffect(() => {
     let saved: string | null = null;
-    try { saved = localStorage.getItem("theme"); } catch {}
+    let accent: string | null = null;
+    try {
+      saved = localStorage.getItem("theme");
+      accent = localStorage.getItem("accent");
+    } catch {}
     document.documentElement.dataset.theme = saved === "dark" ? "dark" : "light";
+    if (accent) document.documentElement.dataset.accent = accent;
   }, []);
 
   // White label: brand colour drives buttons, active states and highlights
-  // Ignore legacy orange defaults (#c4622d / #e07a3f) so Admin stays clean indigo/monochrome.
+  // Ignore legacy orange defaults (#c4622d / #e07a3f) and respect user's chosen accent if set.
   useEffect(() => {
     const b = me?.branding;
     if (!b) return;
+    let userAccent: string | null = null;
+    try { userAccent = localStorage.getItem("accent"); } catch {}
     const root = document.documentElement.style;
     const raw = (b.primaryColor || "").trim().toLowerCase();
     const isLegacyOrange = ["#c4622d", "#e07a3f", "#b25624"].includes(raw);
-    const primary = raw && !isLegacyOrange ? b.primaryColor! : "#4f46e5";
-    root.setProperty("--color-brand", primary);
-    root.setProperty("--color-rust", primary);
-    root.setProperty("--color-rust-dark", `color-mix(in srgb, ${primary} 82%, black)`);
+    if (!userAccent) {
+      const primary = raw && !isLegacyOrange ? b.primaryColor! : "#4f46e5";
+      root.setProperty("--color-brand", primary);
+      root.setProperty("--color-rust", primary);
+      root.setProperty("--color-rust-dark", `color-mix(in srgb, ${primary} 82%, black)`);
+    }
     if (b.accentColor && !["#c4622d", "#e07a3f"].includes(b.accentColor.toLowerCase())) {
       root.setProperty("--color-brand-2", b.accentColor);
     }

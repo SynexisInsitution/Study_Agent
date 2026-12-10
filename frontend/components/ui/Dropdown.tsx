@@ -8,6 +8,7 @@ export type DropdownOption<T extends string = string> = {
   label: string;
   sub?: string;
   icon?: React.ReactNode;
+  disabled?: boolean;
 };
 
 export default function Dropdown<T extends string = string>({
@@ -17,6 +18,7 @@ export default function Dropdown<T extends string = string>({
   placeholder = "Select…",
   label,
   align = "left",
+  disabled = false,
   className = "",
 }: {
   value: T;
@@ -25,10 +27,24 @@ export default function Dropdown<T extends string = string>({
   placeholder?: string;
   label?: string;
   align?: "left" | "right";
+  disabled?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+
+  const toggle = () => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (next && ref.current) {
+        const rect = ref.current.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        setOpenUp(spaceBelow < 220 && rect.top > spaceBelow);
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -52,11 +68,12 @@ export default function Dropdown<T extends string = string>({
     <div ref={ref} className={`relative inline-block ${className}`}>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        disabled={disabled}
+        onClick={toggle}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={label}
-        className={`w-full inline-flex items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2 text-sm text-left transition-all cursor-pointer ${
+        className={`w-full inline-flex items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2 text-sm text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
           open
             ? "border-rust bg-paper-2 ring-2 ring-rust/15"
             : "border-line bg-paper-2 hover:border-char/30"
@@ -77,7 +94,7 @@ export default function Dropdown<T extends string = string>({
       {open && (
         <div
           role="listbox"
-          className={`absolute ${align === "right" ? "right-0" : "left-0"} mt-1.5 min-w-full w-56 max-h-64 overflow-y-auto z-50 rounded-xl border border-line bg-paper-2 p-1.5 shadow-[0_18px_40px_rgba(9,9,11,0.14)] animate-[popIn_.16s_ease-out]`}
+          className={`absolute ${align === "right" ? "right-0" : "left-0"} ${openUp ? "bottom-full mb-1.5" : "top-full mt-1.5"} min-w-full w-56 max-h-64 overflow-y-auto z-[70] rounded-xl border border-line bg-paper-2 p-1.5 shadow-[0_18px_40px_rgba(9,9,11,0.18)] animate-[popIn_.16s_ease-out]`}
         >
           {options.map((opt) => {
             const on = opt.value === value;
@@ -86,12 +103,14 @@ export default function Dropdown<T extends string = string>({
                 key={opt.value}
                 type="button"
                 role="option"
+                disabled={opt.disabled}
                 aria-selected={on}
                 onClick={() => {
+                  if (opt.disabled) return;
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors cursor-pointer ${
+                className={`w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                   on ? "bg-rust/10 text-rust font-medium" : "text-char hover:bg-line/40"
                 }`}
               >

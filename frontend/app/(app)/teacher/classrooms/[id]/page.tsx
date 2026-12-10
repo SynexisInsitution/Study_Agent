@@ -51,6 +51,7 @@ import {
   type Classroom, type Doc, PageHeader, Stat, Empty, btn, input, errMsg,
 } from "@/components/teacher/classrooms";
 import { ROUNDS_ENABLED } from "@/lib/features";
+import Dropdown from "@/components/ui/Dropdown";
 
 const TABS = ["Overview", "Stream", "Students", "Docs", "Usage", "Results", "Settings"] as const;
 type Tab = (typeof TABS)[number];
@@ -285,16 +286,15 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search students…" className="bg-transparent outline-none text-sm w-full" />
               </label>
               {linkedGroups.length > 0 && (
-                <select
+                <Dropdown
                   value={groupFilter}
-                  onChange={(e) => setGroupFilter(e.target.value)}
-                  className="rounded-lg border border-line bg-paper px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer"
-                >
-                  <option value="">All batches</option>
-                  {linkedGroups.map((g) => (
-                    <option key={g._id} value={g._id}>{g.name}</option>
-                  ))}
-                </select>
+                  onChange={setGroupFilter}
+                  label="Filter by batch"
+                  options={[
+                    { value: "", label: "All batches" },
+                    ...linkedGroups.map((g) => ({ value: g._id, label: g.name })),
+                  ]}
+                />
               )}
               <span className="text-xs text-stone font-label">{shown.length} shown</span>
             </div>

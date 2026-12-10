@@ -37,8 +37,12 @@ export default function UsageView({ url, tabs, unitHref }: { url: string; tabs: 
   const [sort, setSort] = useState<"activeRate" | "vivas" | "chats" | "tokens" | "name">("activeRate");
 
   useEffect(() => {
-    setData(null);
-    api.get(url, { params: { days } }).then((r) => setData(r.data)).catch((e) => setError(e?.response?.data?.message || "Couldn't load usage"));
+    let off = false;
+    const t = setTimeout(() => { if (!off) setData(null); }, 0);
+    api.get(url, { params: { days } })
+      .then((r) => { if (!off) setData(r.data); })
+      .catch((e) => { if (!off) setError(e?.response?.data?.message || "Couldn't load usage"); });
+    return () => { off = true; clearTimeout(t); };
   }, [url, days]);
 
   // Thin out x-labels so long ranges stay readable

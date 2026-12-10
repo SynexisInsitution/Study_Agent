@@ -7,6 +7,7 @@ import { Search, UserPlus, Trash2, UsersRound, Upload, Pencil, Download, CheckCi
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useDepartments, useGet, type DirStudent, type Group } from "@/lib/admin";
 import { Card, PageHeader, Button, Input, Select, Field, Textarea, Modal, Spinner, ErrorNote, Empty, Badge, parseEmails } from "@/components/ui";
+import Dropdown from "@/components/Dropdown";
 
 const ago = (d: string | null | undefined) => {
   if (!d) return "never";
@@ -254,29 +255,41 @@ export default function StudentsPage() {
             <button key={k} onClick={() => setFilter(k)} className={`px-3 py-2 ${filter === k ? "bg-brand/10 text-brand" : "text-stone hover:text-char"}`}>{l}</button>
           ))}
         </div>
-        <div className="w-44 shrink-0">
-          <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="py-1.5">
-            <option value="">All departments</option>
-            <option value="__none">No department</option>
-            {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
-          </Select>
-        </div>
-        <div className="w-32 shrink-0">
-          <Select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="py-1.5">
-            <option value="">All years</option>
-            <option value="__none">No year</option>
-            <option value="1">1st Year</option>
-            <option value="2">2nd Year</option>
-            <option value="3">3rd Year</option>
-            <option value="4">4th Year</option>
-          </Select>
-        </div>
-        <div className="w-40 shrink-0">
-          <Select value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} className="py-1.5">
-            <option value="">All batches</option>
-            {(groups.data?.groups || []).map((g) => <option key={g._id} value={g._id}>{g.name}</option>)}
-          </Select>
-        </div>
+        <Dropdown
+          value={deptFilter}
+          onChange={setDeptFilter}
+          label="Filter by department"
+          className="w-44 shrink-0"
+          options={[
+            { value: "", label: "All departments" },
+            { value: "__none", label: "No department" },
+            ...departments.map((d) => ({ value: d._id, label: d.name })),
+          ]}
+        />
+        <Dropdown
+          value={yearFilter}
+          onChange={setYearFilter}
+          label="Filter by year"
+          className="w-32 shrink-0"
+          options={[
+            { value: "", label: "All years" },
+            { value: "__none", label: "No year" },
+            { value: "1", label: "1st Year" },
+            { value: "2", label: "2nd Year" },
+            { value: "3", label: "3rd Year" },
+            { value: "4", label: "4th Year" },
+          ]}
+        />
+        <Dropdown
+          value={batchFilter}
+          onChange={setBatchFilter}
+          label="Filter by batch"
+          className="w-44 shrink-0"
+          options={[
+            { value: "", label: "All batches" },
+            ...(groups.data?.groups || []).map((g) => ({ value: g._id, label: g.name })),
+          ]}
+        />
         <Button variant="ghost" onClick={exportCsv} disabled={!rows.length}>
           <Download className="size-4" /> CSV
         </Button>

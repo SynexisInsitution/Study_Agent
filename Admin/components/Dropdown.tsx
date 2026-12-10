@@ -28,7 +28,20 @@ export default function Dropdown<T extends string = string>({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+
+  const toggle = () => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (next && ref.current) {
+        const rect = ref.current.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        setOpenUp(spaceBelow < 220 && rect.top > spaceBelow);
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -52,7 +65,7 @@ export default function Dropdown<T extends string = string>({
     <div ref={ref} className={`relative inline-block ${className}`}>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={label}
@@ -78,7 +91,7 @@ export default function Dropdown<T extends string = string>({
         <div
           role="listbox"
           aria-label={label}
-          className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full mt-1.5 z-50 min-w-full w-max max-w-[300px] rounded-2xl border border-line bg-paper-2 p-1.5 shadow-xl backdrop-blur-xl animate-[popIn_140ms_ease-out]`}
+          className={`absolute ${align === "right" ? "right-0" : "left-0"} ${openUp ? "bottom-full mb-1.5" : "top-full mt-1.5"} z-[70] min-w-full w-max max-w-[300px] rounded-2xl border border-line bg-paper-2 p-1.5 shadow-xl backdrop-blur-xl animate-[popIn_140ms_ease-out]`}
         >
           <div className="max-h-64 overflow-y-auto space-y-0.5 [scrollbar-width:thin]">
             {options.map((opt) => {
