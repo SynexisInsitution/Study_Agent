@@ -21,7 +21,7 @@ export type ConfirmOptions = {
 
 const ICONS = { archive: Archive, restore: ArchiveRestore, delete: Trash2, alert: AlertTriangle };
 const TONES: Record<Tone, { icon: string; button: string }> = {
-  danger: { icon: "bg-rust/10 text-rust", button: "bg-rust text-paper-2 hover:bg-rust-dark" },
+  danger: { icon: "bg-red-500/10 text-red-500", button: "bg-red-600 text-white hover:bg-red-700" },
   warning: { icon: "bg-[#d9a441]/15 text-[#8a6417]", button: "bg-char text-paper hover:opacity-90" },
   neutral: { icon: "bg-paper text-char", button: "bg-char text-paper hover:opacity-90" },
 };
@@ -76,7 +76,7 @@ export function useConfirm() {
 
   const dialog = opts ? (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <button aria-label="Close" onClick={() => close(false)} className="absolute inset-0 bg-char/40 backdrop-blur-[2px] animate-[fadeIn_.15s_ease-out] cursor-default" />
+      <button aria-label="Close" onClick={() => close(false)} className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-[fadeIn_.15s_ease-out] cursor-default" />
       <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg"
         className={`relative w-full ${opts.alt ? "max-w-lg" : "max-w-md"} card shadow-[0_24px_60px_rgba(28,26,23,0.25)] animate-[popIn_.18s_ease-out]`}>
         <button onClick={() => close(false)} aria-label="Close" className="absolute top-3 right-3 w-8 h-8 rounded-lg flex items-center justify-center text-stone hover:bg-paper hover:text-char cursor-pointer">

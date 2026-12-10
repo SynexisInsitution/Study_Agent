@@ -9,6 +9,9 @@ import { Loader } from "@/components/brand/Logo";
 import { PageHeader, errMsg } from "@/components/teacher/classrooms";
 import { bandParts, type Band } from "@/components/teacher/bandParts";
 import { LineChart, Donut, PALETTE } from "@/components/teacher/charts";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
+import AnimatedContent from "@/components/reactbits/AnimatedContent";
+import Dropdown from "@/components/ui/Dropdown";
 
 type Student = { email: string; name: string; classes: string[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null; reasons?: string[] };
 type Data = {
@@ -110,46 +113,51 @@ export default function HomeView() {
       <PageHeader crumbs={[{ label: "Teacher", href: "/teacher" }, { label: "Home", href: "/teacher" }, { label: meta.title }]} title={meta.title} sub={meta.sub} />
 
       {isPerf && (
-        <>
-          <section className="card p-5">
-            <h3 className="font-semibold mb-3">All classrooms</h3>
+        <AnimatedContent className="space-y-4">
+          <SpotlightCard variant="surface" className="p-5">
+            <h3 className="font-semibold text-[15px] tracking-tight mb-3">All classrooms</h3>
             <LineChart height={260} labels={Array.from({ length: d.weeks }, (_, i) => (i === d.weeks - 1 ? "This wk" : `W-${d.weeks - 1 - i}`))}
               series={d.classrooms.map((c, i) => ({ name: c.name, values: c.trend, color: PALETTE[i % PALETTE.length] }))} />
-          </section>
+          </SpotlightCard>
           <div className="grid md:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch">
             <>
               {d.classrooms.map((c, i) => {
                 const pts = c.trend.filter((v): v is number => v != null);
                 const change = pts.length >= 2 ? pts[pts.length - 1] - pts[0] : null;
                 return (
-                  <Link key={c._id} href={`/teacher/classrooms/${c._id}`} className="card p-5 hover:border-rust/50 transition-colors">
-                    <div className="flex items-start justify-between">
-                      <div><p className="font-semibold">{c.name}</p><p className="text-xs text-stone">{c.students} students · {c.active7} active · {c.completion}% tried viva</p></div>
-                      <div className="text-right">
-                        <p className={`font-label font-bold text-2xl leading-none ${c.avgScore == null ? "text-stone/60" : ""}`}>{c.avgScore == null ? "n/a" : `${c.avgScore}%`}</p>
-                        {change != null && <p className={`font-label text-xs mt-1 flex items-center justify-end ${change < 0 ? "text-rust" : "text-[#2f6f6a]"}`}>{change < 0 ? <ArrowDownRight size={12} /> : <ArrowUpRight size={12} />}{Math.abs(change)} pts</p>}
+                  <Link key={c._id} href={`/teacher/classrooms/${c._id}`} className="block group">
+                    <SpotlightCard variant="surface" className="p-5 h-full transition-transform duration-200 group-hover:-translate-y-0.5">
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <p className="font-semibold text-[15px] text-char group-hover:text-rust transition-colors">{c.name}</p>
+                          <p className="text-xs text-stone mt-0.5">{c.students} students · {c.active7} active · {c.completion}% tried viva</p>
+                        </div>
+                        <div className="text-right">
+                          <p className={`font-semibold tabular-nums text-2xl leading-none ${c.avgScore == null ? "text-stone/60" : "text-char"}`}>{c.avgScore == null ? "n/a" : `${c.avgScore}%`}</p>
+                          {change != null && <p className={`text-xs font-medium mt-1 flex items-center justify-end tabular-nums ${change < 0 ? "text-rust" : "text-[#2f6f6a]"}`}>{change < 0 ? <ArrowDownRight size={12} /> : <ArrowUpRight size={12} />}{Math.abs(change)} pts</p>}
+                        </div>
                       </div>
-                    </div>
-                    <div className="mt-4"><LineChart height={150} labels={c.trend.map((_, j) => `W${j + 1}`)} series={[{ name: c.name, values: c.trend, color: PALETTE[i % PALETTE.length] }]} /></div>
+                      <div className="mt-4"><LineChart height={150} labels={c.trend.map((_, j) => `W${j + 1}`)} series={[{ name: c.name, values: c.trend, color: PALETTE[i % PALETTE.length] }]} /></div>
+                    </SpotlightCard>
                   </Link>
                 );
               })}
-              {!d.classrooms.length && <p className="card p-6 text-sm text-stone">No active classrooms.</p>}
+              {!d.classrooms.length && <SpotlightCard variant="surface" className="p-6 text-sm text-stone">No active classrooms.</SpotlightCard>}
             </>
-            <section className="card p-5 flex flex-col">
-              <h3 className="font-semibold mb-1">Score distribution</h3>
+            <SpotlightCard variant="surface" className="p-5 flex flex-col">
+              <h3 className="font-semibold text-[15px] tracking-tight mb-1">Score distribution</h3>
               <p className="text-xs text-stone mb-4">Students by average viva score</p>
               <div className="flex-1 flex items-center"><Donut center={d.kpis.avgScore == null ? "—" : `${d.kpis.avgScore}%`} sub="avg" size={150}
                 parts={bandParts(d.distribution)} /></div>
-            </section>
+            </SpotlightCard>
           </div>
-        </>
+        </AnimatedContent>
       )}
 
       {isPerf && (
-        <>
-          <h2 className="font-label text-[11px] uppercase tracking-[0.2em] text-stone pt-2">Class × topic matrix</h2>
-          <section className="card p-5">
+        <AnimatedContent delay={0.05} className="space-y-4">
+          <h2 className="font-mono text-[11px] uppercase tracking-[0.2em] text-stone pt-2">Class × topic matrix</h2>
+          <SpotlightCard variant="surface" className="p-5">
             {d.matrix.topics.length && !d.matrix.rows.length ? (
               <p className="text-sm text-stone">Topic scores exist, but there are no active classrooms to compare. Restore or create a classroom to see the matrix.</p>
             ) : d.matrix.topics.length ? (
@@ -184,17 +192,17 @@ export default function HomeView() {
                 </div>
               </div>
             ) : <p className="text-sm text-stone">Fills in once students complete vivas on your docs.</p>}
-          </section>
-          <section className="card p-5">
-            <h3 className="font-semibold">All topics, weakest first</h3>
-            <p className="text-xs text-stone mb-4">Each topic is the concept a viva question tested. Score = average of every student answer on it (0–10 → %). Click a topic for its questions, answers and students.</p>
+          </SpotlightCard>
+          <SpotlightCard variant="surface" className="p-5">
+            <h3 className="font-semibold text-[15px] tracking-tight">All topics, weakest first</h3>
+            <p className="text-xs text-stone mb-4 mt-0.5">Each topic is the concept a viva question tested. Score = average of every student answer on it (0–10 → %). Click a topic for its questions, answers and students.</p>
             <ul className="grid md:grid-cols-2 gap-x-8 gap-y-3">
               {[...(d.topics || [])].sort((a, b) => a.score - b.score).map((t) => (
                 <li key={t.topic}>
-                  <Link href={`/teacher/topics/${encodeURIComponent(t.topic)}`} className="block rounded-xl p-3 -m-1 hover:bg-paper group">
+                  <Link href={`/teacher/topics/${encodeURIComponent(t.topic)}`} className="block rounded-xl p-3 -m-1 hover:bg-line/35 transition-colors group">
                     <div className="flex justify-between gap-3 text-sm">
-                      <span className="font-medium truncate group-hover:text-rust">{t.topic} <span className="opacity-0 group-hover:opacity-100 transition">→</span></span>
-                      <span className={`font-label shrink-0 ${t.score < 50 ? "text-rust" : ""}`}>{t.score}%</span>
+                      <span className="font-medium truncate group-hover:text-rust transition-colors">{t.topic} <span className="opacity-0 group-hover:opacity-100 transition-opacity">→</span></span>
+                      <span className={`font-mono text-xs shrink-0 tabular-nums ${t.score < 50 ? "text-rust" : ""}`}>{t.score}%</span>
                     </div>
                     <div className="h-1.5 rounded-full bg-line mt-1.5"><div className={`h-full rounded-full ${t.score < 50 ? "bg-rust" : t.score < 80 ? "bg-[#d9a441]" : "bg-[#2f6f6a]"}`} style={{ width: `${t.score}%` }} /></div>
                     <p className="text-[11px] text-stone mt-1.5 truncate">
@@ -211,18 +219,20 @@ export default function HomeView() {
               ))}
               {!d.topics?.length && <li className="text-sm text-stone">No topic data yet.</li>}
             </ul>
-          </section>
-        </>
+          </SpotlightCard>
+        </AnimatedContent>
       )}
 
       {view === "top" && (
         <>
           <div className="grid sm:grid-cols-3 gap-4">
             {ranked.slice(0, 3).map((s, i) => (
-              <Link key={s.email} href={sHref(s.email)} className="card p-5 flex items-center gap-4 hover:border-rust/50">
-                <span className={`w-12 h-12 rounded-full flex items-center justify-center ${["bg-[#d9a441]/20 text-[#8a6417]", "bg-line text-char", "bg-rust/10 text-rust"][i]}`}><Trophy size={20} /></span>
-                <div className="min-w-0 flex-1"><p className="font-label text-xs text-stone">#{i + 1}</p><p className="font-semibold truncate">{s.name || s.email}</p><p className="text-xs text-stone truncate">{s.classes.join(", ")}</p></div>
-                <span className="font-label font-bold text-2xl">{s.avgScore}%</span>
+              <Link key={s.email} href={sHref(s.email)} className="block group">
+                <SpotlightCard variant="surface" className="p-5 flex items-center gap-4 transition-transform duration-200 group-hover:-translate-y-0.5">
+                  <span className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${["bg-[#d9a441]/20 text-[#8a6417]", "bg-line text-char", "bg-rust/10 text-rust"][i]}`}><Trophy size={20} /></span>
+                  <div className="min-w-0 flex-1"><p className="font-mono text-xs text-stone">#{i + 1}</p><p className="font-semibold truncate text-char group-hover:text-rust transition-colors">{s.name || s.email}</p><p className="text-xs text-stone truncate">{s.classes.join(", ")}</p></div>
+                  <span className="font-semibold tabular-nums text-2xl text-char">{s.avgScore}%</span>
+                </SpotlightCard>
               </Link>
             ))}
           </div>
@@ -234,7 +244,7 @@ export default function HomeView() {
                 className="font-label text-xs rounded-lg border border-line bg-paper-2 px-3 inline-flex items-center gap-1.5 hover:border-rust hover:text-rust cursor-pointer"><Download size={14} /> CSV</button>
             </div>
           </div>
-          <section className="card overflow-x-auto">
+          <SpotlightCard variant="surface" className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-xs text-stone text-left">{["#", "Student", "Classes", "Avg score", "Trend", "Vivas", "Chats", "Last active"].map((h) => <th key={h} className="font-medium px-4 py-3">{h}</th>)}</tr></thead>
               <tbody>
@@ -253,12 +263,12 @@ export default function HomeView() {
               </tbody>
             </table>
             {!ranked.length && <p className="p-6 text-sm text-stone">Rankings appear once students complete vivas.</p>}
-          </section>
+          </SpotlightCard>
           {d.improved.length > 0 && (
-            <section className="card p-5">
+            <SpotlightCard variant="surface" className="p-5">
               <h3 className="font-semibold mb-3 flex items-center gap-2"><TrendingUp size={15} className="text-rust" /> Most improved</h3>
               <div className="flex flex-wrap gap-3">{d.improved.map((s) => <Link key={s.email} href={sHref(s.email)} className="rounded-full border border-line px-3 py-1.5 text-sm hover:border-rust">{s.name || s.email} <span className="font-label text-[#2f6f6a]">+{s.delta}</span></Link>)}</div>
-            </section>
+            </SpotlightCard>
           )}
         </>
       )}
@@ -310,20 +320,25 @@ export default function HomeView() {
                   </Chip>
                 ))}
               </div>
-              <div className="flex flex-wrap gap-2">
-                <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Filter by classroom"
-                  className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer max-w-[220px]">
-                  <option value="all">All classrooms</option>
-                  {(d.logClasses || []).filter((c) => !c.archived).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                  {(d.logClasses || []).some((c) => c.archived) && (
-                    <optgroup label="Archived">
-                      {(d.logClasses || []).filter((c) => c.archived).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                    </optgroup>
-                  )}
-                </select>
+              <div className="flex flex-wrap gap-2 items-center">
+                <Dropdown
+                  value={cls}
+                  onChange={setCls}
+                  label="Filter by classroom"
+                  align="right"
+                  className="w-48"
+                  options={[
+                    { value: "all", label: "All classrooms" },
+                    ...(d.logClasses || []).map((c) => ({
+                      value: c.name,
+                      label: c.name,
+                      sub: c.archived ? "Archived" : undefined,
+                    })),
+                  ]}
+                />
                 {searchBox}
                 <button onClick={() => exportCsv(`activity-log${cls === "all" ? "" : "-" + cls}`, [["When", "Event", "Who", "Email", "Classrooms", "Doc / class", "Detail", "Score"], ...rows.map((a) => [new Date(a.at).toLocaleString(), a.kind, a.name, a.email, (a.classes || []).join("; "), a.doc, a.detail || "", a.score ?? ""])])}
-                  className="font-label text-xs rounded-lg border border-line bg-paper-2 px-3 inline-flex items-center gap-1.5 hover:border-rust hover:text-rust cursor-pointer"><Download size={14} /> CSV</button>
+                  className="font-mono text-xs rounded-xl border border-line bg-paper-2 px-3 py-2 inline-flex items-center gap-1.5 hover:border-rust hover:text-rust cursor-pointer"><Download size={14} /> CSV</button>
               </div>
             </div>
             {Object.entries(byDay).map(([day, items]) => (

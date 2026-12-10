@@ -91,12 +91,15 @@ body {
   .syn-node { animation-duration: 3s !important; }
 }
 
-/* App workspace surface: whiter, softer than the landing paper */
+/* App workspace surface: pure white & obsidian with subtle brand accent */
 .app-surface {
-  --color-paper: #f6f5f2;
+  --color-paper: #ffffff;
   --color-paper-2: #ffffff;
-  --color-line: #ece7df;
-  --color-stone: #75706a;
+  --color-char: #09090b;
+  --color-line: rgba(9, 9, 11, 0.085);
+  --color-stone: #52525b;
+  --color-rust: #c4622d;
+  --color-rust-dark: #a84f20;
 }
 
 /* Instant tactile press feedback across mobile & desktop */
@@ -104,15 +107,14 @@ body {
 .app-surface a,
 .app-surface [role="button"] {
   touch-action: manipulation;
-  -webkit-tap-highlight-color: rgba(196, 98, 45, 0.16);
-  transition: transform 0.08s ease, opacity 0.08s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  -webkit-tap-highlight-color: rgba(9, 9, 11, 0.08);
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.14s ease, border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .app-surface button:not(:disabled):active,
 .app-surface a:active,
 .app-surface [role="button"]:active {
-  transform: scale(0.975);
-  opacity: 0.86;
+  transform: scale(0.985);
 }
 
 @keyframes nav-bar {
@@ -124,17 +126,31 @@ body {
   animation: nav-bar 1.1s ease-in-out infinite;
 }
 [data-theme="dark"] .app-surface {
-  --color-paper: #121110;
-  --color-paper-2: #1b1a18;
-  --color-line: #2d2a26;
-  --color-stone: #a8a094;
+  --color-paper: #060608;
+  --color-paper-2: #0b0b0f;
+  --color-char: #f4f4f5;
+  --color-line: rgba(255, 255, 255, 0.085);
+  --color-stone: #a1a1aa;
+  --color-rust: #e07a3f;
+  --color-rust-dark: #f08d52;
+}
+
+[data-theme="dark"] .app-surface select,
+[data-theme="dark"] .app-surface input,
+[data-theme="dark"] .app-surface textarea {
+  color-scheme: dark;
 }
 
 @utility card {
   background: var(--color-paper-2);
   border: 1px solid var(--color-line);
-  border-radius: 0;
-  box-shadow: 0 1px 2px rgba(28, 26, 23, 0.04), 0 6px 20px rgba(28, 26, 23, 0.04);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.02);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-theme="dark"] .card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 32px rgba(0, 0, 0, 0.35);
 }
 
 @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
@@ -181,21 +197,25 @@ input[type="date"], input[type="datetime-local"] { color-scheme: light; cursor: 
 input[type="date"]::-webkit-calendar-picker-indicator,
 input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.75; }
 
-/* Sharp look inside the app: boxes, buttons, inputs and icon tiles are square.
-   Pills/avatars (rounded-full) stay round. */
-.app-surface .rounded-sm, .app-surface .rounded, .app-surface .rounded-md,
-.app-surface .rounded-lg, .app-surface .rounded-xl, .app-surface .rounded-2xl, .app-surface .rounded-3xl,
-.app-surface [class*="rounded-b-"], .app-surface [class*="rounded-t-"] { border-radius: 0 !important; }
-
 /* Chat bubbles & composer keep a subtle chat-bubble curve */
 .app-surface .chat-bubble-user { border-radius: 18px 4px 18px 18px !important; }
 .app-surface .chat-bubble-ai { border-radius: 4px 18px 18px 18px !important; }
 .app-surface .chat-composer { border-radius: 14px !important; }
 
 /* Black & White theme switch for React Bits obsidian/alabaster pages */
+.rb-theme {
+  --color-paper: #060608;
+  --color-paper-2: #0b0b0f;
+  --color-char: #f4f4f5;
+  --color-line: rgba(255, 255, 255, 0.1);
+}
 [data-theme="light"] .rb-theme {
   background-color: #fafafa !important;
   color: #09090b !important;
+  --color-paper: #fafafa;
+  --color-paper-2: #ffffff;
+  --color-char: #09090b;
+  --color-line: rgba(9, 9, 11, 0.1);
 }
 [data-theme="light"] .rb-theme header {
   background-color: rgba(250, 250, 250, 0.85) !important;

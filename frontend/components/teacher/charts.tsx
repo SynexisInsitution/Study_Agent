@@ -63,7 +63,7 @@ export function LineChart({ labels, series, yMax = 100, height = 220, suffix = "
   if (!hasData) return <div ref={box}><EmptyChart height={height} /></div>;
   return (
     <div ref={box} className="space-y-2 w-full min-w-0">
-      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full" role="img" aria-label="Line chart">
+      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full cursor-pointer" role="img" aria-label="Line chart">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--color-line)" />
@@ -111,7 +111,7 @@ export function BarChart({ labels, series, height = 200 }: { labels: string[]; s
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(W / 70))));
   return (
     <div ref={box} className="space-y-2 w-full min-w-0">
-      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full" role="img" aria-label="Bar chart">
+      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full cursor-pointer" role="img" aria-label="Bar chart">
         {[0, 0.5, 1].map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={H - B - t * (H - T - B)} y2={H - B - t * (H - T - B)} stroke="var(--color-line)" />
@@ -149,7 +149,7 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
   return (
     <div className="flex items-center gap-5">
       <div className="relative shrink-0" style={{ width: size, height: size }}>
-        <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+        <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90 cursor-pointer">
           <circle cx="50" cy="50" r={r} fill="none" stroke="var(--color-line)" strokeWidth="11" />
           {total > 0 && parts.map((p) => {
             const len = (p.value / total) * c;
@@ -200,7 +200,7 @@ export function CalendarHeatmap({ days }: { days: { date: string; count: number 
     <div className="flex gap-[3px] overflow-x-auto">
       {weeks.map((w, i) => (
         <div key={i} className="flex flex-col gap-[3px]">
-          {w.map((d) => <span key={d.date} className="w-3.5 h-3.5 rounded-[3px]" style={{ background: shade(d.count) }} title={`${d.date}: ${d.count} actions`} />)}
+          {w.map((d) => <span key={d.date} className="w-3.5 h-3.5 rounded-[3px] cursor-pointer" style={{ background: shade(d.count) }} title={`${d.date}: ${d.count} actions`} />)}
         </div>
       ))}
     </div>

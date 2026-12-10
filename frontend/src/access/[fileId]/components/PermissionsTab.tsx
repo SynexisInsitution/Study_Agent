@@ -41,16 +41,24 @@ export function PermissionsTab({
   };
   const [totalPages, setTotalPages] = useState<number | null>(null);
   const [newFor, setNewFor] = useState<Set<string>>(new Set());
-  const [tab, setTab] = useUrlState<string>("class", "all"); // "all" or a classroom id
+  const [tab, setTab] = useUrlState<string>("class", ""); // active classroom id
+  // Auto-select the first classroom once classes load (no "All sections" tab)
+  useEffect(() => {
+    if (!classes || classes.length === 0) return;
+    if (!tab || tab === "all" || !classes.some((c) => c._id === tab)) {
+      setTab(classes[0]._id);
+    }
+  }, [classes, tab, setTab]);
   // Table rows: GET /api/teacher/docs/:id/sections?page&limit=20[&classId] — refetches when any section changes
   // refetch only when sections are added/removed/renamed/re-ranged — live parse status is merged in from `sections`
   // below, so progress polling doesn't reset the infinite list to page 1
   const sectionsKey = sections.map((x) => `${x._id}:${x.title}:${x.pageStart}-${x.pageEnd}`).join("|");
   const liveById = new Map(sections.map((x) => [x._id, x]));
   const secPage = useServerPage(async (page) => {
-    const { data } = await api.get(`/api/teacher/docs/${fileId}/sections`, { params: { page, limit: 20, ...(tab !== "all" ? { classId: tab } : {}) } });
+    if (classes && classes.length > 0 && (!tab || tab === "all")) return { items: [] as Section[] };
+    const { data } = await api.get(`/api/teacher/docs/${fileId}/sections`, { params: { page, limit: 20, ...(tab && tab !== "all" ? { classId: tab } : {}) } });
     return { items: data.sections as Section[], pagination: data.pagination };
-  }, [fileId, tab, sectionsKey]);
+  }, [fileId, tab, sectionsKey, classes?.length]);
   const [toggling, setToggling] = useState("");
   const loadClasses = useCallback(() => api.get(`/api/teacher/docs/${fileId}`, { params: { sections: "0" } }).then((r) => {
     setTotalPages(r.data.doc?.pages || null);
@@ -294,10 +302,10 @@ export function PermissionsTab({
 
         {classes && classes.length > 0 && (
           <div className="mb-3 flex flex-wrap gap-1 border-b border-line">
-            {[{ _id: "all", name: "All sections", n: sections.length }, ...classes.map((c) => ({ _id: c._id, name: c.name, n: c.sections.length }))].map((t) => (
-              <button key={t._id} onClick={() => setTab(t._id)}
-                className={`px-3 py-2 -mb-px border-b-2 text-sm inline-flex items-center gap-1.5 cursor-pointer ${tab === t._id ? "border-rust text-rust" : "border-transparent text-stone hover:text-char"}`}>
-                {t._id !== "all" && <School size={13} />}{t.name}<span className="font-label text-[10px] opacity-70">{t.n}</span>
+            {classes.map((c) => (
+              <button key={c._id} onClick={() => setTab(c._id)}
+                className={`px-3 py-2 -mb-px border-b-2 text-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors ${tab === c._id ? "border-rust text-rust font-medium" : "border-transparent text-stone hover:text-char"}`}>
+                <School size={13} />{c.name}<span className="font-label text-[10px] opacity-70">{c.sections.length}</span>
               </button>
             ))}
           </div>
@@ -305,7 +313,7 @@ export function PermissionsTab({
         {activeClass && unusedForActive.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 py-2 text-xs">
             <span className="text-stone">
-              <strong className="text-char">{unusedForActive.length}</strong> existing {unusedForActive.length === 1 ? "section" : "sections"} from All sections / other classes not yet in <strong className="text-char">{activeClass.name}</strong>
+              <strong className="text-char">{unusedForActive.length}</strong> existing {unusedForActive.length === 1 ? "section" : "sections"} not yet in <strong className="text-char">{activeClass.name}</strong>
             </span>
             <button
               type="button"
@@ -489,7 +497,7 @@ export function PermissionsTab({
                 <div>
                   <p className="font-label text-[10px] uppercase tracking-[0.18em] text-[#2f6f6a]">Reuse without re-parsing</p>
                   <h3 className="font-semibold text-base text-char mt-0.5">Import existing sections into {activeClass.name}</h3>
-                  <p className="text-xs text-stone mt-0.5">Pick sections from All sections or other classes whose pages are not yet added to this batch.</p>
+                  <p className="text-xs text-stone mt-0.5">Pick sections from other classes or unassigned sections whose pages are not yet added to this batch.</p>
                 </div>
                 <button type="button" onClick={() => setImportOpen(false)} className="p-1 text-stone hover:text-char cursor-pointer">
                   <X size={18} />

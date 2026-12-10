@@ -64,7 +64,7 @@ export default function DateTimePicker({ value, onChange, min, placeholder = "Pi
   return (
     <div ref={box} className="relative">
       <button type="button" onClick={() => (open ? setOpen(false) : openIt())}
-        className={`w-full flex items-center gap-2 border border-line bg-paper px-3 py-2.5 text-sm text-left cursor-pointer hover:border-char/30 ${open ? "border-rust" : ""} ${className}`}>
+        className={`w-full flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-left cursor-pointer hover:border-char/30 transition-colors ${open ? "border-rust" : ""} ${className}`}>
         <CalendarDays size={14} className="text-stone shrink-0" />
         <span className={`flex-1 truncate ${v ? "" : "text-stone"}`}>{v ? v.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : placeholder}</span>
         {clearable && v && <span role="button" onClick={(e) => { e.stopPropagation(); onChange(""); }} className="text-stone hover:text-rust" aria-label="Clear"><X size={13} /></span>}

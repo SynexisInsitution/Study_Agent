@@ -38,8 +38,14 @@ export default function DocPage() {
 
   // Give / take away one section for one class (the class keeps its other sections)
   const [toggling, setToggling] = useState("");
-  const [secTab, setSecTab] = useUrlState<string>("sections", "all");
-  const [accTab, setAccTab] = useUrlState<string>("access", "all"); // Student access: "all", "direct" or a classroom id // Sections & topics: "all" or a classroom id
+  const [secTab, setSecTab] = useUrlState<string>("sections", "");
+  const [accTab, setAccTab] = useUrlState<string>("access", "all"); // Student access: "all", "direct" or a classroom id
+  useEffect(() => {
+    if (!d?.classes?.length) return;
+    if (!secTab || secTab === "all" || !d.classes.some((c) => c._id === secTab)) {
+      setSecTab(d.classes[0]._id);
+    }
+  }, [d?.classes, secTab, setSecTab]);
   const [confirm, dialog] = useConfirm();
   const toggleSection = async (c: ClassA, sid: string, on: boolean) => {
     const next = on ? c.sections.filter((x) => x.sectionId !== sid) : [...c.sections, { sectionId: sid, mode: "assign" as Mode }];
@@ -67,9 +73,10 @@ export default function DocPage() {
   const [dTick, setDTick] = useState(0);
   const secPaged = useServerPage(async (page) => {
     if (tab !== "Sections & topics") return { items: [] as Section[] };
-    const { data } = await api.get(`/api/teacher/docs/${id}/sections`, { params: { page, limit: 20, topics: "1", ...(secTab !== "all" ? { classId: secTab } : {}) } });
+    if (d?.classes?.length && (!secTab || secTab === "all")) return { items: [] as Section[] };
+    const { data } = await api.get(`/api/teacher/docs/${id}/sections`, { params: { page, limit: 20, topics: "1", ...(secTab && secTab !== "all" ? { classId: secTab } : {}) } });
     return { items: data.sections as Section[], pagination: data.pagination };
-  }, [id, secTab, dTick, tab]);
+  }, [id, secTab, dTick, tab, d?.classes?.length]);
 
   // ── Student access tab: GET /api/teacher/docs/:id/access?page&limit=20&q&tab — search + infinite scroll ──
   type AccessRow = { email: string; name: string; classes: { _id: string; name: string }[]; sections: { sectionId: string; mode: Mode; title: string }[] };
@@ -163,13 +170,12 @@ export default function DocPage() {
             <DocStatus d={{ sections: sectionTotal, parsed, parsing, failed }} />
             <span className="text-xs text-stone">{totalTopics} topics extracted</span>
           </div>
-          {d.classes.length > 0 && secTab === "all" && <p className="text-xs text-stone">Each section shows your classrooms. <b className="text-char">Filled</b> = that class studies it; click a class to add or remove the section for it.</p>}
           {d.classes.length > 0 && (
             <div className="flex flex-wrap gap-1 border-b border-line">
-              {[{ _id: "all", name: "All sections", n: sectionTotal }, ...d.classes.map((c) => ({ _id: c._id, name: c.name, n: c.sections.length }))].map((t) => (
-                <button key={t._id} onClick={() => setSecTab(t._id)}
-                  className={`px-3 py-2 -mb-px border-b-2 text-sm inline-flex items-center gap-1.5 cursor-pointer ${secTab === t._id ? "border-rust text-rust" : "border-transparent text-stone hover:text-char"}`}>
-                  {t._id !== "all" && <School size={13} />}{t.name}<span className="font-label text-[10px] opacity-70">{t.n}</span>
+              {d.classes.map((c) => (
+                <button key={c._id} onClick={() => setSecTab(c._id)}
+                  className={`px-3 py-2 -mb-px border-b-2 text-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors ${secTab === c._id ? "border-rust text-rust font-medium" : "border-transparent text-stone hover:text-char"}`}>
+                  <School size={13} />{c.name}<span className="font-label text-[10px] opacity-70">{c.sections.length}</span>
                 </button>
               ))}
             </div>
