@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Download, Trash2, Pencil, Check, X, RefreshCw, UserPlus, User as UserIcon, FileText, Share2, Users } from "lucide-react";
 import Link from "next/link";
+import ThemeSettingCard from "@/components/ThemeSettingCard";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
@@ -206,6 +207,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Profile Card */}
+        <ThemeSettingCard />
         {userProfile && (
           <div className="rounded-xl border border-gray-800 bg-gradient-to-br from-gray-950 to-gray-900 p-6 sm:p-8 flex items-center gap-6 shadow-xl">
             {userProfile.profilePicture ? (

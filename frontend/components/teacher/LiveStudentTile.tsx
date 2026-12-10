@@ -53,8 +53,8 @@ export default function LiveStudentTile({
 
   useEffect(() => {
     if (!s.connected) {
-      setHasVideo(false);
-      return;
+      const t = setTimeout(() => setHasVideo(false), 0);
+      return () => clearTimeout(t);
     }
     let closed = false;
     let pc: RTCPeerConnection | null = null;

@@ -305,8 +305,13 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   useEffect(() => { setTimeout(() => setMobileOpen(false), 0); }, [pathname]);
 
   const onRail = (s: Section) => {
-    if (s.id === active.id) setPanelOpen((o) => !o);
-    else { setPanelOpen(true); router.push(s.base); }
+    if (s.id === active.id) {
+      if (s.groups.length > 0 || s.id === "chat") setPanelOpen((o) => !o);
+      else router.push(s.base);
+    } else {
+      setPanelOpen(true);
+      router.push(s.base);
+    }
   };
 
   const logout = () => {
@@ -358,22 +363,35 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
       <ul className="flex-1 w-full flex flex-col items-center overflow-y-auto [scrollbar-width:none]">
         {SECTIONS.map((s) => {
           const on = s.id === active.id;
+          const isDirectLink = s.groups.length === 0 && s.id !== "chat";
+          const cls = `w-full flex flex-col items-center gap-0.5 py-1 transition-colors cursor-pointer ${
+            on ? "text-rust" : "text-stone hover:text-char"
+          }`;
+          const inner = (
+            <>
+              <span className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${on ? "bg-rust/10 text-rust" : "hover:bg-paper-2"}`}>
+                <s.Icon size={19} strokeWidth={1.8} />
+              </span>
+              <span className="font-label text-[10px] tracking-wide">{s.label}</span>
+            </>
+          );
           return (
             <li key={s.id} className="w-full px-2">
-              <button
-                type="button"
-                onClick={() => onRail(s)}
-                aria-current={on ? "page" : undefined}
-                title={s.label}
-                className={`w-full flex flex-col items-center gap-0.5 py-1 transition-colors cursor-pointer ${
-                  on ? "text-rust" : "text-stone hover:text-char"
-                }`}
-              >
-                <span className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${on ? "bg-rust/10 text-rust" : "hover:bg-paper-2"}`}>
-                  <s.Icon size={19} strokeWidth={1.8} />
-                </span>
-                <span className="font-label text-[10px] tracking-wide">{s.label}</span>
-              </button>
+              {isDirectLink ? (
+                <Link href={s.base} aria-current={on ? "page" : undefined} title={s.label} className={cls}>
+                  {inner}
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onRail(s)}
+                  aria-current={on ? "page" : undefined}
+                  title={s.label}
+                  className={cls}
+                >
+                  {inner}
+                </button>
+              )}
             </li>
           );
         })}

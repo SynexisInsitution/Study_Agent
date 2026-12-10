@@ -5,6 +5,7 @@ import { Radio, RefreshCw, Mic, Clock, WifiOff, School, LayoutGrid, List, Search
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, btn } from "@/components/teacher/classrooms";
+import Dropdown from "@/components/ui/Dropdown";
 import dynamic from "next/dynamic";
 import LiveStudentTile, { type LiveGridSession } from "@/components/teacher/LiveStudentTile";
 import { usePolling } from "@/lib/usePolling";
@@ -57,50 +58,50 @@ export default function TeacherLiveVivasPage() {
         title="Live Interviews"
         sub="Watch all active students at once, toggle individual audio, monitor live tab/fullscreen logs, or open full transcripts."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 border border-line bg-paper-2 rounded-lg px-3 py-2 w-56 focus-within:border-rust">
-              <Search size={14} className="text-stone shrink-0" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search student or viva…"
-                className="bg-transparent outline-none text-sm w-full"
-              />
-            </label>
-            <select
-              value={cls}
-              onChange={(e) => setCls(e.target.value)}
-              className="border border-line bg-paper-2 rounded-lg px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer"
-            >
-              <option value="">All classrooms</option>
-              {classes.map((c) => (
-                <option key={c._id} value={c._id}>{c.name}</option>
-              ))}
-            </select>
-            <div className="flex border border-line rounded-lg overflow-hidden bg-paper-2 text-xs font-medium">
-              <button
-                type="button"
-                onClick={() => setView("grid")}
-                className={`flex items-center gap-1.5 px-3 py-2 cursor-pointer ${view === "grid" ? "bg-char text-paper-2" : "text-stone hover:text-char"}`}
-                title="Grid view (watch all)"
-              >
-                <LayoutGrid size={14} /> All (Grid)
-              </button>
-              <button
-                type="button"
-                onClick={() => setView("list")}
-                className={`flex items-center gap-1.5 px-3 py-2 cursor-pointer border-l border-line ${view === "list" ? "bg-char text-paper-2" : "text-stone hover:text-char"}`}
-                title="List view"
-              >
-                <List size={14} /> List
-              </button>
-            </div>
-            <button type="button" onClick={() => load(true)} disabled={refreshing} className={btn.ghost}>
-              <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} /> Refresh
-            </button>
-          </div>
+          <button type="button" onClick={() => load(true)} disabled={refreshing} className={btn.ghost}>
+            <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} /> Refresh
+          </button>
         }
       />
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <label className="flex items-center gap-2 border border-line bg-paper-2 rounded-xl px-3 py-2 flex-1 min-w-[200px] max-w-sm focus-within:border-rust">
+          <Search size={14} className="text-stone shrink-0" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search student or viva…"
+            className="bg-transparent outline-none text-sm w-full"
+          />
+        </label>
+        <Dropdown
+          value={cls}
+          onChange={setCls}
+          label="Filter by classroom"
+          options={[
+            { value: "", label: "All classrooms" },
+            ...classes.map((c) => ({ value: c._id, label: c.name })),
+          ]}
+        />
+        <div className="ml-auto flex border border-line rounded-xl overflow-hidden bg-paper-2 text-xs font-medium">
+          <button
+            type="button"
+            onClick={() => setView("grid")}
+            className={`flex items-center gap-1.5 px-3 py-2 cursor-pointer ${view === "grid" ? "bg-char text-paper-2" : "text-stone hover:text-char"}`}
+            title="Grid view (watch all)"
+          >
+            <LayoutGrid size={14} /> All (Grid)
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("list")}
+            className={`flex items-center gap-1.5 px-3 py-2 cursor-pointer border-l border-line ${view === "list" ? "bg-char text-paper-2" : "text-stone hover:text-char"}`}
+            title="List view"
+          >
+            <List size={14} /> List
+          </button>
+        </div>
+      </div>
 
       {shown.length === 0 ? (
         <Empty title={cls ? "No live interviews in this classroom" : "No live interviews right now"}>

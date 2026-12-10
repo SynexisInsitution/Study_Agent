@@ -7,7 +7,6 @@ import { useParams } from "next/navigation";
 import { FileText, Layers, Users, School, Settings2, ExternalLink, ChevronRight, Loader2, Check, Plus, Search } from "lucide-react";
 import api from "@/lib/axios/api";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
-import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms";
 import { DocStatus } from "@/components/teacher/DocsLibrary";
 import { useServerPage } from "@/components/ui/Pager";
@@ -138,7 +137,55 @@ export default function DocPage() {
 
 
   if (error) return <div className="p-6"><p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p></div>;
-  if (!d) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
+  if (!d) {
+    return (
+      <div className="w-full px-5 lg:px-8 py-6 space-y-5 animate-pulse" aria-label="Loading document">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2.5">
+            <div className="h-3 w-48 rounded bg-line/70" />
+            <div className="h-8 w-80 max-w-full rounded-lg bg-line" />
+            <div className="h-3 w-32 rounded bg-line/60" />
+          </div>
+          <div className="flex gap-2">
+            <div className="h-9 w-20 rounded-xl bg-line/70" />
+            <div className="h-9 w-36 rounded-xl bg-line/70" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="h-3 w-20 rounded bg-line/70" />
+                <div className="w-7 h-7 rounded-lg bg-line/60" />
+              </div>
+              <div className="h-8 w-14 rounded bg-line" />
+              <div className="h-3 w-28 rounded bg-line/60" />
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-5 border-b border-line pb-3">
+          <div className="h-4 w-36 rounded bg-line" />
+          <div className="h-4 w-32 rounded bg-line/70" />
+          <div className="h-4 w-28 rounded bg-line/70" />
+        </div>
+        <div className="space-y-2.5">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="card p-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <div className="w-4 h-4 rounded bg-line/60 shrink-0" />
+                <div className="h-4 w-64 max-w-full rounded bg-line" />
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="h-4 w-14 rounded bg-line/60" />
+                <div className="h-5 w-16 rounded-full bg-line/70" />
+                <div className="h-5 w-14 rounded-full bg-line/60" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   const totalTopics = d.sectionStats.topics + d.legacyTopics.length;
   const { parsing, parsed, failed, total: sectionTotal } = d.sectionStats;
@@ -340,7 +387,23 @@ export default function DocPage() {
           {d.classes.length > 0 && secTab && !d.classes.find((c) => c._id === secTab)?.sections.length && (
             <p className="text-sm text-stone">This classroom has no sections of this doc yet. Click <b className="text-char">Import / manage sections</b> above to add them.</p>
           )}
-          {(secPaged.items || []).map((s) => {
+          {secPaged.items === null || (secPaged.loading && !(secPaged.items || []).length) ? (
+            <div className="space-y-2.5 animate-pulse" aria-label="Loading sections">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="card p-4 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <div className="w-4 h-4 rounded bg-line/60 shrink-0" />
+                    <div className="h-4 w-64 max-w-full rounded bg-line" />
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="h-4 w-14 rounded bg-line/60" />
+                    <div className="h-5 w-16 rounded-full bg-line/70" />
+                    <div className="h-5 w-14 rounded-full bg-line/60" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (secPaged.items || []).map((s) => {
             const usedBy = d.classes.filter((c) => c.sections.some((x) => x.sectionId === s._id));
             return (
               <SpotlightCard key={s._id} variant="surface">

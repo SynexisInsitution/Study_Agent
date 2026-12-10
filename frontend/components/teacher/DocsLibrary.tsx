@@ -102,7 +102,7 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
                         icon: "delete",
                         onConfirm: async () => {
                           await api.delete(`/api/files/${d._id}`);
-                          reload();
+                          paged.reload();
                           window.dispatchEvent(new Event("synexis:docs-changed"));
                         },
                       });

@@ -4,16 +4,20 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { User, ArrowRight } from "lucide-react";
 import JoinWithCode from "@/components/JoinWithCode";
+import ThemeSettingCard from "@/components/ThemeSettingCard";
 
 export default function StudentSettingsPage() {
   const [user, setUser] = useState<{ name?: string; email?: string }>({});
 
   useEffect(() => {
-    try {
-      setUser(JSON.parse(localStorage.getItem("user") || "{}"));
-    } catch {
-      // ignore
-    }
+    const t = setTimeout(() => {
+      try {
+        setUser(JSON.parse(localStorage.getItem("user") || "{}"));
+      } catch {
+        // ignore
+      }
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   return (
@@ -23,6 +27,8 @@ export default function StudentSettingsPage() {
         <h1 className="font-label font-bold text-3xl tracking-tight mt-1">Student Settings</h1>
         <p className="text-stone text-sm mt-1">Join an institution or batch with a code, and manage your account.</p>
       </div>
+
+      <ThemeSettingCard />
 
       <JoinWithCode role="student" />
 

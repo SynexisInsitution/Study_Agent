@@ -11,6 +11,7 @@ import { Empty } from "./classrooms";
 import { PromoteModal, DemoteModal, type Pipeline, type PromoteStudent } from "./ClassPipeline";
 import { ROUNDS_ENABLED } from "@/lib/features";
 import SpotlightCard from "@/components/reactbits/SpotlightCard";
+import Dropdown from "@/components/ui/Dropdown";
 
 export type ClassStudent = {
   email: string; name: string; picture: string | null; joined: boolean; avgScore: number | null; vivas: number; chats: number;
@@ -151,15 +152,16 @@ export function ClassOverviewTab({ d }: { d: ClassOverview }) {
           action={
             <div className="flex items-center gap-2">
               {d.assignments.length > 0 && (
-                <select
+                <Dropdown
                   value={currentVivaId}
-                  onChange={(e) => setVivaId(e.target.value)}
-                  className="border border-line bg-paper-2 rounded-lg px-2.5 py-1 text-xs outline-none focus:border-rust max-w-[180px] cursor-pointer"
-                >
-                  {d.assignments.map((a) => (
-                    <option key={a._id} value={a._id}>{a.title.replace(/^viva:\s*/i, "")}</option>
-                  ))}
-                </select>
+                  onChange={setVivaId}
+                  label="Choose viva"
+                  options={d.assignments.map((a) => ({
+                    value: a._id,
+                    label: a.title.replace(/^viva:\s*/i, ""),
+                  }))}
+                  className="max-w-[200px]"
+                />
               )}
               <span className="text-xs text-stone hidden sm:inline">avg score (%)</span>
             </div>
@@ -435,12 +437,16 @@ export function ClassResultsTab({ d, className = "", classId, pipeline = null, o
           </div>
 
           {mode === "viva" && res.vivas.length > 0 && (
-            <select value={activeViva?._id || ""} onChange={(e) => setVivaId(e.target.value)} aria-label="Choose viva"
-              className="h-8 border border-line bg-paper-2 rounded-lg px-2.5 text-xs outline-none focus:border-rust max-w-[220px] cursor-pointer">
-              {res.vivas.map((v) => (
-                <option key={v._id} value={v._id}>{v.title.replace(/^viva:\s*/i, "")}</option>
-              ))}
-            </select>
+            <Dropdown
+              value={activeViva?._id || ""}
+              onChange={setVivaId}
+              label="Choose viva"
+              options={res.vivas.map((v) => ({
+                value: v._id,
+                label: v.title.replace(/^viva:\s*/i, ""),
+              }))}
+              className="max-w-[220px]"
+            />
           )}
 
           <label className="h-8 flex items-center gap-2 border border-line bg-paper rounded-lg px-2.5 flex-1 min-w-[180px] max-w-sm focus-within:border-rust">
@@ -464,15 +470,19 @@ export function ClassResultsTab({ d, className = "", classId, pipeline = null, o
           <span className="font-label text-xs text-stone inline-flex items-center gap-1.5 shrink-0">
             <Trophy size={13} className="text-[#8a6417]" /> Shortlist
           </span>
-          <select value={shortlist} onChange={(e) => setShortlist(e.target.value as Shortlist)} aria-label="Shortlist"
-            className="h-8 border border-line bg-paper-2 rounded-lg px-2.5 font-label text-xs outline-none focus:border-rust cursor-pointer">
-            <option value="all">All students</option>
-            <option value="top5">Top 5</option>
-            <option value="top10">Top 10</option>
-            <option value="80">Score ≥ 80%</option>
-            <option value="70">Score ≥ 70%</option>
-            <option value="custom">Custom…</option>
-          </select>
+          <Dropdown
+            value={shortlist}
+            onChange={(v) => setShortlist(v as Shortlist)}
+            label="Shortlist"
+            options={[
+              { value: "all", label: "All students" },
+              { value: "top5", label: "Top 5" },
+              { value: "top10", label: "Top 10" },
+              { value: "80", label: "Score ≥ 80%" },
+              { value: "70", label: "Score ≥ 70%" },
+              { value: "custom", label: "Custom…" },
+            ]}
+          />
 
           {shortlist === "custom" && (
             <div className="h-8 flex items-center gap-1.5 rounded-lg border border-dashed border-rust/40 bg-rust/5 px-2 font-label text-xs text-stone">
@@ -489,13 +499,18 @@ export function ClassResultsTab({ d, className = "", classId, pipeline = null, o
           )}
 
           {showReached && (
-            <select value={reachedMin} onChange={(e) => setReachedMin(Number(e.target.value))} aria-label="Filter by round reached"
-              className="h-8 border border-line bg-paper-2 rounded-lg px-2.5 font-label text-xs outline-none focus:border-rust cursor-pointer">
-              <option value={0}>All rounds</option>
-              {Array.from({ length: maxRound - (pipeline!.round || 1) }, (_, i) => (pipeline!.round || 1) + i + 1).map((r) => (
-                <option key={r} value={r}>Reached Round {r}{r < maxRound ? "+" : ""}</option>
-              ))}
-            </select>
+            <Dropdown
+              value={String(reachedMin)}
+              onChange={(v) => setReachedMin(Number(v))}
+              label="Filter by round reached"
+              options={[
+                { value: "0", label: "All rounds" },
+                ...Array.from({ length: maxRound - (pipeline!.round || 1) }, (_, i) => (pipeline!.round || 1) + i + 1).map((r) => ({
+                  value: String(r),
+                  label: `Reached Round ${r}${r < maxRound ? "+" : ""}`,
+                })),
+              ]}
+            />
           )}
 
           {(canPromote || canDemote) && (

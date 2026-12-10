@@ -154,6 +154,58 @@ body {
   --color-rust-dark: #818cf8;
 }
 
+/* Accent color presets (controlled from Settings -> Theme) */
+:root[data-accent="purple"],
+[data-accent="purple"] .app-surface {
+  --color-rust: #7c3aed;
+  --color-rust-dark: #6d28d9;
+}
+:root[data-theme="dark"][data-accent="purple"],
+[data-theme="dark"][data-accent="purple"] .app-surface {
+  --color-rust: #8b5cf6;
+  --color-rust-dark: #a78bfa;
+}
+:root[data-accent="blue"],
+[data-accent="blue"] .app-surface {
+  --color-rust: #2563eb;
+  --color-rust-dark: #1d4ed8;
+}
+:root[data-theme="dark"][data-accent="blue"],
+[data-theme="dark"][data-accent="blue"] .app-surface {
+  --color-rust: #3b82f6;
+  --color-rust-dark: #60a5fa;
+}
+:root[data-accent="teal"],
+[data-accent="teal"] .app-surface {
+  --color-rust: #0d9488;
+  --color-rust-dark: #0f766e;
+}
+:root[data-theme="dark"][data-accent="teal"],
+[data-theme="dark"][data-accent="teal"] .app-surface {
+  --color-rust: #14b8a6;
+  --color-rust-dark: #2dd4bf;
+}
+:root[data-accent="rose"],
+[data-accent="rose"] .app-surface {
+  --color-rust: #e11d48;
+  --color-rust-dark: #be123c;
+}
+:root[data-theme="dark"][data-accent="rose"],
+[data-theme="dark"][data-accent="rose"] .app-surface {
+  --color-rust: #f43f5e;
+  --color-rust-dark: #fb7185;
+}
+:root[data-accent="mono"],
+[data-accent="mono"] .app-surface {
+  --color-rust: #09090b;
+  --color-rust-dark: #27272a;
+}
+:root[data-theme="dark"][data-accent="mono"],
+[data-theme="dark"][data-accent="mono"] .app-surface {
+  --color-rust: #52525b;
+  --color-rust-dark: #71717a;
+}
+
 [data-theme="dark"] .app-surface select,
 [data-theme="dark"] .app-surface input,
 [data-theme="dark"] .app-surface textarea {
