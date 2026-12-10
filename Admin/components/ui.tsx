@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { X, Loader2 } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -22,8 +23,8 @@ export function PageHeader({ title, sub, action, crumbs }: {
             </span>
           ))}
         </nav>
-        <h1 className="font-label font-bold text-2xl tracking-tight mt-1.5 truncate">{title}</h1>
-        {sub && <p className="text-stone mt-1 max-w-3xl">{sub}</p>}
+        <h1 className="font-sans font-semibold text-2xl sm:text-[26px] tracking-tight text-char mt-1.5 truncate">{title}</h1>
+        {sub && <p className="text-sm text-stone mt-1 max-w-3xl">{sub}</p>}
       </div>
       {action && <div className="flex gap-2 shrink-0">{action}</div>}
     </header>
@@ -31,13 +32,13 @@ export function PageHeader({ title, sub, action, crumbs }: {
 }
 
 export function Card({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cx("card", className)}>{children}</div>;
+  return <SpotlightCard variant="surface" className={className}>{children}</SpotlightCard>;
 }
 
 export const btn = {
-  primary: "font-label rounded-lg inline-flex items-center justify-center gap-2 bg-brand text-paper-2 px-4 py-2.5 text-sm hover:brightness-95 transition disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed",
-  ghost: "font-label rounded-lg inline-flex items-center justify-center gap-2 card px-4 py-2.5 text-sm hover:border-brand hover:text-brand transition-colors cursor-pointer disabled:opacity-40",
-  danger: "font-label rounded-lg inline-flex items-center justify-center gap-2 border border-brand/50 text-brand px-3 py-2.5 text-sm hover:bg-brand hover:text-paper-2 transition-colors cursor-pointer disabled:opacity-40",
+  primary: "rounded-xl inline-flex items-center justify-center gap-2 bg-brand text-paper-2 px-4 py-2 text-sm font-medium hover:brightness-95 transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed active:scale-[0.985]",
+  ghost: "rounded-xl inline-flex items-center justify-center gap-2 border border-line bg-paper-2 text-char px-4 py-2 text-sm font-medium hover:border-char/30 transition-all cursor-pointer disabled:opacity-40 active:scale-[0.985]",
+  danger: "rounded-xl inline-flex items-center justify-center gap-2 border border-red-500/40 text-red-500 px-3 py-2 text-sm font-medium hover:bg-red-600 hover:text-white transition-all cursor-pointer disabled:opacity-40 active:scale-[0.985]",
 };
 
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger"; loading?: boolean };
@@ -99,25 +100,32 @@ export function Badge({ children, tone = "neutral" }: { children: React.ReactNod
   );
 }
 
-/** Stat tile — same as the teacher app's. */
-export function Stat({ label, value, hint, icon: Icon, className }: { label: string; value: React.ReactNode; hint?: string; icon?: React.ComponentType<{ className?: string }>; className?: string }) {
-  return (
-    <div className="card p-4">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-stone">{label}</p>
-        {Icon && <Icon className="size-4 text-stone" />}
+/** Stat tile — React Bits SpotlightCard KPI tile. */
+export function Stat({ label, value, hint, icon: Icon, className, href }: { label: string; value: React.ReactNode; hint?: string; icon?: React.ComponentType<{ className?: string }>; className?: string; href?: string }) {
+  const inner = (
+    <SpotlightCard variant="surface" className={cx("p-4 h-full", href && "transition-transform duration-200 group-hover:-translate-y-0.5 cursor-pointer")}>
+      <div className="flex items-center justify-between gap-2">
+        <p className={cx("text-xs font-medium text-stone truncate", href && "group-hover:text-brand transition-colors")}>
+          {label} {href && <span className="opacity-0 group-hover:opacity-100 transition-opacity">→</span>}
+        </p>
+        {Icon && (
+          <span className="w-8 h-8 rounded-xl border border-line bg-paper text-brand flex items-center justify-center shrink-0">
+            <Icon className="size-4" />
+          </span>
+        )}
       </div>
-      <p className={cx("font-label font-bold text-[28px] leading-none mt-2 tabular-nums", className)}>{value}</p>
-      {hint && <p className="text-xs text-stone mt-1">{hint}</p>}
-    </div>
+      <p className={cx("font-semibold text-[26px] leading-none tracking-tight mt-2.5 tabular-nums text-char", className)}>{value}</p>
+      {hint && <p className="text-[11px] text-stone mt-1.5 truncate">{hint}</p>}
+    </SpotlightCard>
   );
+  return href ? <Link href={href} className="block group cursor-pointer">{inner}</Link> : inner;
 }
 
 export function Modal({ open, title, onClose, children, wide }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 bg-char/40 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={onClose}>
-      <div className={cx("card w-full max-h-[90vh] overflow-auto shadow-xl", wide ? "max-w-3xl" : "max-w-lg")} onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-[fadeIn_.15s_ease-out]" onClick={onClose}>
+      <div className={cx("rounded-2xl border border-line bg-paper-2 w-full max-h-[90vh] overflow-auto shadow-2xl animate-[popIn_.16s_ease-out]", wide ? "max-w-3xl" : "max-w-lg")} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <h2 className="font-label font-bold">{title}</h2>
           <button onClick={onClose} className="text-stone hover:text-char cursor-pointer"><X className="size-4" /></button>

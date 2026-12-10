@@ -100,7 +100,7 @@ export default function EmailPage() {
               <p className="text-xs font-medium text-stone uppercase tracking-wide mb-3">Preview</p>
               <p className="text-sm"><span className="text-stone">Subject:</span> {fill(t.subject, vars)}</p>
               <div className="mt-3 rounded-lg border border-line bg-white overflow-hidden">
-                <div className="px-4 py-2 text-white text-sm font-semibold" style={{ background: me.branding?.primaryColor || "#c4622d" }}>
+                <div className="px-4 py-2 text-white text-sm font-semibold" style={{ background: me.branding?.primaryColor || "#4f46e5" }}>
                   {me.branding?.appName || "Synexis"}
                 </div>
                 <iframe title="preview" sandbox="" className="w-full h-72" srcDoc={`<div style="font-family:system-ui;font-size:14px;padding:12px">${fill(t.html, vars)}</div>`} />

@@ -34,9 +34,7 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mb-6">
         {tiles.map(({ label, value, icon: Icon, href }) => (
-          <Link key={label} href={href}>
-            <div className="hover:[&>.card]:border-brand/50"><Stat label={label} value={value} icon={Icon} /></div>
-          </Link>
+          <Stat key={label} label={label} value={value} icon={Icon} href={href} />
         ))}
       </div>
 
@@ -52,8 +50,8 @@ export default function Dashboard() {
 
       <Card>
         <div className="px-5 py-4 border-b border-line flex justify-between items-center">
-          <h2 className="font-label font-semibold">Recently updated classes</h2>
-          <Link href="/batches" className="text-sm text-brand">All classes</Link>
+          <h2 className="font-sans font-semibold text-[15px] tracking-tight">Recently updated classes</h2>
+          <Link href="/batches" className="text-sm text-brand hover:underline">All classes →</Link>
         </div>
         {data.recentBatches.length === 0 ? (
           <p className="text-sm text-stone p-5">No classes yet.</p>

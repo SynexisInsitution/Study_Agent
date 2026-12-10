@@ -21,7 +21,7 @@ function useWidth(initial = 320) {
 
 function EmptyChart({ height, label = "No data yet" }: { height: number; label?: string }) {
   return (
-    <div className="rounded-xl border border-dashed border-line bg-paper/50 flex flex-col items-center justify-center text-center gap-1" style={{ height }}>
+    <div className="rounded-xl border border-dashed border-line bg-paper/50 flex flex-col items-center justify-center text-center gap-1 cursor-pointer" style={{ height }}>
       <svg width="44" height="24" viewBox="0 0 44 24" fill="none" aria-hidden className="text-line">
         <path d="M2 20 L12 12 L20 16 L30 6 L42 10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -31,7 +31,7 @@ function EmptyChart({ height, label = "No data yet" }: { height: number; label?:
   );
 }
 
-export const PALETTE = ["#c4622d", "#2f6f6a", "#d9a441", "#6b5ca5", "#8a8178", "#b84a6a"];
+export const PALETTE = ["#4f46e5", "#0f766e", "#09090b", "#6b5ca5", "#71717a", "#0284c7"];
 
 type Series = { name: string; values: (number | null)[]; color?: string };
 
@@ -63,7 +63,7 @@ export function LineChart({ labels, series, yMax = 100, height = 220, suffix = "
   if (!hasData) return <div ref={box}><EmptyChart height={height} /></div>;
   return (
     <div ref={box} className="space-y-2 w-full min-w-0">
-      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full" role="img" aria-label="Line chart">
+      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full cursor-pointer" role="img" aria-label="Line chart">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--color-line)" />
@@ -111,7 +111,7 @@ export function BarChart({ labels, series, height = 200 }: { labels: string[]; s
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(W / 70))));
   return (
     <div ref={box} className="space-y-2 w-full min-w-0">
-      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full" role="img" aria-label="Bar chart">
+      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full cursor-pointer" role="img" aria-label="Bar chart">
         {[0, 0.5, 1].map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={H - B - t * (H - T - B)} y2={H - B - t * (H - T - B)} stroke="var(--color-line)" />
@@ -149,7 +149,7 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
   return (
     <div className="flex items-center gap-5">
       <div className="relative shrink-0" style={{ width: size, height: size }}>
-        <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+        <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90 cursor-pointer">
           <circle cx="50" cy="50" r={r} fill="none" stroke="var(--color-line)" strokeWidth="11" />
           {total > 0 && parts.map((p) => {
             const len = (p.value / total) * c;
@@ -175,10 +175,10 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
           return (
             <li key={p.label} className="relative group">
               {p.href
-                ? <Link href={p.href} className="flex items-center gap-2 rounded-md px-1.5 py-0.5 -mx-1.5 hover:bg-paper">{row}</Link>
-                : <span className="flex items-center gap-2">{row}</span>}
+                ? <Link href={p.href} className="flex items-center gap-2 rounded-md px-1.5 py-0.5 -mx-1.5 hover:bg-paper cursor-pointer">{row}</Link>
+                : <span className={`flex items-center gap-2 ${p.detail ? "cursor-pointer" : ""}`}>{row}</span>}
               {p.detail && (
-                <div role="tooltip" className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition absolute left-0 top-full mt-1 z-30 w-64 max-h-64 overflow-y-auto card p-3 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
+                <div role="tooltip" className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition absolute right-0 top-full mt-1 z-40 w-64 max-h-64 overflow-y-auto card p-3 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
                   {p.detail}
                 </div>
               )}
@@ -200,7 +200,7 @@ export function CalendarHeatmap({ days }: { days: { date: string; count: number 
     <div className="flex gap-[3px] overflow-x-auto">
       {weeks.map((w, i) => (
         <div key={i} className="flex flex-col gap-[3px]">
-          {w.map((d) => <span key={d.date} className="w-3.5 h-3.5 rounded-[3px]" style={{ background: shade(d.count) }} title={`${d.date}: ${d.count} actions`} />)}
+          {w.map((d) => <span key={d.date} className="w-3.5 h-3.5 rounded-[3px] cursor-pointer" style={{ background: shade(d.count) }} title={`${d.date}: ${d.count} actions`} />)}
         </div>
       ))}
     </div>
