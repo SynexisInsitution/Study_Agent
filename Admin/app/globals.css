@@ -145,13 +145,15 @@ body {
 }
 [data-theme="dark"] .app-surface {
   --color-paper: #060608;
-  --color-paper-2: #0b0b0f;
+  --color-paper-2: rgba(13, 13, 18, 0.78);
   --color-char: #f4f4f5;
   --color-line: rgba(255, 255, 255, 0.085);
   --color-stone: #a1a1aa;
   --color-rust: #6366f1;
   --color-rust-dark: #818cf8;
-  background-image: none;
+  background-image:
+    radial-gradient(900px circle at 15% 0%, rgba(99, 102, 241, 0.08), transparent 55%),
+    radial-gradient(700px circle at 85% 10%, rgba(99, 102, 241, 0.05), transparent 50%);
 }
 
 [data-theme="dark"] .app-surface select,
@@ -193,10 +195,11 @@ button.card:hover {
 }
 
 [data-theme="dark"] .card {
-  background: var(--color-paper-2);
-  backdrop-filter: none;
+  background: rgba(13, 13, 18, 0.76);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
   border-color: color-mix(in srgb, var(--color-rust) 34%, rgba(255, 255, 255, 0.1));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
 [data-theme="dark"] .card:hover {

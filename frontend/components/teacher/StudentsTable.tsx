@@ -10,6 +10,7 @@ import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
 import { useUrlState } from "./useUrlState";
 import AddStudentsModal from "./AddStudentsModal";
 import { useTeacherPolicy } from "@/lib/teacherPolicy";
+import Dropdown from "@/components/ui/Dropdown";
 
 type Row = { status?: Status; rank?: number | null; email: string; name: string; classes: string[]; groups?: { _id: string; name: string }[]; avgScore: number | null; vivas: number; chats: number; lastActive: string | null; delta: number | null; integrityFlags?: number };
 type Status = "on_track" | "struggling" | "inactive" | "never_active" | "not_tested";
@@ -35,6 +36,24 @@ const ago = (d?: string | null) => {
   const days = Math.floor((Date.now() - new Date(d).getTime()) / DAY);
   return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days}d ago`;
 };
+
+type SortState = { key: "name" | "avgScore" | "delta" | "vivas" | "chats" | "lastActive"; dir: 1 | -1 };
+
+function SortHeader({ k, sort, onSort, children, className = "" }: {
+  k: SortState["key"];
+  sort: SortState;
+  onSort: (k: SortState["key"]) => void;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <th className={`font-medium px-3 py-3 ${className}`}>
+      <button onClick={() => onSort(k)} className="inline-flex items-center gap-1 hover:text-char cursor-pointer">
+        {children}{sort.key === k && (sort.dir === 1 ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+      </button>
+    </th>
+  );
+}
 
 export default function StudentsTable({ title, sub, crumb, preset = {} }: {
   title: string; sub?: string; crumb: string;
@@ -106,13 +125,8 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = `students${cls === "all" ? "" : "-" + cls}.csv`; a.click();
   };
 
-  const Th = ({ k, children, className = "" }: { k: SortKey; children: React.ReactNode; className?: string }) => (
-    <th className={`font-medium px-4 py-3 ${className}`}>
-      <button onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : k === "name" ? 1 : -1 }))} className="inline-flex items-center gap-1 hover:text-char cursor-pointer">
-        {children}{sort.key === k && (sort.dir === 1 ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
-      </button>
-    </th>
-  );
+  const toggleSort = (k: SortKey) =>
+    setSort((s) => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : k === "name" ? 1 : -1 }));
 
   if (error) return <div className="p-6"><p role="alert" className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p></div>;
   if (!rows) return <div className="h-full flex items-center justify-center"><Loader size={48} /></div>;
@@ -180,11 +194,15 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Classroom"
-          className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
-          <option value="all">All classrooms</option>
-          {classes.map((c) => <option key={c._id} value={c.name}>{c.name} ({c.students})</option>)}
-        </select>
+        <Dropdown
+          value={cls}
+          onChange={setCls}
+          label="Classroom"
+          options={[
+            { value: "all", label: "All classrooms" },
+            ...classes.map((c) => ({ value: c.name, label: `${c.name} (${c.students})` })),
+          ]}
+        />
         <label className="flex items-center gap-2 rounded-lg border border-line bg-paper-2 px-3 py-2 flex-1 min-w-[200px] max-w-sm focus-within:border-rust">
           <Search size={14} className="text-stone" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or email…" className="bg-transparent outline-none text-sm w-full" />
@@ -202,19 +220,19 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
       {!rows.length ? (
         <Empty title="No students yet">Create a classroom and add students to see them here.</Empty>
       ) : (
-        <section className="card overflow-x-auto">
+        <section className="card overflow-visible">
           <>
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-stone text-left border-b border-line">
-                <Th k="name">Student</Th>
-                <th className="font-medium px-4 py-3 hidden lg:table-cell">Classes &amp; batches</th>
-                <th className="font-medium px-4 py-3">Status</th>
-                <Th k="avgScore">Avg score</Th>
-                <Th k="delta" className="hidden md:table-cell">Trend</Th>
-                <Th k="vivas" className="hidden md:table-cell">Vivas</Th>
-                <Th k="chats" className="hidden md:table-cell">Chats</Th>
-                <Th k="lastActive" className="hidden sm:table-cell">Last active</Th>
+                <SortHeader k="name" sort={sort} onSort={toggleSort}>Student</SortHeader>
+                <th className="font-medium px-3 py-3 hidden lg:table-cell">Classes &amp; batches</th>
+                <th className="font-medium px-3 py-3">Status</th>
+                <SortHeader k="avgScore" sort={sort} onSort={toggleSort}>Avg score</SortHeader>
+                <SortHeader k="delta" sort={sort} onSort={toggleSort} className="hidden xl:table-cell">Trend</SortHeader>
+                <SortHeader k="vivas" sort={sort} onSort={toggleSort} className="hidden md:table-cell">Vivas</SortHeader>
+                <SortHeader k="chats" sort={sort} onSort={toggleSort} className="hidden xl:table-cell">Chats</SortHeader>
+                <SortHeader k="lastActive" sort={sort} onSort={toggleSort} className="hidden sm:table-cell">Last active</SortHeader>
               </tr>
             </thead>
             <tbody>
@@ -258,7 +276,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
                               </span>
                             )}
                             <Info size={13} className="text-stone hover:text-char cursor-help shrink-0" />
-                            <div className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 ${idx < 2 ? "top-full mt-1.5" : "bottom-full mb-1.5"} z-30 w-64 rounded-lg border border-line bg-paper-2 p-3 text-xs shadow-lg space-y-1.5`}>
+                            <div className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 ${idx < 2 ? "top-full mt-1.5" : "bottom-full mb-1.5"} z-50 w-64 rounded-lg border border-line bg-paper-2 p-3 text-xs shadow-xl space-y-1.5`}>
                               {reasons.map((item, i) => (
                                 <div key={i}>
                                   <p className="font-semibold text-char">{item.tag}</p>
@@ -279,12 +297,12 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 hidden md:table-cell font-label text-xs">
+                    <td className="px-3 py-3 hidden xl:table-cell font-label text-xs">
                       {r.delta == null ? <span className="text-stone">—</span> : <span className={`inline-flex items-center ${r.delta < 0 ? "text-rust" : "text-[#2f6f6a]"}`}>{r.delta < 0 ? <ArrowDownRight size={12} /> : <ArrowUpRight size={12} />}{Math.abs(r.delta)}</span>}
                     </td>
-                    <td className="px-4 py-3 hidden md:table-cell font-label">{r.vivas}</td>
-                    <td className="px-4 py-3 hidden md:table-cell font-label">{r.chats}</td>
-                    <td className="px-4 py-3 hidden sm:table-cell text-xs text-stone">{ago(r.lastActive)}</td>
+                    <td className="px-3 py-3 hidden md:table-cell font-label">{r.vivas}</td>
+                    <td className="px-3 py-3 hidden xl:table-cell font-label">{r.chats}</td>
+                    <td className="px-3 py-3 hidden sm:table-cell text-xs text-stone">{ago(r.lastActive)}</td>
                   </tr>
                 );
               })}

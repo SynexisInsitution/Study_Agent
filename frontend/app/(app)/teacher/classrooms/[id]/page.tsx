@@ -301,7 +301,7 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
             <button onClick={exportCsv} disabled={!c.members.length} className={btn.ghost}><Download size={14} /> Export CSV</button>
           </div>
         </div>
-        <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="overflow-x-auto lg:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <table className="w-full text-sm [&_th]:whitespace-nowrap">
           <thead className="bg-paper/60">
             <tr className="font-label text-[11px] uppercase tracking-[0.06em] text-stone text-left">

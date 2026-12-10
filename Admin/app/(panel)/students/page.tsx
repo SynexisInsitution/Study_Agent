@@ -305,8 +305,8 @@ export default function StudentsPage() {
                   {manage && <th className="pl-5 py-3 w-10"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((r) => r.email)))} className="accent-[var(--color-brand)]" /></th>}
                   <th className="px-5 py-3 font-medium">Student</th>
                   <th className="px-5 py-3 font-medium w-32">Roll no.</th>
-                  <th className="px-5 py-3 font-medium w-36">Department</th>
-                  <th className="px-5 py-3 font-medium w-24">Year</th>
+                  <th className="px-3 py-3 font-medium min-w-[130px]">Department</th>
+                  <th className="px-3 py-3 font-medium min-w-[115px]">Year</th>
                   <th className="px-5 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">
                     <button type="button" onClick={() => setScoreSort((s) => s === "desc" ? "asc" : s === "asc" ? "none" : "desc")} className="inline-flex items-center gap-1 hover:text-char cursor-pointer">
@@ -348,12 +348,12 @@ export default function StudentsPage() {
                         <span className="text-stone">{s.rollNo || "—"}</span>
                       )}
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-3 py-3">
                       {canEditDept ? (
                         <Select
                           value={s.departmentId || ""}
                           onChange={(e) => patchStudent(s.email, { departmentId: e.target.value || null })}
-                          className="py-1 text-xs"
+                          className="py-1 text-xs min-w-[110px]"
                         >
                           <option value="">—</option>
                           {departments.map((d) => <option key={d._id} value={d._id}>{d.code || d.name}</option>)}
@@ -362,12 +362,12 @@ export default function StudentsPage() {
                         <Link href={`/departments/${s.departmentId}`}><Badge>{s.departmentName || "Dept"}</Badge></Link>
                       ) : <span className="text-xs text-stone">—</span>}
                     </td>
-                    <td className="px-5 py-3 text-xs">
+                    <td className="px-3 py-3 text-xs whitespace-nowrap">
                       {manage ? (
                         <Select
                           value={s.year ? String(s.year) : ""}
                           onChange={(e) => patchStudent(s.email, { year: e.target.value ? Number(e.target.value) : null })}
-                          className="py-1 text-xs"
+                          className="py-1 text-xs min-w-[96px]"
                         >
                           <option value="">—</option>
                           <option value="1">1st Yr</option>

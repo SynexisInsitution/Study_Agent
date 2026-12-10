@@ -6,6 +6,7 @@ import api from "@/lib/api";
 import { Loader } from "@/components/brand/Logo";
 import { BarChart, LineChart, Legend, PALETTE } from "@/components/charts";
 import { Stat } from "@/components/ui";
+import Dropdown from "@/components/Dropdown";
 
 export type Unit = {
   id: string; name: string; kind: "classroom" | "batch" | "teacher"; meta: string | null;
@@ -115,9 +116,19 @@ export default function UsageView({ url, tabs, unitHref }: { url: string; tabs: 
                   </button>
                 ))}
               </div>
-              <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="bg-paper border border-line rounded-lg px-3 py-1.5 text-sm outline-none focus:border-brand">
-                <option value="activeRate">Most active</option><option value="vivas">Most vivas</option><option value="chats">Most AI chats</option>{data.tokens?.available && <option value="tokens">Most tokens</option>}<option value="name">Name</option>
-              </select>
+              <Dropdown
+                value={sort}
+                onChange={(v) => setSort(v as typeof sort)}
+                label="Sort usage"
+                align="right"
+                options={[
+                  { value: "activeRate", label: "Most active" },
+                  { value: "vivas", label: "Most vivas" },
+                  { value: "chats", label: "Most AI chats" },
+                  ...(data.tokens?.available ? [{ value: "tokens" as const, label: "Most tokens" }] : []),
+                  { value: "name", label: "Name" },
+                ]}
+              />
             </div>
             {!rows.length ? <p className="px-5 py-10 text-sm text-stone text-center">Nothing to show yet.</p> : (
               <div className="overflow-x-auto">

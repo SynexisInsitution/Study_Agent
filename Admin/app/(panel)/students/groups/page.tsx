@@ -8,6 +8,7 @@ import api, { errMsg } from "@/lib/api";
 import { useAdmin, useDepartments, useGet, type DirStudent, type Group } from "@/lib/admin";
 import { refreshPanel } from "@/components/AdminShell";
 import { Card, PageHeader, Button, Input, Select, Field, Modal, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
+import Dropdown from "@/components/Dropdown";
 
 // Groups are named lists of students. Only groups are assigned to batches.
 function GroupsInner() {
@@ -147,38 +148,43 @@ function GroupsInner() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3 mb-4">
-            <div className="w-48 shrink-0">
-              <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="py-1.5">
-                <option value="">All departments</option>
-                <option value="__none">No department</option>
-                {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
-              </Select>
-            </div>
-            <div className="w-36 shrink-0">
-              <Select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="py-1.5">
-                <option value="">All years</option>
-                <option value="__none">No year</option>
-                <option value="1">1st Year</option>
-                <option value="2">2nd Year</option>
-                <option value="3">3rd Year</option>
-                <option value="4">4th Year</option>
-              </Select>
-            </div>
-            <div className="w-60 shrink-0">
-              <Select
-                value={pickedBatchId && draftList.some((x) => x._id === pickedBatchId) ? pickedBatchId : (draftList[0]?._id || "")}
-                onChange={(e) => setPickedBatchId(e.target.value)}
-                className="py-1.5"
-                title="Select batch"
-              >
-                {!draftList.length ? <option value="">No matching batches</option> : draftList.map((x) => (
-                  <option key={x._id} value={x._id}>
-                    {x.name} ({x.members.length}){x.departmentName ? ` · ${x.departmentName}` : ""}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <Button onClick={applyFilters} className="py-1.5 px-4 text-xs">
+            <Dropdown
+              value={deptFilter}
+              onChange={setDeptFilter}
+              label="Filter by department"
+              className="w-48 shrink-0"
+              options={[
+                { value: "", label: "All departments" },
+                { value: "__none", label: "No department" },
+                ...departments.map((d) => ({ value: d._id, label: d.name })),
+              ]}
+            />
+            <Dropdown
+              value={yearFilter}
+              onChange={setYearFilter}
+              label="Filter by year"
+              className="w-36 shrink-0"
+              options={[
+                { value: "", label: "All years" },
+                { value: "__none", label: "No year" },
+                { value: "1", label: "1st Year" },
+                { value: "2", label: "2nd Year" },
+                { value: "3", label: "3rd Year" },
+                { value: "4", label: "4th Year" },
+              ]}
+            />
+            <Dropdown
+              value={pickedBatchId && draftList.some((x) => x._id === pickedBatchId) ? pickedBatchId : (draftList[0]?._id || "")}
+              onChange={setPickedBatchId}
+              label="Select batch"
+              placeholder="No matching batches"
+              className="w-64 shrink-0"
+              options={draftList.map((x) => ({
+                value: x._id,
+                label: `${x.name} (${x.members.length})${x.departmentName ? ` · ${x.departmentName}` : ""}`,
+              }))}
+            />
+            <Button onClick={applyFilters} className="py-2 px-4 text-xs">
               Apply
             </Button>
           </div>
@@ -189,37 +195,48 @@ function GroupsInner() {
             <Card>
               <div className="px-6 py-5 border-b border-line flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 border border-brand/25 text-brand px-2.5 py-0.5 text-[11px] font-medium">
+                      Current batch: {g.name}
+                    </span>
+                    {g.departmentName && <Badge>{g.departmentName}</Badge>}
+                    {g.year && <Badge tone="brand">{g.year === 1 ? "1st" : g.year === 2 ? "2nd" : g.year === 3 ? "3rd" : `${g.year}th`} Year</Badge>}
+                  </div>
                   {manage && !isAdvisor ? (
                     <input key={g._id} defaultValue={g.name} onBlur={(e) => e.target.value.trim() && e.target.value !== g.name && run(() => api.patch(`/api/admin/groups/${g._id}`, { name: e.target.value }))}
                       className="text-lg font-semibold bg-transparent outline-none border-b border-transparent focus:border-line w-full" />
                   ) : <h2 className="text-lg font-semibold">{g.name}</h2>}
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-xs text-stone">
                     <UsersRound className="size-3.5" /> {g.members.length} students ·
-                    {!(manage && !isAdvisor) && g.departmentId && <Link href={`/departments/${g.departmentId}`}><Badge>{g.departmentName || "Department"}</Badge></Link>}
-                    {!(manage && !isAdvisor) && g.year && <Badge tone="brand">{g.year === 1 ? "1st" : g.year === 2 ? "2nd" : g.year === 3 ? "3rd" : `${g.year}th`} Year</Badge>}
                     {g.batches.length ? g.batches.map((b) => <Link key={b._id} href={`/batches/${b._id}`}><Badge tone="brand">{b.name}</Badge></Link>) : <Badge tone="warn">Not in a class</Badge>}
                   </div>
                   {manage && !isAdvisor && (
                     <div className="flex flex-wrap items-center gap-2 mt-3">
-                      <div className="w-44 shrink-0">
-                        <Select value={editDeptId} onChange={(e) => setEditDeptId(e.target.value)} className="py-1 text-xs">
-                          {!editDeptId && <option value="" disabled>Select department…</option>}
-                          {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
-                        </Select>
-                      </div>
-                      <div className="w-32 shrink-0">
-                        <Select value={editYear} onChange={(e) => setEditYear(e.target.value)} className="py-1 text-xs">
-                          <option value="">No year</option>
-                          <option value="1">1st Year</option>
-                          <option value="2">2nd Year</option>
-                          <option value="3">3rd Year</option>
-                          <option value="4">4th Year</option>
-                        </Select>
-                      </div>
+                      <Dropdown
+                        value={editDeptId}
+                        onChange={setEditDeptId}
+                        label="Edit batch department"
+                        placeholder="Select department…"
+                        className="w-48 shrink-0"
+                        options={departments.map((d) => ({ value: d._id, label: d.name }))}
+                      />
+                      <Dropdown
+                        value={editYear}
+                        onChange={setEditYear}
+                        label="Edit batch year"
+                        className="w-36 shrink-0"
+                        options={[
+                          { value: "", label: "No year" },
+                          { value: "1", label: "1st Year" },
+                          { value: "2", label: "2nd Year" },
+                          { value: "3", label: "3rd Year" },
+                          { value: "4", label: "4th Year" },
+                        ]}
+                      />
                       <Button
                         onClick={() => run(() => api.patch(`/api/admin/groups/${g._id}`, { departmentId: editDeptId || null, year: editYear ? Number(editYear) : null }))}
                         disabled={editDeptId === (g.departmentId || "") && editYear === (g.year ? String(g.year) : "")}
-                        className="py-1 px-3 text-xs"
+                        className="py-2 px-3 text-xs"
                       >
                         Apply
                       </Button>

@@ -9,6 +9,7 @@ import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { LoadMore, appendPage, type PageMeta } from "@/components/ui/Pager";
 import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms";
+import Dropdown from "@/components/ui/Dropdown";
 
 type Status = "overdue" | "due_week" | "review" | "completed" | "active";
 type Row = {
@@ -114,10 +115,16 @@ export default function VivasPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Classroom" className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
-          <option value="all">All classrooms</option>
-          {classes.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
+        <Dropdown
+          value={cls}
+          onChange={setCls}
+          label="Classroom"
+          className="min-w-[180px]"
+          options={[
+            { value: "all", label: "All classrooms" },
+            ...classes.map((c) => ({ value: c, label: c })),
+          ]}
+        />
         <label className="flex items-center gap-2 rounded-lg border border-line bg-paper-2 px-3 py-2 flex-1 min-w-[200px] max-w-sm focus-within:border-rust">
           <Search size={14} className="text-stone" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search assignment, doc or section…" className="bg-transparent outline-none text-sm w-full" />

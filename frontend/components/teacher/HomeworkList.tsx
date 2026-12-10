@@ -8,6 +8,7 @@ import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Empty, btn, errMsg } from "@/components/teacher/classrooms";
 import { usePaged, useServerPage } from "@/components/ui/Pager";
 import { openCreateHomework, HOMEWORK_CHANGED } from "@/components/teacher/CreateHomeworkModal";
+import Dropdown from "@/components/ui/Dropdown";
 
 export type HomeworkRow = { _id: string; title: string; questions: number; maxMarks: number; dueAt: string | null; createdAt: string; assignedBy?: string; doc: string; targets: { _id: string; name: string; kind: string }[]; students: number; submitted: number; graded: number };
 
@@ -97,12 +98,18 @@ export default function AssignmentsPage() {
         actions={<button onClick={() => openCreateHomework()} className={btn.primary}><Plus size={15} /> Create assignment</button>} />
       {error && <p className="rounded-lg border border-rust/40 text-rust px-4 py-3 text-sm">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <select value={cls} onChange={(e) => setCls(e.target.value)} className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
-          <option value="">All classrooms & batches</option>
-          {[...(paged.extra?.targets || [])].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)).map((t) => (
-            <option key={t._id} value={t._id}>{t.kind === "group" ? "Batch · " : ""}{t.name}</option>
-          ))}
-        </select>
+        <Dropdown
+          value={cls}
+          onChange={setCls}
+          label="Classroom or batch"
+          className="min-w-[210px]"
+          options={[
+            { value: "", label: "All classrooms & batches" },
+            ...[...(paged.extra?.targets || [])]
+              .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name))
+              .map((t) => ({ value: t._id, label: `${t.kind === "group" ? "Batch · " : ""}${t.name}` })),
+          ]}
+        />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search assignments…" className="rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust w-64" />
       </div>
       <HomeworkList rows={rows} />

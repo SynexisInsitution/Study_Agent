@@ -8,6 +8,7 @@ import { Loader } from "@/components/brand/Logo";
 import { useServerPage } from "@/components/ui/Pager";
 import { useConfirm } from "./ConfirmDialog";
 import { PageHeader, Empty, errMsg, btn } from "./classrooms";
+import Dropdown from "@/components/ui/Dropdown";
 
 export type DocRow = {
   _id: string; fileName: string; fileSize?: number; uploadedAt: string; pages: number | null;
@@ -57,11 +58,17 @@ export default function DocsLibrary({ unassignedOnly = false }: { unassignedOnly
 
       <div className="flex flex-wrap items-center gap-2">
         {!unassignedOnly && (
-          <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Classroom" className="w-full sm:w-auto min-w-0 rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
-            <option value="all">All classrooms</option>
-            {classes.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
-            <option value="none">Not assigned</option>
-          </select>
+          <Dropdown
+            value={cls}
+            onChange={setCls}
+            label="Classroom"
+            className="w-full sm:w-auto min-w-[180px]"
+            options={[
+              { value: "all", label: "All classrooms" },
+              ...classes.map((c) => ({ value: c._id, label: c.name })),
+              { value: "none", label: "Not assigned" },
+            ]}
+          />
         )}
         <label className="flex items-center gap-2 rounded-lg border border-line bg-paper-2 px-3 py-2 w-full sm:w-auto sm:flex-1 sm:min-w-[200px] sm:max-w-sm focus-within:border-rust">
           <Search size={14} className="text-stone" />

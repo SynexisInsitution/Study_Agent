@@ -32,16 +32,20 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
   }, []);
 
   // White label: brand colour drives buttons, active states and highlights
+  // Ignore legacy orange defaults (#c4622d / #e07a3f) so Admin stays clean indigo/monochrome.
   useEffect(() => {
     const b = me?.branding;
     if (!b) return;
     const root = document.documentElement.style;
-    if (b.primaryColor) {
-      root.setProperty("--color-brand", b.primaryColor);
-      root.setProperty("--color-rust", b.primaryColor);
-      root.setProperty("--color-rust-dark", `color-mix(in srgb, ${b.primaryColor} 82%, black)`);
+    const raw = (b.primaryColor || "").trim().toLowerCase();
+    const isLegacyOrange = ["#c4622d", "#e07a3f", "#b25624"].includes(raw);
+    const primary = raw && !isLegacyOrange ? b.primaryColor! : "#4f46e5";
+    root.setProperty("--color-brand", primary);
+    root.setProperty("--color-rust", primary);
+    root.setProperty("--color-rust-dark", `color-mix(in srgb, ${primary} 82%, black)`);
+    if (b.accentColor && !["#c4622d", "#e07a3f"].includes(b.accentColor.toLowerCase())) {
+      root.setProperty("--color-brand-2", b.accentColor);
     }
-    if (b.accentColor) root.setProperty("--color-brand-2", b.accentColor);
     document.title = `${b.appName || "Synexis"} · Admin`;
   }, [me?.branding]);
 

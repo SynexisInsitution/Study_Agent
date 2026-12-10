@@ -1,0 +1,118 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
+
+export type DropdownOption<T extends string = string> = {
+  value: T;
+  label: string;
+  sub?: string;
+  icon?: React.ReactNode;
+};
+
+export default function Dropdown<T extends string = string>({
+  value,
+  onChange,
+  options,
+  placeholder = "Select…",
+  label,
+  align = "left",
+  className = "",
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  options: DropdownOption<T>[];
+  placeholder?: string;
+  label?: string;
+  align?: "left" | "right";
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const active = options.find((o) => o.value === value);
+
+  return (
+    <div ref={ref} className={`relative inline-block ${className}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-label={label}
+        className={`w-full inline-flex items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2 text-sm text-left transition-all cursor-pointer ${
+          open
+            ? "border-brand bg-paper-2 ring-2 ring-brand/15 text-char"
+            : "border-line bg-paper-2 text-char hover:border-brand/50"
+        }`}
+      >
+        <span className="flex items-center gap-2 min-w-0 truncate">
+          {active?.icon}
+          <span className={`truncate ${active ? "text-char" : "text-stone"}`}>
+            {active ? active.label : placeholder}
+          </span>
+        </span>
+        <ChevronDown
+          size={14}
+          className={`text-stone shrink-0 transition-transform duration-150 ${open ? "rotate-180 text-brand" : ""}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={label}
+          className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full mt-1.5 z-50 min-w-full w-max max-w-[300px] rounded-2xl border border-line bg-paper-2 p-1.5 shadow-xl backdrop-blur-xl animate-[popIn_140ms_ease-out]`}
+        >
+          <div className="max-h-64 overflow-y-auto space-y-0.5 [scrollbar-width:thin]">
+            {options.map((opt) => {
+              const selected = opt.value === value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                    selected
+                      ? "bg-brand/12 text-brand font-medium"
+                      : "text-char hover:bg-paper"
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    {opt.icon}
+                    <span className="min-w-0">
+                      <span className="block truncate">{opt.label}</span>
+                      {opt.sub && <span className="block text-[10px] text-stone truncate">{opt.sub}</span>}
+                    </span>
+                  </span>
+                  {selected && <Check size={13} className="text-brand shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

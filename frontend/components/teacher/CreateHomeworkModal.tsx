@@ -9,6 +9,7 @@ import { X, FilePen, Plus, Trash2, School, UsersRound, Check, ChevronDown, Spark
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { classroomApi, btn, input, errMsg, type ClassroomSummary } from "./classrooms";
+import Dropdown from "@/components/ui/Dropdown";
 
 export const openCreateHomework = (detail: { classId?: string } = {}) =>
   window.dispatchEvent(new CustomEvent("open-create-homework", { detail }));
@@ -151,11 +152,19 @@ export default function CreateHomeworkModal() {
               <div className="mb-4 rounded-lg border border-line bg-paper p-4 space-y-3">
                 {!docs.length ? <p className="text-xs text-stone">{fixedClass ? "No doc is assigned to this classroom yet." : "Upload a doc first."}</p> : (
                   <>
-                    <label className="block"><span className="block text-xs text-stone mb-1">Doc</span>
-                      <select value={genDoc} onChange={(e) => setGenDoc(e.target.value)} className={`${input} cursor-pointer`}>
-                        <option value="">Choose a doc…</option>
-                        {docs.map((d) => <option key={d._id} value={d._id}>{d.fileName}</option>)}
-                      </select></label>
+                    <div className="block"><span className="block text-xs text-stone mb-1">Doc</span>
+                      <Dropdown
+                        value={genDoc}
+                        onChange={setGenDoc}
+                        label="Doc"
+                        placeholder="Choose a doc…"
+                        className="w-full"
+                        options={[
+                          { value: "", label: "Choose a doc…" },
+                          ...docs.map((d) => ({ value: d._id, label: d.fileName })),
+                        ]}
+                      />
+                    </div>
                     {genDoc && (() => {
                       const parsedSections = (genSections || []).filter((x) => x.parseStatus === "parsed");
                       return (
@@ -179,10 +188,19 @@ export default function CreateHomeworkModal() {
                     <div className="grid sm:grid-cols-3 gap-3">
                       <label className="block"><span className="block text-xs text-stone mb-1">How many</span>
                         <input type="number" min={1} max={20} value={genCount} onChange={(e) => setGenCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))} className={input} /></label>
-                      <label className="block"><span className="block text-xs text-stone mb-1">Difficulty</span>
-                        <select value={genDiff} onChange={(e) => setGenDiff(e.target.value as "easy" | "medium" | "hard")} className={`${input} cursor-pointer`}>
-                          <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
-                        </select></label>
+                      <div className="block"><span className="block text-xs text-stone mb-1">Difficulty</span>
+                        <Dropdown
+                          value={genDiff}
+                          onChange={(v) => setGenDiff(v as "easy" | "medium" | "hard")}
+                          label="Difficulty"
+                          className="w-full"
+                          options={[
+                            { value: "easy", label: "Easy" },
+                            { value: "medium", label: "Medium" },
+                            { value: "hard", label: "Hard" },
+                          ]}
+                        />
+                      </div>
                       <label className="block"><span className="block text-xs text-stone mb-1">Note (optional)</span>
                         <input value={genNote} onChange={(e) => setGenNote(e.target.value)} maxLength={500} placeholder="e.g. focus on proofs" className={input} /></label>
                     </div>
@@ -232,11 +250,18 @@ export default function CreateHomeworkModal() {
           </>)}
 
           <div className="grid md:grid-cols-3 gap-4">
-            <label className="block"><span className={label}>Reference doc (optional)</span>
-              <select value={fileId} onChange={(e) => setFileId(e.target.value)} className={`${input} cursor-pointer`}>
-                <option value="">None</option>
-                {docs.map((d) => <option key={d._id} value={d._id}>{d.fileName}</option>)}
-              </select></label>
+            <div className="block"><span className={label}>Reference doc (optional)</span>
+              <Dropdown
+                value={fileId}
+                onChange={setFileId}
+                label="Reference doc"
+                className="w-full"
+                options={[
+                  { value: "", label: "None" },
+                  ...docs.map((d) => ({ value: d._id, label: d.fileName })),
+                ]}
+              />
+            </div>
             <label className="block"><span className={label}>Max marks</span>
               <input type="number" min={1} max={1000} value={maxMarks} onChange={(e) => setMaxMarks(Number(e.target.value) || 1)} className={input} /></label>
             <label className="block"><span className={label}>Due date</span>

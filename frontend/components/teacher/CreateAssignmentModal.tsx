@@ -11,6 +11,7 @@ import { X, ClipboardList, FileText, School, UsersRound, Check, ChevronDown, Shu
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { classroomApi, btn, input, errMsg, notifyClassroomsChanged, type ClassroomSummary } from "./classrooms";
+import Dropdown from "@/components/ui/Dropdown";
 
 export const openCreateAssignment = (detail: { classId?: string; fileId?: string } = {}) =>
   window.dispatchEvent(new CustomEvent("open-create-assignment", { detail }));
@@ -148,10 +149,17 @@ export default function CreateAssignmentModal() {
                 {docs === null ? <div className="py-2"><Loader size={18} /></div> : docs.length === 0 && fixedClass ? (
                   <p className="py-2 text-xs text-stone">No doc is assigned to this classroom yet. Assign one from the doc page first.</p>
                 ) : (
-                  <select value={fileId} onChange={(e) => setFileId(e.target.value)} className={select}>
-                    <option value="">Choose a doc…</option>
-                    {docs.map((d) => <option key={d._id} value={d._id}>{d.fileName}</option>)}
-                  </select>
+                  <Dropdown
+                    value={fileId}
+                    onChange={setFileId}
+                    label="Doc"
+                    placeholder="Choose a doc…"
+                    className="w-full"
+                    options={[
+                      { value: "", label: "Choose a doc…" },
+                      ...docs.map((d) => ({ value: d._id, label: d.fileName })),
+                    ]}
+                  />
                 )}
               </label>
               {fileId && (
@@ -207,14 +215,21 @@ export default function CreateAssignmentModal() {
             </div>
             <label className="block">
               <span className={label}>Questions · {count}</span>
-              <input type="range" min={1} max={10} value={count} onChange={(e) => setCount(Number(e.target.value))} className="w-full accent-[#c4622d] mt-3" />
+              <input type="range" min={1} max={10} value={count} onChange={(e) => setCount(Number(e.target.value))} className="w-full accent-[var(--color-rust)] mt-3" />
             </label>
-            <label className="block">
+            <div className="block">
               <span className={label}>Time per answer</span>
-              <select value={answerTimeSec} onChange={(e) => setAnswerTimeSec(Number(e.target.value))} className={select}>
-                {[30, 60, 90, 120, 180, 300].map((t) => <option key={t} value={t}>{t < 60 ? `${t}s` : `${t / 60} min`}</option>)}
-              </select>
-            </label>
+              <Dropdown
+                value={String(answerTimeSec)}
+                onChange={(v) => setAnswerTimeSec(Number(v))}
+                label="Time per answer"
+                className="w-full"
+                options={[30, 60, 90, 120, 180, 300].map((t) => ({
+                  value: String(t),
+                  label: t < 60 ? `${t}s` : `${t / 60} min`,
+                }))}
+              />
+            </div>
             <label className="block">
               <span className={label}>Due date (optional)</span>
               <DateTimePicker value={dueAt} onChange={setDueAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} placeholder="No due date" />
