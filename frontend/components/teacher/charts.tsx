@@ -21,7 +21,7 @@ function useWidth(initial = 320) {
 
 function EmptyChart({ height, label = "No data yet" }: { height: number; label?: string }) {
   return (
-    <div className="rounded-xl border border-dashed border-line bg-paper/50 flex flex-col items-center justify-center text-center gap-1" style={{ height }}>
+    <div className="rounded-xl border border-dashed border-line bg-paper/50 flex flex-col items-center justify-center text-center gap-1 cursor-pointer" style={{ height }}>
       <svg width="44" height="24" viewBox="0 0 44 24" fill="none" aria-hidden className="text-line">
         <path d="M2 20 L12 12 L20 16 L30 6 L42 10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>

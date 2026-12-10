@@ -77,23 +77,17 @@ export default function StudentDocsPage() {
   const filtered = useMemo(() => {
     if (!docs) return [];
     const term = q.trim().toLowerCase();
-    return docs
-      .map((d) => ({
-        ...d,
-        sections: d.sections.filter((s) => (!s.parseStatus || s.parseStatus === "parsed") && (s.topics || []).length > 0),
-      }))
-      .filter((d) => d.sections.length > 0)
-      .filter((d) => {
-        if (clsFilter !== "all" && !d.classes.some((c) => c._id === clsFilter)) return false;
-        if (
-          term &&
-          !d.fileName.toLowerCase().includes(term) &&
-          !d.sections.some((s) => s.title.toLowerCase().includes(term) || (s.topics || []).some((t) => t.toLowerCase().includes(term)))
-        ) {
-          return false;
-        }
-        return true;
-      });
+    return docs.filter((d) => {
+      if (clsFilter !== "all" && !d.classes.some((c) => c._id === clsFilter)) return false;
+      if (
+        term &&
+        !d.fileName.toLowerCase().includes(term) &&
+        !d.sections.some((s) => s.title.toLowerCase().includes(term) || (s.topics || []).some((t) => t.toLowerCase().includes(term)))
+      ) {
+        return false;
+      }
+      return true;
+    });
   }, [docs, q, clsFilter]);
 
   if (!docs) return <div className="py-20 flex justify-center"><Loader size={36} label="Loading assigned docs" /></div>;
@@ -189,6 +183,9 @@ export default function StudentDocsPage() {
                 </div>
 
                 {expanded && (
+                  d.sections.length === 0 ? (
+                    <p className="mt-3 pl-13 text-xs text-stone">Assigned to your class — sections will appear once your teacher opens access.</p>
+                  ) : (
                   <ul className="mt-3 pl-13 space-y-1.5">
                     {d.sections.map((s) => {
                       const m = MODE_LABEL[s.mode] || { label: s.mode, cls: "bg-line text-stone" };
@@ -222,6 +219,7 @@ export default function StudentDocsPage() {
                       );
                     })}
                   </ul>
+                  )
                 )}
               </div>
             );

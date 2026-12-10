@@ -184,7 +184,7 @@ router.get("/student/overview", async (req, res) => {
       const ids = new Set([cid, ...(c.linkedGroups || [])]);
       const clsAssigns = assignments.filter((a) => a.groupIds.some((g) => ids.has(g)));
       const clsPcts = clsAssigns.map((a) => a.pct).filter((x) => x != null);
-      const clsDocs = docAssigns.filter((d) => d.groupId === cid);
+      const clsDocs = new Set(docAssigns.filter((d) => d.groupId === cid && fileBy[d.fileId]).map((d) => d.fileId));
       return {
         _id: cid,
         name: c.name,
@@ -195,14 +195,17 @@ router.get("/student/overview", async (req, res) => {
         teacherPicture: ownerBy[c.ownerId]?.profilePicture || null,
         institution: (c.workspaceId && instBy[String(c.workspaceId)]) || null,
         students: c.members.length,
-        docsCount: clsDocs.length,
+        docsCount: clsDocs.size,
         assignmentsCount: clsAssigns.length,
         pendingCount: clsAssigns.filter((a) => a.status === "pending" || a.status === "in_progress").length,
         avgMarks: avgOf(clsPcts),
       };
     });
 
-    const activeDocIds = new Set(grants.filter((g) => (g.sections || []).length > 0).map((g) => g.fileId));
+    const activeDocIds = new Set([
+      ...grants.filter((g) => (g.sections || []).length > 0).map((g) => g.fileId),
+      ...docAssigns.map((d) => d.fileId),
+    ].filter((fid) => fileBy[fid]));
 
     res.json({
       success: true,
@@ -463,13 +466,18 @@ router.get("/student/docs", async (req, res) => {
     ]);
 
     const activeGrants = grants.filter((g) => (g.sections || []).length > 0);
-    const fileIds = activeGrants.map((g) => g.fileId).filter(isId);
     const classIds = classes.map((c) => String(c._id));
+    const classAssigns = classIds.length
+      ? await ClassDocAssignment.find({ groupId: { $in: classIds } }).lean()
+      : [];
+    const fileIds = [...new Set([
+      ...activeGrants.map((g) => g.fileId),
+      ...classAssigns.map((a) => a.fileId),
+    ])].filter(isId);
 
-    const [files, sections, assigns, topics] = await Promise.all([
+    const [files, sections, topics] = await Promise.all([
       UserFile.find({ _id: { $in: fileIds } }).select("fileName fileSize totalPages uploadedAt userId").lean(),
       PermissionSection.find({ fileId: { $in: fileIds } }).sort({ order: 1, pageStart: 1 }).lean(),
-      ClassDocAssignment.find({ fileId: { $in: fileIds }, groupId: { $in: classIds } }).lean(),
       Topic.find({ fileId: { $in: fileIds }, level: 0 }).select("sectionId title").lean(),
     ]);
 
@@ -483,16 +491,15 @@ router.get("/student/docs", async (req, res) => {
     const docs = files.map((f) => {
       const fid = String(f._id);
       const grant = grantByFile[fid];
-      const docClasses = assigns
+      const docClasses = classAssigns
         .filter((a) => a.fileId === fid && classBy[a.groupId])
         .map((a) => ({ _id: a.groupId, name: classBy[a.groupId] }));
 
       const grantedSections = (grant?.sections || [])
         .map((gs) => {
           const s = secBy[String(gs.sectionId)];
-          if (!s || gs.mode === "none" || s.parseStatus !== "parsed") return null;
+          if (!s || gs.mode === "none") return null;
           const secTopics = topics.filter((t) => String(t.sectionId) === String(s._id)).map((t) => t.title);
-          if (!secTopics.length) return null;
           return {
             _id: String(s._id),
             title: s.title,
@@ -505,7 +512,7 @@ router.get("/student/docs", async (req, res) => {
         })
         .filter(Boolean);
 
-      if (!grantedSections.length) return null;
+      if (!grantedSections.length && !docClasses.length) return null;
 
       return {
         _id: fid,

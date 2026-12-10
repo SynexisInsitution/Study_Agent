@@ -127,7 +127,7 @@ function Spark({ data }: { data: (number | null)[] }) {
   const x = (i: number) => (i / (data.length - 1)) * W;
   const y = (v: number) => H - (v / 100) * H;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-7" preserveAspectRatio="none" aria-hidden>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-7 cursor-pointer" preserveAspectRatio="none" aria-hidden>
       <path
         d={pts.map(([i, v], k) => `${k ? "L" : "M"}${x(i)},${y(v)}`).join(" ")}
         fill="none"

@@ -4,6 +4,7 @@ import User from "../models/user.js";
 import UserFile from "../models/userFile.js";
 import StudentGroup from "../models/studentGroup.js";
 import SectionGrant from "../models/sectionGrant.js";
+import ClassDocAssignment from "../models/classDocAssignment.js";
 import PermissionSection from "../models/permissionSection.js";
 import Topic from "../models/topic.js";
 import ChatSession from "../models/chatSession.js";
@@ -126,10 +127,16 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
     const teacherId = String(req.dbUser._id);
     const email = String(req.params.email || "").trim().toLowerCase();
 
-    const [groups, files] = await Promise.all([
-      StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId, "members.email": email }).select("name members archived").lean(),
-      UserFile.find({ userId: teacherId, assignedTo: email }).select("fileName uploadedAt").lean(),
-    ]);
+    const groups = await StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId, "members.email": email }).select("name members archived").lean();
+    const groupIds = groups.map((g) => String(g._id));
+    const classAssigns = groupIds.length
+      ? await ClassDocAssignment.find({ groupId: { $in: groupIds } }).select("fileId groupId").lean()
+      : [];
+    const classFileIds = [...new Set(classAssigns.map((a) => a.fileId).filter((id) => mongoose.isValidObjectId(id)))];
+    const files = await UserFile.find({
+      userId: teacherId,
+      $or: [{ assignedTo: email }, ...(classFileIds.length ? [{ _id: { $in: classFileIds } }] : [])],
+    }).select("fileName uploadedAt").lean();
 
     // Institution classes (batches) this teacher teaches or advises that contain this student
     let assignedClasses = [];
@@ -158,7 +165,7 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
     const student = await User.findOne({ email }).select("name email profilePicture role createdAt updatedAt").lean();
     const studentId = student ? String(student._id) : null;
     const fileIds = files.map((f) => String(f._id));
-    const groupIds = groups.map((g) => String(g._id));
+    const groupNameById = Object.fromEntries(groups.map((g) => [String(g._id), g.name]));
     const fileName = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
     const memberName = groups.flatMap((g) => g.members).find((m) => m.email === email)?.name || "";
 
@@ -213,7 +220,9 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
       const id = String(f._id);
       const grant = grants.find((g) => g.fileId === id);
       const grantMode = Object.fromEntries((grant?.sections || []).map((x) => [String(x.sectionId), x.mode]));
-      const wholeDoc = !grant || !grant.sections?.length; // no section grants = whole doc shared
+      const docClassNames = [...new Set(classAssigns.filter((a) => a.fileId === id).map((a) => groupNameById[a.groupId]).filter(Boolean))];
+      const isClassAssigned = docClassNames.length > 0;
+      const wholeDoc = !isClassAssigned && (!grant || !grant.sections?.length); // legacy direct share without section grants = whole doc shared
       const docVivas = completed.filter((s) => s.fileId === id);
       const fileTopics = allTopics.filter((t) => t.fileId === id);
 
@@ -252,6 +261,7 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
       return {
         _id: id,
         fileName: f.fileName,
+        classes: docClassNames,
         sections: open.map((g) => ({ title: g.title, mode: g.access })),
         groups: groups.map((g) => ({
           ...g,

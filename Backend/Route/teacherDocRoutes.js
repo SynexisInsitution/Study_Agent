@@ -150,9 +150,14 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
       };
     });
     const legacy = topics.filter((t) => t.level === 0 && !t.sectionId);
+    const assignedClasses = assigns.filter((a) => gById[a.groupId]);
+    const allStudentEmails = new Set([
+      ...grants.map((g) => g.grantedToEmail),
+      ...assignedClasses.flatMap((a) => gById[a.groupId].members.map((m) => m.email)),
+    ]);
     res.json({
       success: true,
-      doc: { _id: fileId, fileName: file.fileName, uploadedAt: file.uploadedAt, fileSize: file.fileSize, pages: await ensureTotalPages(file), students: (file.assignedTo || []).length, assignedDepartments: file.assignedDepartments || [] },
+      doc: { _id: fileId, fileName: file.fileName, uploadedAt: file.uploadedAt, fileSize: file.fileSize, pages: await ensureTotalPages(file), students: Math.max((file.assignedTo || []).length, allStudentEmails.size), assignedDepartments: file.assignedDepartments || [] },
       // ?sections=0 → no section list at all (doc page: the Sections tab pages /sections itself)
       ...(req.query.sections === "0" ? {} : { sections: sectionRows }),
       sectionStats: {
@@ -171,7 +176,7 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
         overrides: a.overrides || [],
       })),
       classrooms: groups.filter((g) => !g.archived).map((g) => ({ _id: String(g._id), name: g.name, students: g.members.length })),
-      accessCount: grants.length,
+      accessCount: allStudentEmails.size,
       ...(req.query.sections === "0" ? {} : { access: grants.map((g) => ({ email: g.grantedToEmail, sections: g.sections.map((s) => ({ sectionId: String(s.sectionId), mode: s.mode, title: sections.find((x) => String(x._id) === String(s.sectionId))?.title || "Section" })) })) }),
     });
   } catch (err) {
@@ -246,14 +251,19 @@ router.get("/teacher/docs/:id/access", isTeacher, async (req, res) => {
     ]);
     const assigned = groups.filter((g) => assigns.some((a) => a.groupId === String(g._id)));
     const title = Object.fromEntries(sections.map((x) => [String(x._id), x.title]));
-    const rows = grants.map((g) => {
-      const email = g.grantedToEmail;
+    const grantByEmail = Object.fromEntries(grants.map((g) => [g.grantedToEmail, g]));
+    const allEmails = new Set([
+      ...grants.map((g) => g.grantedToEmail),
+      ...assigned.flatMap((c) => c.members.map((m) => m.email)),
+    ]);
+    const rows = [...allEmails].map((email) => {
+      const g = grantByEmail[email];
       const cls = assigned.filter((c) => c.members.some((m) => m.email === email));
       const member = cls.flatMap((c) => c.members).find((m) => m.email === email);
       return {
         email, name: member?.name || "",
         classes: cls.map((c) => ({ _id: String(c._id), name: c.name })),
-        sections: (g.sections || []).map((x) => ({ sectionId: String(x.sectionId), mode: x.mode, title: title[String(x.sectionId)] || "Section" })),
+        sections: (g?.sections || []).map((x) => ({ sectionId: String(x.sectionId), mode: x.mode, title: title[String(x.sectionId)] || "Section" })),
       };
     });
     const inTab = (r, tab) => tab === "all" || (tab === "direct" ? !r.classes.length : r.classes.some((c) => c._id === tab));

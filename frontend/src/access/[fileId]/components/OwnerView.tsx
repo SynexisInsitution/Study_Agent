@@ -1,10 +1,9 @@
 "use client";
 
 import React from "react";
-import { Users, Layers, School } from "lucide-react";
+import { Layers, School } from "lucide-react";
 import ClassSectionMatrix from "@/components/teacher/ClassSectionMatrix";
 import { TabButton } from "./TabButton";
-import { AssignedUsersTab } from "./AssignedUsersTab";
 import { PermissionsTab } from "./PermissionsTab";
 import type { GrantByEmail, Section } from "../types";
 
@@ -23,27 +22,15 @@ export function OwnerView({
   return (
     <>
       <div className="mb-6 flex gap-2 border-b border-line">
-        <TabButton active={tab === "classes"} onClick={() => setTab("classes")} icon={<School size={16} />}>
+        <TabButton active={tab === "classes" || tab === "users"} onClick={() => setTab("classes")} icon={<School size={16} />}>
           By classroom
-        </TabButton>
-        <TabButton active={tab === "users"} onClick={() => setTab("users")} icon={<Users size={16} />}>
-          Assigned Users
         </TabButton>
         <TabButton active={tab === "permissions"} onClick={() => setTab("permissions")} icon={<Layers size={16} />}>
           Sections
         </TabButton>
       </div>
 
-      {tab === "classes" ? (
-        <div className="space-y-3">
-          <p className="text-sm text-stone">
-            Classrooms this doc is assigned to. Every student in them gets the doc.
-          </p>
-          <ClassSectionMatrix fileId={fileId} onChanged={() => { void reload(); }} />
-        </div>
-      ) : tab === "users" ? (
-        <AssignedUsersTab fileId={fileId} assignedTo={assignedTo} reload={reload} setError={setError} />
-      ) : (
+      {tab === "permissions" ? (
         <PermissionsTab
           fileId={fileId}
           assignedTo={assignedTo}
@@ -52,6 +39,13 @@ export function OwnerView({
           reload={reload}
           setError={setError}
         />
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-stone">
+            Classrooms this doc is assigned to. Every student in them gets the doc.
+          </p>
+          <ClassSectionMatrix fileId={fileId} onChanged={() => { void reload(); }} />
+        </div>
       )}
     </>
   );

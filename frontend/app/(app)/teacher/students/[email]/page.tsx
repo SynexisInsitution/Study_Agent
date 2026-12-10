@@ -20,7 +20,7 @@ type Profile = {
   weakTopics: string[];
   strengths: string[];
   docs: {
-    _id: string; fileName: string; sections: { title: string; mode: string }[]; vivas: number; avgScore: number | null; chats: number; lastActive: string | null;
+    _id: string; fileName: string; classes?: string[]; sections: { title: string; mode: string }[]; vivas: number; avgScore: number | null; chats: number; lastActive: string | null;
     summary: { totalTopics: number; openTopics: number; examinedTopics: number; coverage: number; scoreOnExamined: number | null; overall: number | null; sectionsOpen: number; sectionsTotal: number };
     groups: { sectionId: string; title: string; pages: string; parseStatus: string; access: string | null; examined: number; avgScore: number | null;
       topics: { title: string; subtopics: number; score: number | null; answers: number; lastTested: string | null; missedPoints: number }[] }[];
@@ -38,7 +38,7 @@ type Profile = {
   vsClass: number | null;
 };
 
-const TABS = ["Overview", "Performance", "Subjects", "Vivas", "Assignments", "Activity"] as const;
+const TABS = ["Overview", "Performance", "Assigned docs", "Vivas", "Assignments", "Activity"] as const;
 type Tab = (typeof TABS)[number];
 
 const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -78,12 +78,22 @@ function DocBreakdown({ d }: { d: Profile["docs"][number] }) {
       <header className="p-4 sm:p-5 flex flex-wrap items-start gap-4 border-b border-line">
         <span className="w-10 h-10 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0"><FileText size={18} /></span>
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold truncate">{d.fileName}</h3>
+          <Link href={`/teacher/docs/${d._id}`} className="font-semibold truncate block hover:text-rust hover:underline underline-offset-4 transition-colors">
+            {d.fileName} →
+          </Link>
           <p className="text-xs text-stone mt-0.5">
             {s.sectionsOpen} of {s.sectionsTotal} sections open · {d.vivas} vivas · {d.chats} chats · last active {ago(d.lastActive)}
           </p>
+          {!!d.classes?.length && (
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {d.classes.map((clsName) => (
+                <span key={clsName} className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-0.5 text-[11px] font-medium text-char">
+                  <School size={11} className="text-rust" /> {clsName}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
-        <Link href={`/access/${d._id}`} className="font-label text-xs text-rust hover:underline">Manage access →</Link>
       </header>
 
       {/* Honest summary: where the score comes from */}
@@ -342,7 +352,7 @@ export default function StudentProfilePage() {
           </>
         )}
 
-        {tab === "Subjects" && (
+        {tab === "Assigned docs" && (
           p.docs.length ? (
             <div className="space-y-4">
               {/* one tab per subject (doc); only the picked one is shown */}
@@ -358,7 +368,7 @@ export default function StudentProfilePage() {
               )}
               {(() => { const d = p.docs.find((x) => x._id === subject) || p.docs[0]; return <DocBreakdown key={d._id} d={d} />; })()}
             </div>
-          ) : <Empty title="No subjects shared with this student yet" />
+          ) : <Empty title="No assigned docs shared with this student yet" />
         )}
 
         {tab === "Vivas" && (
