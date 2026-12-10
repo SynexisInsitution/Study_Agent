@@ -9,6 +9,9 @@ import {
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { STUDENT_CHANGED } from "@/components/student/StudentShell";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
+import AnimatedContent from "@/components/reactbits/AnimatedContent";
+import BlurText from "@/components/reactbits/BlurText";
 
 type Kpis = {
   classrooms: number;
@@ -103,48 +106,64 @@ export default function StudentOverviewPage() {
   const { kpis, classrooms, assignments, marks } = data;
 
   return (
-    <div className="w-full px-5 lg:px-8 py-6 space-y-8">
+    <div className="w-full px-5 lg:px-8 py-6 space-y-8 font-sans">
       <div>
-        <p className="font-label text-[11px] uppercase tracking-[0.2em] text-rust">Overview</p>
-        <h1 className="font-label font-bold text-3xl tracking-tight mt-1">Hi{name ? ` ${name}` : ""}.</h1>
+        <span className="inline-flex items-center rounded-full border border-line bg-paper-2 px-2.5 py-0.5 text-[11px] font-mono uppercase tracking-[0.16em] text-rust">Overview</span>
+        <BlurText
+          text={`Hi${name ? ` ${name}` : ""}.`}
+          delay={45}
+          animateBy="words"
+          direction="bottom"
+          className="text-3xl font-semibold tracking-tight text-char mt-2"
+        />
         <p className="text-stone text-sm mt-1">Your classes, assignments, assigned docs, and marks in one place.</p>
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Link href="/student/classrooms" className="card p-4 hover:border-rust/40 transition">
-          <div className="flex items-center justify-between text-stone text-xs">
-            <span>Classes</span>
-            <span className="w-8 h-8 rounded-lg bg-rust/10 text-rust flex items-center justify-center"><School size={16} /></span>
-          </div>
-          <p className="font-label font-bold text-2xl mt-2">{kpis.classrooms}</p>
-          <p className="text-[11px] text-stone mt-1">Joined classrooms</p>
-        </Link>
-        <Link href="/student/assignments" className="card p-4 hover:border-rust/40 transition">
-          <div className="flex items-center justify-between text-stone text-xs">
-            <span>Assignments</span>
-            <span className="w-8 h-8 rounded-lg bg-rust/10 text-rust flex items-center justify-center"><ClipboardList size={16} /></span>
-          </div>
-          <p className="font-label font-bold text-2xl mt-2">{kpis.assignmentsTotal}</p>
-          <p className="text-[11px] text-stone mt-1">{kpis.assignmentsPending} pending</p>
-        </Link>
-        <Link href="/student/docs" className="card p-4 hover:border-rust/40 transition">
-          <div className="flex items-center justify-between text-stone text-xs">
-            <span>Assigned Docs</span>
-            <span className="w-8 h-8 rounded-lg bg-[#2f6f6a]/10 text-[#2f6f6a] flex items-center justify-center"><FileText size={16} /></span>
-          </div>
-          <p className="font-label font-bold text-2xl mt-2">{kpis.docs}</p>
-          <p className="text-[11px] text-stone mt-1">Study materials</p>
-        </Link>
-        <Link href="/student/results" className="card p-4 hover:border-rust/40 transition">
-          <div className="flex items-center justify-between text-stone text-xs">
-            <span>Avg Marks</span>
-            <span className="w-8 h-8 rounded-lg bg-[#6b5ca5]/10 text-[#6b5ca5] flex items-center justify-center"><Award size={16} /></span>
-          </div>
-          <p className="font-label font-bold text-2xl mt-2">{kpis.avgMarks != null ? `${kpis.avgMarks}%` : "—"}</p>
-          <p className="text-[11px] text-stone mt-1">{kpis.gradedCount} graded</p>
-        </Link>
-      </div>
+      <AnimatedContent>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Link href="/student/classrooms" className="block group">
+            <SpotlightCard variant="surface" className="p-4 h-full transition-transform duration-200 group-hover:-translate-y-0.5">
+              <div className="flex items-center justify-between text-stone text-xs">
+                <span className="font-medium group-hover:text-char transition-colors">Classes</span>
+                <span className="w-8 h-8 rounded-xl border border-line bg-paper text-rust flex items-center justify-center"><School size={15} /></span>
+              </div>
+              <p className="font-semibold text-2xl tabular-nums text-char mt-2.5">{kpis.classrooms}</p>
+              <p className="text-[11px] text-stone mt-1">Joined classrooms</p>
+            </SpotlightCard>
+          </Link>
+          <Link href="/student/assignments" className="block group">
+            <SpotlightCard variant="surface" className="p-4 h-full transition-transform duration-200 group-hover:-translate-y-0.5">
+              <div className="flex items-center justify-between text-stone text-xs">
+                <span className="font-medium group-hover:text-char transition-colors">Assignments</span>
+                <span className="w-8 h-8 rounded-xl border border-line bg-paper text-rust flex items-center justify-center"><ClipboardList size={15} /></span>
+              </div>
+              <p className="font-semibold text-2xl tabular-nums text-char mt-2.5">{kpis.assignmentsTotal}</p>
+              <p className="text-[11px] text-stone mt-1">{kpis.assignmentsPending} pending</p>
+            </SpotlightCard>
+          </Link>
+          <Link href="/student/docs" className="block group">
+            <SpotlightCard variant="surface" className="p-4 h-full transition-transform duration-200 group-hover:-translate-y-0.5">
+              <div className="flex items-center justify-between text-stone text-xs">
+                <span className="font-medium group-hover:text-char transition-colors">Assigned Docs</span>
+                <span className="w-8 h-8 rounded-xl border border-line bg-paper text-[#2f6f6a] flex items-center justify-center"><FileText size={15} /></span>
+              </div>
+              <p className="font-semibold text-2xl tabular-nums text-char mt-2.5">{kpis.docs}</p>
+              <p className="text-[11px] text-stone mt-1">Study materials</p>
+            </SpotlightCard>
+          </Link>
+          <Link href="/student/results" className="block group">
+            <SpotlightCard variant="surface" className="p-4 h-full transition-transform duration-200 group-hover:-translate-y-0.5">
+              <div className="flex items-center justify-between text-stone text-xs">
+                <span className="font-medium group-hover:text-char transition-colors">Avg Marks</span>
+                <span className="w-8 h-8 rounded-xl border border-line bg-paper text-[#6b5ca5] flex items-center justify-center"><Award size={15} /></span>
+              </div>
+              <p className="font-semibold text-2xl tabular-nums text-char mt-2.5">{kpis.avgMarks != null ? `${kpis.avgMarks}%` : "—"}</p>
+              <p className="text-[11px] text-stone mt-1">{kpis.gradedCount} graded</p>
+            </SpotlightCard>
+          </Link>
+        </div>
+      </AnimatedContent>
 
       {/* Pending Invitations */}
       {invites.length > 0 && (
@@ -185,28 +204,30 @@ export default function StudentOverviewPage() {
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {classrooms.map((c, i) => (
-              <Link key={c._id} href={`/student/classrooms/${c._id}`} className="card overflow-hidden hover:border-rust/40 transition group">
-                <div className="h-20 px-4 py-3 text-white flex flex-col justify-between" style={{ background: `linear-gradient(135deg, ${COLORS[i % COLORS.length]}, ${COLORS[i % COLORS.length]}cc)` }}>
-                  <div className="flex items-start justify-between gap-2 min-w-0">
-                    <p className="font-semibold truncate group-hover:underline">{c.name}</p>
-                    {c.institution && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-medium shrink-0 max-w-[45%]" title={c.institution}>
-                        <Building2 size={10} className="shrink-0" />
-                        <span className="truncate">{c.institution}</span>
-                      </span>
-                    )}
+              <Link key={c._id} href={`/student/classrooms/${c._id}`} className="block group">
+                <SpotlightCard variant="surface" className="h-full transition-transform duration-200 group-hover:-translate-y-0.5 overflow-hidden">
+                  <div className="h-20 px-4 py-3 text-white flex flex-col justify-between rounded-t-2xl" style={{ background: `linear-gradient(135deg, ${COLORS[i % COLORS.length]}, ${COLORS[i % COLORS.length]}cc)` }}>
+                    <div className="flex items-start justify-between gap-2 min-w-0">
+                      <p className="font-semibold truncate group-hover:underline">{c.name}</p>
+                      {c.institution && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-medium shrink-0 max-w-[45%]" title={c.institution}>
+                          <Building2 size={10} className="shrink-0" />
+                          <span className="truncate">{c.institution}</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs opacity-90 truncate">{c.teacher}</p>
                   </div>
-                  <p className="text-xs opacity-90 truncate">{c.teacher}</p>
-                </div>
-                <div className="p-4 flex items-center justify-between text-xs text-stone">
-                  <div className="flex gap-3">
-                    <span className="inline-flex items-center gap-1"><Users size={12} />{c.students}</span>
-                    <span className="inline-flex items-center gap-1"><FileText size={12} />{c.docsCount} docs</span>
+                  <div className="p-4 flex items-center justify-between text-xs text-stone">
+                    <div className="flex gap-3">
+                      <span className="inline-flex items-center gap-1"><Users size={12} />{c.students}</span>
+                      <span className="inline-flex items-center gap-1"><FileText size={12} />{c.docsCount} docs</span>
+                    </div>
+                    <span className="font-mono text-char font-medium">
+                      {c.avgMarks != null ? `Avg ${c.avgMarks}%` : `${c.pendingCount} due`}
+                    </span>
                   </div>
-                  <span className="font-label text-char font-medium">
-                    {c.avgMarks != null ? `Avg ${c.avgMarks}%` : `${c.pendingCount} due`}
-                  </span>
-                </div>
+                </SpotlightCard>
               </Link>
             ))}
           </div>
@@ -220,12 +241,12 @@ export default function StudentOverviewPage() {
             <h2 className="font-semibold flex items-center gap-2"><ClipboardList size={16} className="text-rust" /> All Assignments</h2>
             <Link href="/student/assignments" className="text-xs text-rust hover:underline inline-flex items-center gap-1">Open all <ArrowRight size={12} /></Link>
           </div>
-          <div className="card divide-y divide-line">
+          <SpotlightCard variant="surface" className="divide-y divide-line">
             {assignments.length === 0 ? (
               <p className="p-5 text-sm text-stone">No assignments yet.</p>
             ) : (
               assignments.slice(0, 6).map((a) => (
-                <Link key={`${a.kind}:${a._id}`} href="/student/assignments" className="p-4 flex items-center gap-3 hover:bg-paper transition">
+                <Link key={`${a.kind}:${a._id}`} href="/student/assignments" className="p-4 flex items-center gap-3 hover:bg-line/25 transition-colors">
                   <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${a.kind === "viva" ? "bg-[#6b5ca5]/10 text-[#6b5ca5]" : "bg-rust/10 text-rust"}`}>
                     {a.kind === "viva" ? <Mic size={16} /> : <FilePen size={16} />}
                   </span>
@@ -245,7 +266,7 @@ export default function StudentOverviewPage() {
                 </Link>
               ))
             )}
-          </div>
+          </SpotlightCard>
         </section>
 
         <section className="space-y-3">
@@ -253,24 +274,24 @@ export default function StudentOverviewPage() {
             <h2 className="font-semibold flex items-center gap-2"><Award size={16} className="text-rust" /> All Marks</h2>
             <Link href="/student/results" className="text-xs text-rust hover:underline inline-flex items-center gap-1">Full results <ArrowRight size={12} /></Link>
           </div>
-          <div className="card divide-y divide-line">
+          <SpotlightCard variant="surface" className="divide-y divide-line">
             {marks.length === 0 ? (
               <p className="p-5 text-sm text-stone">No graded work yet. Marks will appear here once graded.</p>
             ) : (
               marks.slice(0, 6).map((m) => (
-                <Link key={`m:${m.kind}:${m._id}`} href="/student/results" className="p-4 flex items-center gap-3 hover:bg-paper transition">
+                <Link key={`m:${m.kind}:${m._id}`} href="/student/results" className="p-4 flex items-center gap-3 hover:bg-line/25 transition-colors">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium truncate">{m.title}</p>
                     <p className="text-xs text-stone truncate">{m.classroom} · {m.kind === "viva" ? "Voice Viva" : "Written"}</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-label font-bold text-sm">{m.score}/{m.maxScore}</p>
-                    <p className="font-label text-[11px] text-stone">{m.pct}%</p>
+                    <p className="font-mono font-bold text-sm">{m.score}/{m.maxScore}</p>
+                    <p className="font-mono text-[11px] text-stone">{m.pct}%</p>
                   </div>
                 </Link>
               ))
             )}
-          </div>
+          </SpotlightCard>
         </section>
       </div>
     </div>

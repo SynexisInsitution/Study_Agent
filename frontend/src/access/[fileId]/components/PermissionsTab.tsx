@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/teacher/ConfirmDialog";
 import { useServerPage } from "@/components/ui/Pager";
 import { PermissionsMatrix } from "./PermissionsMatrix";
 import { buildGraph, createSection, deleteSection, importSections, mergeSections, reparseSection } from "../services";
+import Dropdown from "@/components/ui/Dropdown";
 import type { GrantByEmail, Section } from "../types";
 
 export function PermissionsTab({
@@ -31,6 +32,8 @@ export function PermissionsTab({
   // Class-wise access: which classroom studies which section
   type Cls = { _id: string; name: string; sections: { sectionId: string; mode: string }[] };
   const [classes, setClasses] = useState<Cls[] | null>(null);
+  const [allClassrooms, setAllClassrooms] = useState<{ _id: string; name: string }[]>([]);
+  const [unassignedTarget, setUnassignedTarget] = useState("");
   // Keep typed page numbers inside 1..totalPages.
   const clampPage = (v: string) => {
     if (v === "") return "";
@@ -64,6 +67,9 @@ export function PermissionsTab({
     setTotalPages(r.data.doc?.pages || null);
     // Only classrooms this doc is assigned to (Assigned classrooms tab on the doc page).
     setClasses((r.data.classes || []) as Cls[]);
+    const rms = (r.data.classrooms || []) as { _id: string; name: string }[];
+    setAllClassrooms(rms);
+    if (rms.length) setUnassignedTarget((prev) => prev || rms[0]._id);
   }).catch(() => setClasses([])), [fileId]);
   useEffect(() => { loadClasses(); }, [loadClasses]);
   const setFor = async (c: Cls, next: { sectionId: string; mode: string }[]) => {
@@ -77,12 +83,12 @@ export function PermissionsTab({
     catch { setError("Couldn't update the class"); } finally { setToggling(""); }
   };
 
-  // Set one classroom's access to one section ("" = remove from that classroom).
+  // Set one classroom's access to one section ("" = "none" / No access while keeping it in the class).
   const setMode = async (c: Cls, sid: string, mode: string) => {
     setToggling(`${c._id}:${sid}`);
     try {
       const rest = c.sections.filter((x) => x.sectionId !== sid);
-      await setFor(c, mode ? [...rest, { sectionId: sid, mode }] : rest);
+      await setFor(c, [...rest, { sectionId: sid, mode: mode || "none" }]);
       await loadClasses();
     } catch { setError("Couldn't update access"); } finally { setToggling(""); }
   };
@@ -94,7 +100,6 @@ export function PermissionsTab({
   const [importPicked, setImportPicked] = useState<Set<string>>(new Set());
   const [importSource, setImportSource] = useState<string>("all");
   const [importSearch, setImportSearch] = useState("");
-  const [importMode, setImportMode] = useState<"assign" | "full" | "see">("full");
   const [importingExisting, setImportingExisting] = useState(false);
 
   useEffect(() => {
@@ -105,19 +110,35 @@ export function PermissionsTab({
   }, [tab]);
 
   const activeClass = tab !== "all" && classes ? classes.find((x) => x._id === tab) || null : null;
-  const unusedForActive = activeClass
-    ? sections.filter((x) => !activeClass.sections.some((y) => y.sectionId === x._id))
-    : [];
+  const fallbackClassroom = !activeClass && classes?.length === 0 ? allClassrooms.find((x) => x._id === unassignedTarget) || allClassrooms[0] : null;
+  const importTargetClass: Cls | null = activeClass || (fallbackClassroom ? { _id: fallbackClassroom._id, name: fallbackClassroom.name, sections: [] } : null);
+  const unusedForActive = (() => {
+    if (!importTargetClass) return [];
+    const activeIds = new Set(importTargetClass.sections.map((y) => y.sectionId));
+    const coveredPages = new Set<number>();
+    for (const s of sections) {
+      if (!activeIds.has(s._id)) continue;
+      for (let p = s.pageStart; p <= s.pageEnd; p++) coveredPages.add(p);
+    }
+    return sections.filter((x) => {
+      if (activeIds.has(x._id)) return false;
+      for (let p = x.pageStart; p <= x.pageEnd; p++) {
+        if (!coveredPages.has(p)) return true;
+      }
+      return false;
+    });
+  })();
 
   const handleImportExisting = async () => {
-    if (!activeClass || importPicked.size === 0) return;
+    if (!importTargetClass || importPicked.size === 0) return;
     setImportingExisting(true);
     try {
-      const existingIds = new Set(activeClass.sections.map((s) => s.sectionId));
+      const existingIds = new Set(importTargetClass.sections.map((s) => s.sectionId));
       const toAdd = [...importPicked]
         .filter((sid) => !existingIds.has(sid))
-        .map((sid) => ({ sectionId: sid, mode: importMode }));
-      await setFor(activeClass, [...activeClass.sections, ...toAdd]);
+        .map((sid) => ({ sectionId: sid, mode: "none" }));
+      await setFor(importTargetClass, [...importTargetClass.sections, ...toAdd]);
+      setTab(importTargetClass._id);
       await loadClasses();
       setImportOpen(false);
       setImportPicked(new Set());
@@ -197,8 +218,48 @@ export function PermissionsTab({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [mergeTitle, setMergeTitle] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMode, setBulkMode] = useState<string>("see");
+  const [bulkParse, setBulkParse] = useState(false);
   const toggleSel = (id: string) => setSelected((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const picked = sections.filter((s) => selected.has(s._id)).sort((a, b) => a.pageStart - b.pageStart);
+  const unparsedPicked = picked.filter((s) => s.parseStatus !== "parsed");
+
+  async function onBulkApply() {
+    if (!activeClass || !picked.length) return;
+    if (!bulkParse && (bulkMode === "assign" || bulkMode === "full") && unparsedPicked.length > 0) {
+      setError("Enable Parse to grant Chat access to unparsed sections, or choose Outline only / No access.");
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      if (bulkParse && unparsedPicked.length > 0) {
+        for (const s of unparsedPicked) await reparseSection(fileId, s._id);
+      }
+      const pickedIds = new Set(picked.map((s) => s._id));
+      const rest = activeClass.sections.filter((x) => !pickedIds.has(x.sectionId));
+      const next = [...rest, ...picked.map((s) => ({ sectionId: s._id, mode: bulkMode || "none" }))];
+      await setFor(activeClass, next);
+      await loadClasses();
+      if (bulkParse && unparsedPicked.length > 0) await reload();
+      setSelected(new Set());
+    } catch (err: unknown) {
+      setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || "Couldn't update selected sections");
+    } finally { setBulkBusy(false); }
+  }
+
+  async function onBulkRemoveFromClass() {
+    if (!activeClass || !picked.length) return;
+    setBulkBusy(true);
+    try {
+      const pickedIds = new Set(picked.map((s) => s._id));
+      const next = activeClass.sections.filter((x) => !pickedIds.has(x.sectionId));
+      await setFor(activeClass, next);
+      await loadClasses();
+      setSelected(new Set());
+    } catch {
+      setError("Couldn't remove selected sections from class");
+    } finally { setBulkBusy(false); }
+  }
   const mergeBlock = picked.length < 2 ? "Select 2 or more sections"
     : picked.some((s) => (s.parseStatus || "unparsed") !== "unparsed") ? "Only unparsed sections can be merged"
     : picked.some((s, i) => i > 0 && s.pageStart > picked[i - 1].pageEnd + 1) ? "Sections must be continuous (no page gap)"
@@ -238,6 +299,12 @@ export function PermissionsTab({
     try {
       await importSections(fileId);
       await reload();
+      if (activeClass) {
+        setImportPicked(new Set());
+        setImportSource("all");
+        setImportSearch("");
+        setImportOpen(true);
+      }
     } catch (err: unknown) {
       setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || "Couldn't import sections");
     } finally {
@@ -286,6 +353,29 @@ export function PermissionsTab({
           </div>
         </div>
 
+        {classes === null || (sections.length > 0 && secPage.items === null) ? (
+          <div className="space-y-4 py-2 animate-pulse" aria-label="Loading sections">
+            <div className="flex gap-2 border-b border-line pb-2.5">
+              <div className="h-7 w-24 rounded-lg bg-line/60" />
+              <div className="h-7 w-28 rounded-lg bg-line/40" />
+            </div>
+            <div className="h-10 w-full rounded-xl bg-line/40" />
+            <div className="space-y-2.5">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <div key={n} className="flex items-center justify-between gap-4 py-2.5 border-b border-line/60">
+                  <div className="flex items-center gap-3 flex-1">
+                    <div className="h-4 w-4 rounded bg-line/60" />
+                    <div className="h-4 w-56 rounded bg-line/60" />
+                  </div>
+                  <div className="h-4 w-12 rounded bg-line/50" />
+                  <div className="h-7 w-28 rounded-lg bg-line/50" />
+                  <div className="h-7 w-20 rounded-lg bg-line/50" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+        <>
         {sections.length === 0 && (
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-[#2f6f6a]/30 bg-[#2f6f6a]/10 px-4 py-3">
             <Wand2 size={18} className="text-[#2f6f6a] shrink-0" />
@@ -310,18 +400,34 @@ export function PermissionsTab({
             ))}
           </div>
         )}
-        {activeClass && unusedForActive.length > 0 && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 py-2 text-xs">
+        {importTargetClass && unusedForActive.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-paper px-3 py-2.5 text-xs">
             <span className="text-stone">
-              <strong className="text-char">{unusedForActive.length}</strong> existing {unusedForActive.length === 1 ? "section" : "sections"} not yet in <strong className="text-char">{activeClass.name}</strong>
+              <strong className="text-char">{unusedForActive.length}</strong> existing {unusedForActive.length === 1 ? "section" : "sections"} not yet in <strong className="text-char">{importTargetClass.name}</strong>
             </span>
-            <button
-              type="button"
-              onClick={() => { setImportPicked(new Set()); setImportSource("all"); setImportSearch(""); setImportOpen(true); }}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#2f6f6a] px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
-            >
-              <FolderInput size={14} /> Import existing sections
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {!activeClass && allClassrooms.length > 0 && (
+                <Dropdown
+                  value={importTargetClass._id}
+                  onChange={setUnassignedTarget}
+                  label="Choose classroom"
+                  align="right"
+                  className="w-44"
+                  options={allClassrooms.map((c) => ({
+                    value: c._id,
+                    label: c.name,
+                    icon: <School size={13} />,
+                  }))}
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => { setImportPicked(new Set()); setImportSource("all"); setImportSearch(""); setImportOpen(true); }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2f6f6a] px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
+              >
+                <FolderInput size={14} /> Import existing sections
+              </button>
+            </div>
           </div>
         )}
         {activeClass && !activeClass.sections.length && (
@@ -331,6 +437,59 @@ export function PermissionsTab({
         )}
         {sections.length > 0 && (tab === "all" || classes?.find((x) => x._id === tab)?.sections.length) && (
           <>
+          {activeClass && selected.size > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-2.5 rounded-xl border border-line bg-paper px-3.5 py-2.5 text-xs animate-[popIn_.15s_ease-out]">
+              <span className="font-semibold text-char">{selected.size} selected</span>
+              <Dropdown
+                value={bulkMode}
+                onChange={setBulkMode}
+                label="Bulk access mode"
+                className="w-40"
+                options={[
+                  { value: "none", label: "No access" },
+                  { value: "see", label: "Outline only" },
+                  { value: "assign", label: "Chat" },
+                  { value: "full", label: "Chat + read PDF" },
+                ]}
+              />
+              {unparsedPicked.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setBulkParse((p) => !p)}
+                  aria-pressed={bulkParse}
+                  title={bulkParse ? "Click to skip parsing (change access only)" : "Click to also parse selected unparsed sections"}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                    bulkParse
+                      ? "border-rust bg-rust/10 text-rust"
+                      : "border-line bg-paper-2 text-stone hover:text-char"
+                  }`}
+                >
+                  {bulkParse ? <Check size={12} /> : <X size={12} />}
+                  <span className={bulkParse ? "" : "line-through"}>Parse ({unparsedPicked.length})</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onBulkApply}
+                disabled={bulkBusy}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2f6f6a] px-3.5 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40 cursor-pointer"
+              >
+                {bulkBusy && <Loader2 size={12} className="animate-spin" />}
+                Apply
+              </button>
+              <button
+                type="button"
+                onClick={onBulkRemoveFromClass}
+                disabled={bulkBusy}
+                className="inline-flex items-center gap-1 rounded-xl border border-line bg-paper-2 px-3 py-2 text-xs text-stone hover:text-rust hover:border-rust/50 disabled:opacity-40 cursor-pointer"
+              >
+                <Trash2 size={12} /> Remove
+              </button>
+              <button type="button" onClick={() => setSelected(new Set())} className="ml-auto text-stone hover:text-char cursor-pointer" title="Clear selection">
+                <X size={15} />
+              </button>
+            </div>
+          )}
           {tab === "all" && selected.size > 0 && (
             <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-line bg-paper px-3 py-2 text-sm">
               <span className="font-medium">{selected.size} selected</span>
@@ -351,14 +510,17 @@ export function PermissionsTab({
           <div className="mb-4 overflow-x-auto">
             <table className="w-full text-sm [&_th]:whitespace-nowrap">
               <thead className="text-left text-[11px] font-label uppercase tracking-[0.08em] text-stone border-b border-line">
-                <tr>{tab === "all" && <th className="py-2 pr-2 w-6"><input type="checkbox" aria-label="Select all"
-                  checked={sections.length > 0 && selected.size === sections.length}
-                  onChange={(e) => setSelected(e.target.checked ? new Set(sections.map((s) => s._id)) : new Set())} className="cursor-pointer" /></th>}<th className="py-2 pr-3 font-normal">Section</th><th className="py-2 pr-3 font-normal">Pages</th><th className="py-2 pr-3 font-normal">Created</th><th className="py-2 pr-3 font-normal">{tab === "all" ? "Classroom access" : "Access"}</th><th className="py-2 pr-3 font-normal">Status</th><th /></tr>
+                <tr><th className="py-2 pr-2 w-6"><input type="checkbox" aria-label="Select all"
+                  checked={(secPage.items || []).length > 0 && (secPage.items || []).every((s) => selected.has(s._id))}
+                  onChange={(e) => {
+                    const items = secPage.items || [];
+                    setSelected(e.target.checked ? new Set(items.map((s) => s._id)) : new Set());
+                  }} className="cursor-pointer" /></th><th className="py-2 pr-3 font-normal">Section</th><th className="py-2 pr-3 font-normal">Pages</th><th className="py-2 pr-3 font-normal">Created</th><th className="py-2 pr-3 font-normal">{tab === "all" ? "Classroom access" : "Access"}</th><th className="py-2 pr-3 font-normal">Status</th><th /></tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {(secPage.items || []).map((row) => ({ ...row, ...(liveById.get(row._id) || {}) })).map((s) => (
                   <tr key={s._id} className={`align-middle ${selected.has(s._id) ? "bg-[#2f6f6a]/5" : ""}`}>
-                    {tab === "all" && <td className="py-2.5 pr-2"><input type="checkbox" checked={selected.has(s._id)} onChange={() => toggleSel(s._id)} aria-label={`Select ${s.title}`} className="cursor-pointer" /></td>}
+                    <td className="py-2.5 pr-2"><input type="checkbox" checked={selected.has(s._id)} onChange={() => toggleSel(s._id)} aria-label={`Select ${s.title}`} className="cursor-pointer" /></td>
                     <td className="py-2.5 pr-3 font-medium">
                       <Link href={`/teacher/docs/${fileId}/sections/${s._id}`} className="hover:text-rust underline-offset-4 hover:underline" title="Topics & tags in this section">{s.title} →</Link>
                     </td>
@@ -370,15 +532,16 @@ export function PermissionsTab({
                         : (
                           <div className="flex flex-col gap-1">
                             {(tab === "all" ? classes : classes.filter((c) => c._id === tab)).map((c) => {
-                              const mode = c.sections.find((x) => x.sectionId === s._id)?.mode ?? "";
+                              const rawMode = c.sections.find((x) => x.sectionId === s._id)?.mode ?? "";
+                              const mode = rawMode === "none" ? "" : rawMode;
                               const busy = toggling === `${c._id}:${s._id}`;
                               const isParsed = s.parseStatus === "parsed";
                               return (
                                 <label key={c._id} className="flex items-center gap-2 text-xs">
                                   {tab === "all" && <span className="w-36 truncate text-stone" title={c.name}>{c.name}</span>}
-                                  <select value={mode} disabled={busy || (!isParsed && !mode)} onChange={(e) => setMode(c, s._id, e.target.value)}
+                                  <select value={mode} disabled={busy} onChange={(e) => setMode(c, s._id, e.target.value)}
                                     title={!isParsed ? "Parse this section first before granting chat access" : undefined}
-                                    className={`rounded-md border px-2 py-1 text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${mode ? "border-[#2f6f6a] text-[#2f6f6a] bg-[#2f6f6a]/10" : "border-line bg-paper text-stone"}`}>
+                                    className={`rounded-lg border px-2.5 py-1 text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${mode ? "border-[#2f6f6a] text-[#2f6f6a] bg-[#2f6f6a]/10" : "border-line bg-paper text-stone"}`}>
                                     <option value="">No access</option>
                                     <option value="see">Outline only</option>
                                     <option value="assign" disabled={!isParsed}>Chat{!isParsed ? " (parse first)" : ""}</option>
@@ -461,11 +624,13 @@ export function PermissionsTab({
             {savingSection ? <Loader2 className="animate-spin" size={14} /> : <Plus size={14} />} {tab === "all" ? (newFor.size ? "Add & assign" : "Add") : "Add to class"}
           </button>
         </form>
+        </>
+        )}
       </section>
 
       {/* Import Existing Sections Modal */}
-      {importOpen && activeClass && (() => {
-        const otherClasses = (classes || []).filter((c) => c._id !== activeClass._id);
+      {importOpen && importTargetClass && (() => {
+        const otherClasses = (classes || []).filter((c) => c._id !== importTargetClass._id);
         const classNamesFor = (sid: string) =>
           otherClasses.filter((c) => c.sections.some((x) => x.sectionId === sid)).map((c) => c.name);
         const unassigned = unusedForActive.filter((s) => classNamesFor(s._id).length === 0);
@@ -484,19 +649,19 @@ export function PermissionsTab({
           return true;
         });
 
-        const selectable = filtered.filter((s) => importMode === "see" || s.parseStatus === "parsed");
+        const selectable = filtered;
         const allSelectablePicked = selectable.length > 0 && selectable.every((s) => importPicked.has(s._id));
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-char/40 p-4" onClick={() => setImportOpen(false)}>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setImportOpen(false)}>
             <div
-              className="w-full max-w-2xl rounded-xl border border-line bg-paper-2 shadow-xl flex flex-col max-h-[85vh]"
+              className="w-full max-w-2xl rounded-2xl border border-line bg-paper-2 shadow-xl flex flex-col max-h-[85vh] animate-[popIn_.18s_ease-out]"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
                 <div>
                   <p className="font-label text-[10px] uppercase tracking-[0.18em] text-[#2f6f6a]">Reuse without re-parsing</p>
-                  <h3 className="font-semibold text-base text-char mt-0.5">Import existing sections into {activeClass.name}</h3>
+                  <h3 className="font-semibold text-base text-char mt-0.5">Import existing sections into {importTargetClass.name}</h3>
                   <p className="text-xs text-stone mt-0.5">Pick sections from other classes or unassigned sections whose pages are not yet added to this batch.</p>
                 </div>
                 <button type="button" onClick={() => setImportOpen(false)} className="p-1 text-stone hover:text-char cursor-pointer">
@@ -548,18 +713,6 @@ export function PermissionsTab({
                       className="w-full bg-transparent text-xs outline-none text-char"
                     />
                   </div>
-                  <label className="flex items-center gap-1.5 text-xs text-stone">
-                    <span>Access:</span>
-                    <select
-                      value={importMode}
-                      onChange={(e) => setImportMode(e.target.value as "assign" | "full" | "see")}
-                      className="rounded-md border border-line bg-paper-2 px-2 py-1 text-xs text-char cursor-pointer"
-                    >
-                      <option value="full">Chat + read PDF</option>
-                      <option value="assign">AI Chat only</option>
-                      <option value="see">Outline only</option>
-                    </select>
-                  </label>
                 </div>
               </div>
 
@@ -569,21 +722,18 @@ export function PermissionsTab({
                 ) : (
                   filtered.map((s) => {
                     const isParsed = s.parseStatus === "parsed";
-                    const canPick = importMode === "see" || isParsed;
                     const checked = importPicked.has(s._id);
                     const usedIn = classNamesFor(s._id);
                     return (
                       <label
                         key={s._id}
-                        className={`flex items-center justify-between gap-3 py-3 ${canPick ? "cursor-pointer hover:bg-paper/60" : "opacity-55 cursor-not-allowed"}`}
+                        className="flex items-center justify-between gap-3 py-3 cursor-pointer hover:bg-paper/60"
                       >
                         <div className="flex items-start gap-3 min-w-0">
                           <input
                             type="checkbox"
-                            disabled={!canPick}
                             checked={checked}
                             onChange={() => {
-                              if (!canPick) return;
                               setImportPicked((prev) => {
                                 const next = new Set(prev);
                                 if (next.has(s._id)) next.delete(s._id);
@@ -602,7 +752,7 @@ export function PermissionsTab({
                           </div>
                         </div>
                         <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${isParsed ? "bg-[#2f6f6a]/12 text-[#2f6f6a]" : "bg-paper border border-line text-stone"}`}>
-                          {isParsed ? `Parsed · ${s.topicsCreated ?? 0} topics` : "Parse first"}
+                          {isParsed ? `Parsed · ${s.topicsCreated ?? 0} topics` : "Not parsed yet"}
                         </span>
                       </label>
                     );

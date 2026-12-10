@@ -7,6 +7,8 @@ import { BookOpen, FileText, Search, School, ChevronDown, Plus, ArrowRight } fro
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PdfReaderPanel } from "@/src/chat/[id]/components/PdfReaderPanel";
+import Dropdown from "@/components/ui/Dropdown";
+import BlurText from "@/components/reactbits/BlurText";
 
 type DocSection = {
   _id: string;
@@ -48,7 +50,7 @@ export default function StudentDocsPage() {
 
   useEffect(() => {
     const docParam = searchParams?.get("doc");
-    if (docParam) setOpenId(docParam);
+    if (docParam) setTimeout(() => setOpenId(docParam), 0);
   }, [searchParams]);
 
   const startSectionChat = (d: DocRow, s: DocSection) => {
@@ -97,29 +99,35 @@ export default function StudentDocsPage() {
   if (!docs) return <div className="py-20 flex justify-center"><Loader size={36} label="Loading assigned docs" /></div>;
 
   return (
-    <div className="w-full px-5 lg:px-8 py-6 space-y-6">
+    <div className="w-full px-5 lg:px-8 py-6 space-y-6 font-sans">
       <div>
-        <p className="font-label text-[11px] uppercase tracking-[0.2em] text-rust">Docs</p>
-        <h1 className="font-label font-bold text-3xl tracking-tight mt-1">Assigned Docs &amp; Topics</h1>
+        <span className="inline-flex items-center rounded-full border border-line bg-paper-2 px-2.5 py-0.5 text-[11px] font-mono uppercase tracking-[0.16em] text-rust">Docs</span>
+        <BlurText
+          text="Assigned Docs & Topics"
+          delay={45}
+          animateBy="words"
+          direction="bottom"
+          className="text-3xl font-semibold tracking-tight text-char mt-2"
+        />
         <p className="text-stone text-sm mt-1">Only documents and topics assigned to you across your classrooms.</p>
       </div>
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 border border-line bg-paper-2 rounded-lg px-3 py-2 flex-1 min-w-[220px] max-w-sm focus-within:border-rust">
+        <label className="flex items-center gap-2 border border-line bg-paper-2 rounded-xl px-3 py-2 flex-1 min-w-[220px] max-w-sm focus-within:border-rust transition-colors">
           <Search size={14} className="text-stone" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search docs or assigned topics…" className="bg-transparent outline-none text-sm w-full" />
         </label>
-        <select
+        <Dropdown
           value={clsFilter}
-          onChange={(e) => setClsFilter(e.target.value)}
-          className="border border-line bg-paper-2 rounded-lg px-3 py-2 text-sm outline-none focus:border-rust"
-        >
-          <option value="all">All classrooms</option>
-          {classrooms.map((c) => (
-            <option key={c._id} value={c._id}>{c.name}</option>
-          ))}
-        </select>
+          onChange={setClsFilter}
+          label="Filter by classroom"
+          className="w-48"
+          options={[
+            { value: "all", label: "All classrooms" },
+            ...classrooms.map((c) => ({ value: c._id, label: c.name, icon: <School size={13} /> })),
+          ]}
+        />
       </div>
 
       {filtered.length === 0 ? (
@@ -162,15 +170,20 @@ export default function StudentDocsPage() {
                       </button>
                     )}
                     {d.sections.some((s) => s.mode === "full" || s.mode === "assign") && (
-                      <Link
-                        href={`/student/chat/chat-${Date.now()}?${new URLSearchParams({
-                          fileId: d._id,
-                          fileName: d.fileName,
-                        }).toString()}`}
-                        className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          router.push(
+                            `/student/chat/chat-${Date.now()}?${new URLSearchParams({
+                              fileId: d._id,
+                              fileName: d.fileName,
+                            }).toString()}`
+                          )
+                        }
+                        className="font-label text-[11px] rounded-lg bg-rust text-white px-2.5 py-1 inline-flex items-center gap-1 hover:opacity-90 cursor-pointer"
                       >
                         <Plus size={12} /> Chat
-                      </Link>
+                      </button>
                     )}
                   </div>
                 </div>

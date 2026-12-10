@@ -16,7 +16,7 @@ import { ensureTotalPages } from "../services/pageCount.js";
 const router = express.Router();
 const isTeacher = requireRole("teacher", "institution_admin");
 const RANK = { see: 1, assign: 2, full: 3 };
-const MODES = new Set(["see", "assign", "full"]);
+const MODES = new Set(["none", "see", "assign", "full"]);
 
 async function ownFile(req, res) {
   if (!mongoose.isValidObjectId(req.params.id)) { res.status(400).json({ success: false, message: "Invalid doc id" }); return null; }
@@ -327,8 +327,9 @@ router.put("/teacher/docs/:id/classes/:groupId", isTeacher, async (req, res) => 
     // Empty list is allowed: the doc stays assigned to the class with every section set to "No access".
 
     const existed = !!existingDoc;
-    const titles = (await PermissionSection.find({ _id: { $in: sections.map((x) => x.sectionId) } }).select("title").lean()).map((x) => x.title);
-    if (sections.length) await notify(group.members.map((m) => m.email), {
+    const openSecs = sections.filter((s) => s.mode !== "none");
+    const titles = openSecs.length ? (await PermissionSection.find({ _id: { $in: openSecs.map((x) => x.sectionId) } }).select("title").lean()).map((x) => x.title) : [];
+    if (openSecs.length) await notify(group.members.map((m) => m.email), {
       type: "doc_assigned", actorName: req.dbUser.name,
       title: existed ? `Topics updated in ${file.fileName}` : `New material in ${group.name}: ${file.fileName}`,
       body: `Sections open to you: ${titles.join(", ")}`,

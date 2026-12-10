@@ -7,6 +7,9 @@ import { School, Users, FileText, Mic, ArrowRight, Building2 } from "lucide-reac
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { STUDENT_CHANGED } from "@/components/student/StudentShell";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
+import AnimatedContent from "@/components/reactbits/AnimatedContent";
+import BlurText from "@/components/reactbits/BlurText";
 
 type Classroom = {
   _id: string;
@@ -62,24 +65,32 @@ export default function StudentClassroomsPage() {
   if (!classes) return <div className="py-20 flex justify-center"><Loader size={36} label="Loading classes" /></div>;
 
   return (
-    <div className="w-full px-5 lg:px-8 py-6 space-y-6">
+    <div className="w-full px-5 lg:px-8 py-6 space-y-6 font-sans">
       <div>
-        <p className="font-label text-[11px] uppercase tracking-[0.2em] text-rust">Classes</p>
-        <h1 className="font-label font-bold text-3xl tracking-tight mt-1">My Classrooms</h1>
+        <span className="inline-flex items-center rounded-full border border-line bg-paper-2 px-2.5 py-0.5 text-[11px] font-mono uppercase tracking-[0.16em] text-rust">Classes</span>
+        <BlurText
+          text="My Classrooms"
+          delay={45}
+          animateBy="words"
+          direction="bottom"
+          className="text-3xl font-semibold tracking-tight text-char mt-2"
+        />
         <p className="text-stone text-sm mt-1">Open any classroom to view its stream, average marks, performance, and assigned docs.</p>
       </div>
 
       {classes.length === 0 ? (
-        <div className="card p-10 text-center text-sm text-stone">
+        <SpotlightCard variant="surface" className="p-10 text-center text-sm text-stone">
           You haven&apos;t joined any classrooms yet. Check your notification bell for invitations.
-        </div>
+        </SpotlightCard>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {groupRounds(classes).map((c, i) => {
-            const latest = c.rounds.length ? c.rounds[c.rounds.length - 1] : c; // open the furthest round
-            return (
-            <Link key={c._id} href={`/student/classrooms/${latest._id}`} className="card overflow-hidden hover:border-rust/40 transition group flex flex-col">
-              <div className="h-24 px-5 py-4 text-white flex flex-col justify-between" style={{ background: `linear-gradient(135deg, ${COLORS[i % COLORS.length]}, ${COLORS[i % COLORS.length]}cc)` }}>
+        <AnimatedContent>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {groupRounds(classes).map((c, i) => {
+              const latest = c.rounds.length ? c.rounds[c.rounds.length - 1] : c; // open the furthest round
+              return (
+              <Link key={c._id} href={`/student/classrooms/${latest._id}`} className="block group">
+                <SpotlightCard variant="surface" className="h-full overflow-hidden transition-transform duration-200 group-hover:-translate-y-0.5 flex flex-col">
+                  <div className="h-24 px-5 py-4 text-white flex flex-col justify-between rounded-t-2xl" style={{ background: `linear-gradient(135deg, ${COLORS[i % COLORS.length]}, ${COLORS[i % COLORS.length]}cc)` }}>
                 <div className="flex items-start justify-between gap-2 min-w-0">
                   <p className="font-semibold text-lg truncate group-hover:underline">{c.name}</p>
                   {c.institution && (
@@ -126,10 +137,12 @@ export default function StudentClassroomsPage() {
                   </div>
                 </div>
               </div>
-            </Link>
-            );
-          })}
-        </div>
+                </SpotlightCard>
+              </Link>
+              );
+            })}
+          </div>
+        </AnimatedContent>
       )}
     </div>
   );

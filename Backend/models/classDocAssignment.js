@@ -10,7 +10,7 @@ import mongoose from "mongoose";
 const sectionSchema = new mongoose.Schema(
   {
     sectionId: { type: mongoose.Schema.Types.ObjectId, ref: "PermissionSection", required: true },
-    mode: { type: String, enum: ["assign", "see", "full"], default: "assign" },
+    mode: { type: String, enum: ["none", "assign", "see", "full"], default: "assign" },
   },
   { _id: false }
 );

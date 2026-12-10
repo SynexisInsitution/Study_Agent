@@ -5,6 +5,9 @@ import Link from "next/link";
 import { Award, FilePen, Mic, BarChart3, CheckCircle2, Play } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
+import AnimatedContent from "@/components/reactbits/AnimatedContent";
+import BlurText from "@/components/reactbits/BlurText";
 
 type Tab = "all" | "homework" | "vivas" | "topics";
 
@@ -52,36 +55,44 @@ export default function StudentResultsPage() {
   const { summary, homework, vivas, topics } = data;
 
   return (
-    <div className="w-full px-5 lg:px-8 py-6 space-y-6">
+    <div className="w-full px-5 lg:px-8 py-6 space-y-6 font-sans">
       <div>
-        <p className="font-label text-[11px] uppercase tracking-[0.2em] text-rust">Results</p>
-        <h1 className="font-label font-bold text-3xl tracking-tight mt-1">Marks &amp; Performance</h1>
+        <span className="inline-flex items-center rounded-full border border-line bg-paper-2 px-2.5 py-0.5 text-[11px] font-mono uppercase tracking-[0.16em] text-rust">Results</span>
+        <BlurText
+          text="Marks & Performance"
+          delay={45}
+          animateBy="words"
+          direction="bottom"
+          className="text-3xl font-semibold tracking-tight text-char mt-2"
+        />
         <p className="text-stone text-sm mt-1">Your grades, teacher feedback, viva scores, and topic mastery.</p>
       </div>
 
       {/* Summary KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="card p-4">
-          <p className="text-xs text-stone">Overall Average</p>
-          <p className="font-label font-bold text-3xl mt-2 text-rust">{summary.overallAvg != null ? `${summary.overallAvg}%` : "—"}</p>
-          <p className="text-[11px] text-stone mt-1">Combined score</p>
+      <AnimatedContent>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <SpotlightCard variant="surface" className="p-4">
+            <p className="text-xs text-stone">Overall Average</p>
+            <p className="font-semibold tabular-nums text-3xl mt-2 text-rust">{summary.overallAvg != null ? `${summary.overallAvg}%` : "—"}</p>
+            <p className="text-[11px] text-stone mt-1">Combined score</p>
+          </SpotlightCard>
+          <SpotlightCard variant="surface" className="p-4">
+            <p className="text-xs text-stone">Written Homework Avg</p>
+            <p className="font-semibold tabular-nums text-3xl mt-2 text-char">{summary.homeworkAvg != null ? `${summary.homeworkAvg}%` : "—"}</p>
+            <p className="text-[11px] text-stone mt-1">{summary.gradedHomework}/{summary.totalHomework} graded</p>
+          </SpotlightCard>
+          <SpotlightCard variant="surface" className="p-4">
+            <p className="text-xs text-stone">Voice Viva Avg</p>
+            <p className="font-semibold tabular-nums text-3xl mt-2 text-char">{summary.vivaAvg != null ? `${summary.vivaAvg}%` : "—"}</p>
+            <p className="text-[11px] text-stone mt-1">{summary.completedVivas} completed</p>
+          </SpotlightCard>
+          <SpotlightCard variant="surface" className="p-4">
+            <p className="text-xs text-stone">Topics Assessed</p>
+            <p className="font-semibold tabular-nums text-3xl mt-2 text-char">{topics.length}</p>
+            <p className="text-[11px] text-stone mt-1">From viva evaluations</p>
+          </SpotlightCard>
         </div>
-        <div className="card p-4">
-          <p className="text-xs text-stone">Written Homework Avg</p>
-          <p className="font-label font-bold text-3xl mt-2">{summary.homeworkAvg != null ? `${summary.homeworkAvg}%` : "—"}</p>
-          <p className="text-[11px] text-stone mt-1">{summary.gradedHomework}/{summary.totalHomework} graded</p>
-        </div>
-        <div className="card p-4">
-          <p className="text-xs text-stone">Voice Viva Avg</p>
-          <p className="font-label font-bold text-3xl mt-2">{summary.vivaAvg != null ? `${summary.vivaAvg}%` : "—"}</p>
-          <p className="text-[11px] text-stone mt-1">{summary.completedVivas} completed</p>
-        </div>
-        <div className="card p-4">
-          <p className="text-xs text-stone">Topics Assessed</p>
-          <p className="font-label font-bold text-3xl mt-2">{topics.length}</p>
-          <p className="text-[11px] text-stone mt-1">From viva evaluations</p>
-        </div>
-      </div>
+      </AnimatedContent>
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-line pb-3">

@@ -3,6 +3,9 @@ import multer from "multer";
 import crypto from "crypto";
 import UserFile from "../models/userFile.js";
 import Topic from "../models/topic.js";
+import PermissionSection from "../models/permissionSection.js";
+import SectionGrant from "../models/sectionGrant.js";
+import ClassDocAssignment from "../models/classDocAssignment.js";
 import { uploadFileToS3, getFileDownloadUrl, deleteFileFromS3 } from "../services/s3Service.js";
 import ProcessingProgress from "../models/processingProgress.js";
 import { extractFirstPageText, deriveDynamicFileName } from "../services/namingService.js";
@@ -226,9 +229,17 @@ router.delete("/files/:id", async (req, res) => {
 
     console.log(`🗑️  [FILE DELETE] Deleting file: ${file.fileName} (ID: ${file._id})`);
     
-    // Also delete associated topics (works for both original and deduplicated entries)
-    const topicsDeleted = await Topic.deleteMany({ fileId: file._id });
-    console.log(`🗑️  [FILE DELETE] Deleted ${topicsDeleted.deletedCount} associated topics`);
+    // Also delete associated topics, sections, class assignments, and student grants
+    const fidStr = String(file._id);
+    const [topicsDeleted, sectionsDeleted, assignmentsDeleted, grantsDeleted] = await Promise.all([
+      Topic.deleteMany({ fileId: { $in: [file._id, fidStr] } }),
+      PermissionSection.deleteMany({ fileId: fidStr }),
+      ClassDocAssignment.deleteMany({ fileId: fidStr }),
+      SectionGrant.deleteMany({ fileId: fidStr }),
+    ]);
+    console.log(
+      `🗑️  [FILE DELETE] Deleted ${topicsDeleted.deletedCount} topics, ${sectionsDeleted.deletedCount} sections, ${assignmentsDeleted.deletedCount} class assignments, ${grantsDeleted.deletedCount} grants`
+    );
     
     // Only delete from S3 if this is the original file
     // (deduplicated files share the same S3 key with the original)

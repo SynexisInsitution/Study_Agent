@@ -13,6 +13,9 @@ import { DocStatus } from "@/components/teacher/DocsLibrary";
 import { useServerPage } from "@/components/ui/Pager";
 import ClassSectionMatrix from "@/components/teacher/ClassSectionMatrix";
 import { usePolling } from "@/lib/usePolling";
+import Dropdown from "@/components/ui/Dropdown";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
+import AnimatedContent from "@/components/reactbits/AnimatedContent";
 
 type Mode = "assign" | "full" | "see";
 type Section = { _id: string; title: string; pageStart: number; pageEnd: number; parseStatus: string; parseProgress?: number; topicCount?: number; topics: { title: string; summary: string; subtopics: string[] }[] };
@@ -38,8 +41,36 @@ export default function DocPage() {
 
   // Give / take away one section for one class (the class keeps its other sections)
   const [toggling, setToggling] = useState("");
+  const [targetCls, setTargetCls] = useState("");
   const [secTab, setSecTab] = useUrlState<string>("sections", "");
   const [accTab, setAccTab] = useUrlState<string>("access", "all"); // Student access: "all", "direct" or a classroom id
+  useEffect(() => {
+    if (d?.classrooms?.length && !targetCls) {
+      setTargetCls(d.classrooms[0]._id);
+    }
+  }, [d?.classrooms, targetCls]);
+
+  const addSectionToClassroom = async (classId: string, sectionIds: string[]) => {
+    if (!classId || !sectionIds.length) return;
+    setToggling(`add:${classId}:${sectionIds[0]}`);
+    try {
+      const existing = d?.classes.find((c) => c._id === classId)?.sections || [];
+      const existingIds = new Set(existing.map((x) => x.sectionId));
+      const allSecs = secPaged.items || [];
+      const toAdd = sectionIds
+        .filter((sid) => !existingIds.has(sid))
+        .map((sid) => {
+          const sec = allSecs.find((x) => x._id === sid);
+          return { sectionId: sid, mode: (sec?.parseStatus === "parsed" ? "assign" : "see") as Mode };
+        });
+      await api.put(`/api/teacher/docs/${id}/classes/${classId}`, { sections: [...existing, ...toAdd] });
+      setSecTab(classId);
+      load();
+    } finally {
+      setToggling("");
+    }
+  };
+
   useEffect(() => {
     if (!d?.classes?.length) return;
     if (!secTab || secTab === "all" || !d.classes.some((c) => c._id === secTab)) {
@@ -139,20 +170,106 @@ export default function DocPage() {
         </>}
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
-          ["Sections", sectionTotal, <Layers key="l" size={15} />, parsing ? `${parsing} parsing…` : failed ? `${failed} failed` : `${parsed} ready`],
-          ["Topics", totalTopics, <FileText key="f" size={15} />, "extracted from sections"],
-          ["Classrooms", d.classes.length, <School key="s" size={15} />, `${d.classrooms.length - d.classes.filter((c) => !c.archived).length} more available`],
-          ["Students with access", d.doc.students, <Users key="u" size={15} />, "via classes & direct shares"],
-        ].map(([label, v, icon, hint]) => (
-          <div key={label as string} className="card p-4">
-            <div className="flex items-center justify-between text-stone"><span className="text-xs font-medium">{label as string}</span><span className="w-8 h-8 rounded-lg bg-rust/10 text-rust flex items-center justify-center">{icon as React.ReactNode}</span></div>
-            <p className="font-label font-bold text-[26px] leading-none mt-2">{v as number}</p>
-            <p className="text-[11px] text-stone mt-1.5">{hint as string}</p>
-          </div>
-        ))}
-      </div>
+      <AnimatedContent>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            {
+              label: "Sections",
+              v: sectionTotal,
+              icon: <Layers key="l" size={15} />,
+              hint: parsing ? `${parsing} parsing…` : failed ? `${failed} failed` : `${parsed} ready`,
+              onClick: () => setTab("Sections & topics"),
+              detail: (
+                <div className="space-y-1.5 text-xs">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-stone">Sections · {sectionTotal}</p>
+                  <div className="flex justify-between text-stone"><span>Ready (parsed)</span><b className="text-char">{parsed}</b></div>
+                  <div className="flex justify-between text-stone"><span>Unparsed</span><b className="text-char">{Math.max(0, sectionTotal - parsed - parsing - failed)}</b></div>
+                  {parsing > 0 && <div className="flex justify-between text-stone"><span>Parsing now</span><b className="text-rust">{parsing}</b></div>}
+                  <Link href={`/access/${id}?view=sections`} className="block pt-1.5 border-t border-line text-rust font-medium hover:underline">
+                    Open Manage sections →
+                  </Link>
+                </div>
+              ),
+            },
+            {
+              label: "Topics",
+              v: totalTopics,
+              icon: <FileText key="f" size={15} />,
+              hint: "extracted from sections",
+              onClick: () => setTab("Sections & topics"),
+              detail: (
+                <div className="space-y-1.5 text-xs">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-stone">Topics · {totalTopics}</p>
+                  <div className="flex justify-between text-stone"><span>From sections</span><b className="text-char">{d.sectionStats.topics}</b></div>
+                  <div className="flex justify-between text-stone"><span>Whole-doc</span><b className="text-char">{d.legacyTopics.length}</b></div>
+                  <p className="pt-1 border-t border-line text-[11px] text-stone">Click card to view Sections &amp; topics →</p>
+                </div>
+              ),
+            },
+            {
+              label: "Classrooms",
+              v: d.classes.length,
+              icon: <School key="s" size={15} />,
+              hint: `${d.classrooms.length - d.classes.filter((c) => !c.archived).length} more available`,
+              onClick: () => setTab("Assigned classrooms"),
+              detail: (
+                <div className="space-y-1.5 text-xs">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-stone">Assigned · {d.classes.length}</p>
+                  {d.classes.length ? (
+                    <ul className="space-y-1">
+                      {d.classes.map((c) => (
+                        <li key={c._id}>
+                          <Link href={`/teacher/classrooms/${c._id}`} className="flex items-center justify-between rounded-lg px-2 py-1 -mx-1 hover:bg-line/40">
+                            <span className="font-medium text-char truncate">{c.name}</span>
+                            <span className="text-[11px] text-stone shrink-0 ml-2">{c.sections.length} sec · {c.students} st</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-stone">No classrooms assigned yet.</p>
+                  )}
+                </div>
+              ),
+            },
+            {
+              label: "Students with access",
+              v: d.doc.students,
+              icon: <Users key="u" size={15} />,
+              hint: "via classes & direct shares",
+              onClick: () => setTab("Student access"),
+              detail: (
+                <div className="space-y-1.5 text-xs">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-stone">Access · {d.doc.students} students</p>
+                  <div className="flex justify-between text-stone"><span>Active grants</span><b className="text-char">{d.accessCount}</b></div>
+                  <div className="flex justify-between text-stone"><span>Assigned classes</span><b className="text-char">{d.classes.length}</b></div>
+                  <p className="pt-1 border-t border-line text-[11px] text-stone">Click card to inspect Student access →</p>
+                </div>
+              ),
+            },
+          ].map((k) => (
+            <div key={k.label} className="relative group/kpi min-w-0">
+              <button type="button" onClick={k.onClick} className="w-full text-left block group cursor-pointer">
+                <SpotlightCard variant="surface" className="p-4 flex flex-col gap-2 transition-transform duration-200 group-hover:-translate-y-0.5">
+                  <div className="flex items-center justify-between text-stone">
+                    <span className="text-xs font-medium truncate group-hover:text-rust transition-colors">
+                      {k.label} <span className="opacity-0 group-hover:opacity-100 transition-opacity">→</span>
+                    </span>
+                    <span className="w-8 h-8 rounded-xl border border-line bg-paper text-rust flex items-center justify-center shrink-0">{k.icon}</span>
+                  </div>
+                  <p className="font-semibold text-[26px] leading-none tracking-tight tabular-nums text-char mt-1">{k.v}</p>
+                  <p className="text-[11px] text-stone truncate">{k.hint}</p>
+                </SpotlightCard>
+              </button>
+              <div role="tooltip" className="invisible opacity-0 group-hover/kpi:visible group-hover/kpi:opacity-100 transition-all duration-150 absolute left-0 top-full z-30 pt-1.5 w-64">
+                <div className="rounded-2xl border border-line bg-paper-2 p-3 shadow-[0_18px_40px_rgba(9,9,11,0.14)]">
+                  {k.detail}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </AnimatedContent>
 
       <div role="tablist" className="flex gap-1 border-b border-line overflow-x-auto">
         {TABS.map((t) => (
@@ -166,10 +283,50 @@ export default function DocPage() {
       {tab === "Sections & topics" && (
         <div className="space-y-3">
           {dialog}
-          <div className="flex items-center gap-3">
-            <DocStatus d={{ sections: sectionTotal, parsed, parsing, failed }} />
-            <span className="text-xs text-stone">{totalTopics} topics extracted</span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <DocStatus d={{ sections: sectionTotal, parsed, parsing, failed }} />
+              <span className="text-xs text-stone">{totalTopics} topics extracted</span>
+            </div>
+            <Link
+              href={`/access/${id}?view=sections${secTab ? `&class=${secTab}` : ""}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-paper-2 px-3 py-1.5 text-xs font-medium text-char hover:border-rust hover:text-rust transition-colors"
+            >
+              <Settings2 size={13} /> Import / manage sections →
+            </Link>
           </div>
+          {d.classes.length === 0 && d.classrooms.length > 0 && sectionTotal > 0 && (
+            <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-char">Assign master sections directly to a classroom</p>
+                <p className="text-xs text-stone">Pick a classroom and add individual sections below, or import all {secPaged.items?.length || sectionTotal} visible sections at once.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Dropdown
+                  value={targetCls}
+                  onChange={setTargetCls}
+                  label="Select classroom"
+                  align="right"
+                  className="w-48"
+                  options={d.classrooms.map((c) => ({
+                    value: c._id,
+                    label: c.name,
+                    sub: `${c.students} students`,
+                    icon: <School size={13} />,
+                  }))}
+                />
+                <button
+                  type="button"
+                  disabled={!targetCls || !!toggling || !(secPaged.items || []).length}
+                  onClick={() => addSectionToClassroom(targetCls, (secPaged.items || []).map((s) => s._id))}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rust text-paper-2 px-3.5 py-2 text-xs font-medium hover:bg-rust-dark transition-colors disabled:opacity-40 cursor-pointer"
+                >
+                  {toggling.startsWith("add:") ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+                  Import all to class
+                </button>
+              </div>
+            </div>
+          )}
           {d.classes.length > 0 && (
             <div className="flex flex-wrap gap-1 border-b border-line">
               {d.classes.map((c) => (
@@ -180,14 +337,15 @@ export default function DocPage() {
               ))}
             </div>
           )}
-          {secTab !== "all" && !d.classes.find((c) => c._id === secTab)?.sections.length && (
-            <p className="text-sm text-stone">This classroom has no sections of this doc yet. Add them from <b className="text-char">Manage sections</b>.</p>
+          {d.classes.length > 0 && secTab && !d.classes.find((c) => c._id === secTab)?.sections.length && (
+            <p className="text-sm text-stone">This classroom has no sections of this doc yet. Click <b className="text-char">Import / manage sections</b> above to add them.</p>
           )}
           {(secPaged.items || []).map((s) => {
             const usedBy = d.classes.filter((c) => c.sections.some((x) => x.sectionId === s._id));
             return (
-              <details key={s._id} className="card group">
-                <summary className="list-none cursor-pointer p-4 flex flex-wrap items-center gap-3">
+              <SpotlightCard key={s._id} variant="surface">
+                <details className="group">
+                  <summary className="list-none cursor-pointer p-4 flex flex-wrap items-center gap-3">
                   <ChevronRight size={15} className="text-stone group-open:rotate-90 transition-transform" />
                   {secTab === "all"
                     ? <span className="font-medium flex-1 min-w-0 truncate">{s.title}</span>
@@ -207,7 +365,16 @@ export default function DocPage() {
                         </button>
                       );
                     })}
-                    {!d.classes.length && <span className="text-[11px] text-stone">Assign the doc to a classroom first</span>}
+                    {!d.classes.length && (targetCls ? (
+                      <button
+                        type="button"
+                        disabled={!!toggling}
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); addSectionToClassroom(targetCls, [s._id]); }}
+                        className="text-[11px] rounded-full border border-line px-2.5 py-0.5 inline-flex items-center gap-1 text-char hover:border-rust hover:text-rust cursor-pointer transition-colors disabled:opacity-50"
+                      >
+                        <Plus size={10} /> Add to {d.classrooms.find((c) => c._id === targetCls)?.name || "class"}
+                      </button>
+                    ) : <span className="text-[11px] text-stone">Create a classroom first</span>)}
                   </span>
                 </summary>
                 {s.topics.length > 0 ? (
@@ -220,8 +387,9 @@ export default function DocPage() {
                       </li>
                     ))}
                   </ul>
-                ) : <p className="px-5 pb-4 text-xs text-stone">{s.parseStatus === "parsed" ? "No topics found in this section." : "Topics appear once parsing finishes."}</p>}
-              </details>
+                  ) : <p className="px-5 pb-4 text-xs text-stone">{s.parseStatus === "parsed" ? "No topics found in this section." : "Topics appear once parsing finishes."}</p>}
+                </details>
+              </SpotlightCard>
             );
           })}
           {secPaged.pager}

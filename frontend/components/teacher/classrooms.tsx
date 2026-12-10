@@ -77,8 +77,8 @@ export function PageHeader({ crumbs, title, sub, actions }: {
             </span>
           ))}
         </nav>
-        <h1 className="font-label font-bold text-2xl tracking-tight mt-1.5 truncate">{title}</h1>
-        {sub && <p className="text-stone mt-1">{sub}</p>}
+        <h1 className="font-sans font-semibold text-2xl sm:text-[26px] tracking-tight text-char mt-1.5 truncate">{title}</h1>
+        {sub && <p className="text-sm text-stone mt-1">{sub}</p>}
       </div>
       {actions && <div className="flex gap-2 shrink-0">{actions}</div>}
     </header>
@@ -86,8 +86,8 @@ export function PageHeader({ crumbs, title, sub, actions }: {
 }
 
 export const btn = {
-  primary: "font-label rounded-lg inline-flex items-center gap-2 bg-rust text-paper-2 px-4 py-2.5 text-sm hover:bg-rust-dark transition-colors disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed",
-  ghost: "font-label inline-flex items-center gap-2 card px-4 py-2.5 text-sm hover:border-rust hover:text-rust transition-colors cursor-pointer disabled:opacity-40",
+  primary: "rounded-xl inline-flex items-center gap-2 bg-rust text-paper-2 px-4 py-2 text-sm font-medium hover:bg-rust-dark transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed active:scale-[0.985]",
+  ghost: "rounded-xl inline-flex items-center gap-2 border border-line bg-paper-2 text-char px-4 py-2 text-sm font-medium hover:border-char/30 transition-all cursor-pointer disabled:opacity-40 active:scale-[0.985]",
   danger: "font-label rounded-lg inline-flex items-center gap-2 border border-rust/50 text-rust px-4 py-2.5 text-sm hover:bg-rust hover:text-paper-2 transition-colors cursor-pointer disabled:opacity-40",
 };
 

@@ -9,6 +9,8 @@ import { useServerPage } from "@/components/ui/Pager";
 import AssignedBatches from "@/components/teacher/AssignedBatches";
 import { classroomApi, type ClassroomSummary, PageHeader, Empty, btn, input, errMsg, CLASSROOMS_CHANGED, notifyClassroomsChanged } from "@/components/teacher/classrooms";
 import { useTeacherPolicy } from "@/lib/teacherPolicy";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
+import AnimatedContent from "@/components/reactbits/AnimatedContent";
 
 export default function ClassroomsPage() {
   const { can, independent } = useTeacherPolicy();
@@ -76,10 +78,11 @@ export default function ClassroomsPage() {
         </Empty>
       ) : (
         <>
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          {shown.map((c) => (
-            <Link key={c._id} href={`/teacher/classrooms/${c._id}`}
-              className="group card min-w-0 p-6 hover:border-rust transition-colors">
+        <AnimatedContent>
+          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {shown.map((c) => (
+              <Link key={c._id} href={`/teacher/classrooms/${c._id}`} className="block group min-w-0">
+                <SpotlightCard variant="surface" className="h-full p-6 transition-transform duration-200 group-hover:-translate-y-0.5">
               <div className="flex items-start justify-between gap-3 min-w-0">
                 <h2 className="font-semibold text-lg truncate group-hover:text-rust">{c.name}</h2>
                 <span className="flex items-center gap-1.5 shrink-0">
@@ -132,13 +135,15 @@ export default function ClassroomsPage() {
                   </>
                 ) : <span className="text-stone">No docs assigned</span>}
               </div>
-              <p className="font-label text-[11px] uppercase tracking-[0.15em] text-stone mt-5">
+              <p className="font-mono text-[11px] uppercase tracking-[0.15em] text-stone mt-5">
                 Updated {c.updatedAt ? new Date(c.updatedAt).toLocaleDateString() : "—"}
               </p>
-            </Link>
-          ))}
-          {shown.length === 0 && <p className="text-sm text-stone">No classroom matches “{q}”.</p>}
-        </div>
+                </SpotlightCard>
+              </Link>
+            ))}
+            {shown.length === 0 && <p className="text-sm text-stone">No classroom matches “{q}”.</p>}
+          </div>
+        </AnimatedContent>
         {paged.pager}
         </>
       )}
