@@ -662,7 +662,7 @@ export function PermissionsTab({
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setImportOpen(false)}>
             <div
-              className="w-full max-w-2xl rounded-2xl border border-line bg-paper-2 shadow-xl flex flex-col max-h-[85vh] animate-[popIn_.18s_ease-out]"
+              className="modal-panel w-full max-w-2xl rounded-2xl border border-line bg-paper-2 shadow-xl flex flex-col max-h-[85vh] animate-[popIn_.18s_ease-out]"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">

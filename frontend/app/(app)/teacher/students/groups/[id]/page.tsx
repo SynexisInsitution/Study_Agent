@@ -304,7 +304,7 @@ export default function GroupDetailPage() {
 
       {addOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setAddOpen(false)}>
-          <div className="card w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="card modal-panel w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-xl" onClick={(e) => e.stopPropagation()}>
             <header className="px-6 py-4 border-b border-line flex items-center justify-between">
               <h3 className="font-semibold flex items-center gap-2"><UserPlus size={16} className="text-rust" /> Add students to {g.name}</h3>
               <button type="button" onClick={() => setAddOpen(false)} className="text-stone hover:text-char p-1 cursor-pointer" aria-label="Close">

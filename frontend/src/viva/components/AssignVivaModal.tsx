@@ -57,7 +57,7 @@ export function AssignVivaModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-char/40 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="w-full max-w-lg bg-paper-2 border border-line rounded-2xl p-6 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-panel w-full max-w-lg bg-paper-2 border border-line rounded-2xl p-6 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-5">
           <h3 className="text-lg font-bold text-char">{editing ? "Edit viva" : "Assign a voice viva"}</h3>
           <button onClick={onClose} className="text-stone hover:text-char"><X size={20} /></button>

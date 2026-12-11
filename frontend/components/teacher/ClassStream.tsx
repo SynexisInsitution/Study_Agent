@@ -305,7 +305,7 @@ function EventForm({ classId, day, onClose, onDone }: { classId: string; day: Da
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[10vh] bg-char/40 backdrop-blur-[1px]"
       onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="new-event-title" className="card w-full max-w-lg shadow-[0_24px_60px_rgba(28,26,23,0.25)] animate-[popIn_.15s_ease]">
+      <div role="dialog" aria-modal="true" aria-labelledby="new-event-title" className="card modal-panel w-full max-w-lg shadow-[0_24px_60px_rgba(28,26,23,0.25)] animate-[popIn_.15s_ease]">
         <header className="px-6 py-4 border-b border-line flex items-center gap-3">
           <span className="w-10 h-10 rounded-lg bg-[#3b6ea5]/10 text-[#3b6ea5] flex items-center justify-center"><CalendarDays size={18} /></span>
           <div className="flex-1 min-w-0">

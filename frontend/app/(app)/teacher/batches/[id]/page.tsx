@@ -268,8 +268,8 @@ function StudentAcross({ batchId, email, onClose }: { batchId: string; email: st
 
   return (
     <div className="fixed inset-0 z-50 bg-char/40 flex justify-end" onClick={onClose}>
-      <div className="w-full max-w-2xl h-full bg-paper-2 overflow-y-auto shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 bg-paper-2 border-b border-line px-6 py-4 flex items-start justify-between gap-3">
+      <div className="modal-panel w-full max-w-2xl h-full bg-paper-2 overflow-y-auto shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 modal-panel bg-paper-2 border-b border-line px-6 py-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-label text-[11px] uppercase tracking-[0.18em] text-[#2f6f6a]">Across all subjects</p>
             <h2 className="font-label font-bold text-xl truncate">{d?.student.name || email.split("@")[0]}</h2>

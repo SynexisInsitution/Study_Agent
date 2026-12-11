@@ -630,7 +630,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
           className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
           onClick={() => !deletingChat && setDeleteChatTarget(null)}
         >
-          <div className="card w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="card modal-panel w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0">
@@ -679,7 +679,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
           className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
           onClick={() => !deletingDoc && setDeleteDocTarget(null)}
         >
-          <div className="card w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="card modal-panel w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0">

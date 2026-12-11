@@ -239,8 +239,16 @@ body {
   color-scheme: dark;
 }
 
+/* Solid surfaces for popovers & modals (suggested by Claude): .card / bg-paper-2 are translucent glass,
+   so any modal panel must carry .modal-panel to stop the page bleeding through. */
 [role="listbox"],
 [role="menu"],
+[role="dialog"],
+[role="alertdialog"],
+[aria-modal="true"],
+.fixed.inset-0 > .card,
+.fixed.inset-0 > .bg-paper-2,
+.modal-panel,
 .popover-solid {
   background: #ffffff !important;
   background-color: #ffffff !important;
@@ -249,6 +257,12 @@ body {
 }
 [data-theme="dark"] [role="listbox"],
 [data-theme="dark"] [role="menu"],
+[data-theme="dark"] [role="dialog"],
+[data-theme="dark"] [role="alertdialog"],
+[data-theme="dark"] [aria-modal="true"],
+[data-theme="dark"] .fixed.inset-0 > .card,
+[data-theme="dark"] .fixed.inset-0 > .bg-paper-2,
+[data-theme="dark"] .modal-panel,
 [data-theme="dark"] .popover-solid {
   background: #111116 !important;
   background-color: #111116 !important;

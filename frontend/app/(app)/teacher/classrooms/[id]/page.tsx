@@ -401,7 +401,7 @@ function GroupsModal({ c, reload }: { c: Classroom; reload: () => void }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[10vh] bg-char/40 animate-[fadeIn_.15s_ease]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-      <div className="relative w-full max-w-lg animate-[popIn_.18s_ease]">
+      <div className="modal-panel relative w-full max-w-lg rounded-2xl animate-[popIn_.18s_ease]">
         <button onClick={() => setOpen(false)} aria-label="Close" className="absolute right-4 top-4 z-10 p-1.5 rounded-lg text-stone hover:bg-paper cursor-pointer">✕</button>
         <GroupsCard c={c} reload={reload} />
       </div>
@@ -529,7 +529,7 @@ function Docs({ classId, all, direct, size, reload }: { classId: string; all: Te
     <div className="space-y-4">
       {open && (
         <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[10vh] bg-char/40 animate-[fadeIn_.15s_ease]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <div className="card w-full max-w-lg p-5 space-y-3 animate-[popIn_.18s_ease]">
+          <div className="card modal-panel w-full max-w-lg p-5 space-y-3 animate-[popIn_.18s_ease]">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="font-semibold flex items-center gap-2"><FileText size={16} className="text-rust" /> Add docs to this class</h3>

@@ -248,7 +248,7 @@ export default function StudentChatHomePage() {
           className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
           onClick={() => setNewChatOpen(false)}
         >
-          <div className="card w-full max-w-md p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="card modal-panel w-full max-w-md p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 {pickedBook && (
@@ -357,7 +357,7 @@ export default function StudentChatHomePage() {
           className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
           onClick={() => !deleting && setDeleteTarget(null)}
         >
-          <div className="card w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="card modal-panel w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0">

@@ -162,7 +162,7 @@ export function Modal({ open, title, onClose, children, wide }: { open: boolean;
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-[fadeIn_.15s_ease-out]" onClick={onClose}>
-      <div className={cx("rounded-2xl border border-line bg-paper-2 w-full max-h-[90vh] overflow-visible shadow-2xl animate-[popIn_.16s_ease-out]", wide ? "max-w-3xl" : "max-w-lg")} onClick={(e) => e.stopPropagation()}>
+      <div className={cx("modal-panel rounded-2xl border border-line bg-paper-2 w-full max-h-[90vh] overflow-visible shadow-2xl animate-[popIn_.16s_ease-out]", wide ? "max-w-3xl" : "max-w-lg")} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <h2 className="font-label font-bold">{title}</h2>
           <button onClick={onClose} className="text-stone hover:text-char cursor-pointer"><X className="size-4" /></button>

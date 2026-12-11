@@ -114,7 +114,7 @@ export function BulkAssignModal({
 
   return (
     <div className="fixed inset-0 bg-char/40 z-50 flex items-center justify-center p-4">
-      <div className="bg-paper border border-line rounded-xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl">
+      <div className="modal-panel bg-paper border border-line rounded-xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl">
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <h3 className="text-lg font-semibold text-char flex items-center gap-2">
             {mode === "group" ? <Users size={18} className="text-[#6b5ca5]" /> : <FileSpreadsheet size={18} className="text-[#2f6f6a]" />}

@@ -203,7 +203,7 @@ function EditHomework({ h, onClose, onSaved }: { h: HWData["homework"]; onClose:
   const label = "block text-xs font-medium text-stone mb-1.5";
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[10vh] bg-char/40 animate-[fadeIn_.15s_ease]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="card w-full max-w-lg p-5 space-y-4 animate-[popIn_.18s_ease]">
+      <div className="card modal-panel w-full max-w-lg p-5 space-y-4 animate-[popIn_.18s_ease]">
         <div className="flex items-center justify-between"><h2 className="font-semibold">Edit assignment</h2><button onClick={onClose} className="p-1.5 rounded-lg text-stone hover:bg-paper cursor-pointer"><X size={16} /></button></div>
         <label className="block"><span className={label}>Name</span><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} className={input} /></label>
         <div className="grid grid-cols-2 gap-3">

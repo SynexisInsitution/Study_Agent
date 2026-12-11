@@ -24,7 +24,7 @@ export default function CreateHomeworkModal() {
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
   const [questions, setQuestions] = useState<string[]>([""]);
-  const [docs, setDocs] = useState<{ _id: string; fileName: string }[]>([]);
+  const [docs, setDocs] = useState<{ _id: string; fileName: string; classes?: { _id: string; name: string }[] }[]>([]);
   const [fileId, setFileId] = useState("");
   const [maxMarks, setMaxMarks] = useState(10);
   const [answerMode, setAnswerMode] = useState<"file" | "per_question">("file"); // one PDF vs answer each question
@@ -89,6 +89,26 @@ export default function CreateHomeworkModal() {
     return () => window.removeEventListener("keydown", k);
   }, [open, busy]);
 
+  const selectedDoc = useMemo(() => docs.find((d) => d._id === fileId) || null, [docs, fileId]);
+  const eligibleClasses = useMemo(() => {
+    if (!classes) return null;
+    if (!fileId || !selectedDoc?.classes) return classes;
+    const allowed = new Set(selectedDoc.classes.map((x) => x._id));
+    return classes.filter((c) => allowed.has(c._id));
+  }, [classes, fileId, selectedDoc]);
+  useEffect(() => {
+    if (fixedClass || !fileId || !selectedDoc?.classes) return;
+    const allowed = new Set(selectedDoc.classes.map((x) => x._id));
+    setTargets((prev) => {
+      const next: Record<string, Target> = {};
+      let changed = false;
+      for (const [k, v] of Object.entries(prev)) {
+        if (allowed.has(k)) next[k] = v;
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [fixedClass, fileId, selectedDoc]);
   const groupIds = useMemo(() => fixedClass ? [fixedClass] : Object.entries(targets).flatMap(([cid, t]) => (t.all ? [cid] : [...t.groups])), [targets, fixedClass]);
   if (!open) return null;
 
@@ -111,7 +131,7 @@ export default function CreateHomeworkModal() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[5vh] bg-char/40 animate-[fadeIn_.15s_ease]" onMouseDown={(e) => e.target === e.currentTarget && !busy && setOpen(false)}>
-      <div className="card w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-[popIn_.18s_ease]">
+      <div role="dialog" aria-modal="true" className="card modal-panel w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-[popIn_.18s_ease]">
         <header className="px-6 py-4 border-b border-line flex items-start gap-3">
           <span className="w-9 h-9 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><FilePen size={17} /></span>
           <div className="flex-1">
@@ -268,12 +288,16 @@ export default function CreateHomeworkModal() {
               <DateTimePicker value={dueAt} onChange={setDueAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} placeholder="No due date" /></label>
           </div>
 
-          {!fixedClass && (
+          {!fixedClass && fileId && (
             <div>
               <span className={label}>Assign to *</span>
-              {classes === null ? <Loader size={18} /> : !classes.length ? <p className="text-sm text-stone">No classrooms yet.</p> : (
+              {eligibleClasses === null ? <Loader size={18} /> : !eligibleClasses.length ? (
+                <p className="text-sm text-stone">
+                  {fileId ? "This doc isn't assigned to any classroom yet. Assign it to a classroom in Docs first." : "No classrooms yet."}
+                </p>
+              ) : (
                 <ul className="space-y-2">
-                  {classes.map((c) => {
+                  {eligibleClasses.map((c) => {
                     const t = targets[c._id]; const on = !!t; const ex = expanded === c._id;
                     return (
                       <li key={c._id} className={`rounded-xl border ${on ? "border-rust/60 bg-rust/[0.03]" : "border-line"}`}>

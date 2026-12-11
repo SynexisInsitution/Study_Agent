@@ -235,7 +235,7 @@ function NewEvent({ day, classes, defaultClass, onClose, onDone }: { day: Date; 
   const min = local(new Date());
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[8vh] bg-char/40" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="card w-full max-w-lg p-5 space-y-3">
+      <div className="card modal-panel w-full max-w-lg p-5 space-y-3">
         <div className="flex items-center justify-between"><h2 className="font-semibold flex items-center gap-2"><CalendarDays size={16} className="text-[#3b6ea5]" /> New event</h2><button onClick={onClose} className="p-1.5 text-stone hover:bg-paper cursor-pointer"><X size={16} /></button></div>
         <div className="block"><span className={label}>Classroom *</span>
           <Dropdown

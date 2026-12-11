@@ -78,7 +78,7 @@ export function useConfirm() {
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       <button aria-label="Close" onClick={() => close(false)} className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-[fadeIn_.15s_ease-out] cursor-default" />
       <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg"
-        className={`relative w-full ${opts.alt ? "max-w-lg" : "max-w-md"} card shadow-[0_24px_60px_rgba(28,26,23,0.25)] animate-[popIn_.18s_ease-out]`}>
+        className={`relative w-full ${opts.alt ? "max-w-lg" : "max-w-md"} card modal-panel shadow-[0_24px_60px_rgba(28,26,23,0.25)] animate-[popIn_.18s_ease-out]`}>
         <button onClick={() => close(false)} aria-label="Close" className="absolute top-3 right-3 w-8 h-8 rounded-lg flex items-center justify-center text-stone hover:bg-paper hover:text-char cursor-pointer">
           <X size={16} />
         </button>

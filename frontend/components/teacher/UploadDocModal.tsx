@@ -78,7 +78,7 @@ export default function UploadDocModal() {
   const busy = progress != null;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[8vh] bg-char/40 animate-[fadeIn_.15s_ease]" onMouseDown={(e) => e.target === e.currentTarget && !busy && setOpen(false)}>
-      <div className="card w-full max-w-lg max-h-[84vh] flex flex-col overflow-hidden animate-[popIn_.18s_ease]">
+      <div className="card modal-panel w-full max-w-lg max-h-[84vh] flex flex-col overflow-hidden animate-[popIn_.18s_ease]">
         <header className="px-5 py-4 border-b border-line flex items-start gap-3">
           <span className="w-9 h-9 rounded-xl bg-rust/10 text-rust flex items-center justify-center shrink-0"><UploadCloud size={17} /></span>
           <div className="flex-1">

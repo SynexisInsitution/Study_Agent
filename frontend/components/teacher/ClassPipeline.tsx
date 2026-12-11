@@ -137,7 +137,7 @@ export function PromoteModal({ classId, className, pipeline, students, criteria,
 
   return (
     <div className="fixed inset-0 z-50 bg-char/40 flex items-center justify-center p-4 print:hidden" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Promote students" className="card bg-paper-2 w-full max-w-md p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Promote students" className="card modal-panel w-full max-w-md p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="font-label font-bold text-lg inline-flex items-center gap-2"><Trophy size={18} className="text-[#8a6417]" /> Promote {students.length} student{students.length === 1 ? "" : "s"}</h3>
@@ -223,7 +223,7 @@ export function DemoteModal({ classId, round, students, onClose, onDone }: {
 
   return (
     <div className="fixed inset-0 z-50 bg-char/40 flex items-center justify-center p-4 print:hidden" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Demote students" className="card bg-paper-2 w-full max-w-md p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Demote students" className="card modal-panel w-full max-w-md p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="font-label font-bold text-lg inline-flex items-center gap-2"><Undo2 size={18} className="text-rust" /> Demote {students.length} student{students.length === 1 ? "" : "s"}</h3>

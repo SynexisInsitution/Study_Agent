@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 
 export type DropdownOption<T extends string = string> = {
@@ -31,32 +32,47 @@ export default function Dropdown<T extends string = string>({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [openUp, setOpenUp] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Suggested by Claude: the menu is portalled + position:fixed so modal/card overflow can't clip it
+  // and it always sits above modals (z-[1000] > modal z-50 / confirm z-[100]).
+  const [pos, setPos] = useState<React.CSSProperties>({});
+
+  const place = () => {
+    if (!ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const up = spaceBelow < 220 && rect.top > spaceBelow;
+    setPos({
+      position: "fixed",
+      minWidth: rect.width,
+      ...(align === "right" ? { right: window.innerWidth - rect.right } : { left: rect.left }),
+      ...(up ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+    });
+  };
 
   const toggle = () => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next && ref.current) {
-        const rect = ref.current.getBoundingClientRect();
-        const spaceBelow = window.innerHeight - rect.bottom;
-        setOpenUp(spaceBelow < 220 && rect.top > spaceBelow);
-      }
-      return next;
-    });
+    if (!open) place();
+    setOpen((prev) => !prev);
   };
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || menuRef.current?.contains(t)) return;
+      setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
     return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
@@ -91,10 +107,12 @@ export default function Dropdown<T extends string = string>({
         />
       </button>
 
-      {open && (
+      {open && createPortal(
         <div
+          ref={menuRef}
           role="listbox"
-          className={`absolute ${align === "right" ? "right-0" : "left-0"} ${openUp ? "bottom-full mb-1.5" : "top-full mt-1.5"} min-w-full w-56 max-h-64 overflow-y-auto z-[70] rounded-xl border border-line popover-solid p-1.5 shadow-[0_18px_40px_rgba(9,9,11,0.18)] animate-[popIn_.16s_ease-out]`}
+          style={pos}
+          className={`w-56 max-h-64 overflow-y-auto z-[1000] rounded-xl border border-line popover-solid p-1.5 shadow-[0_18px_40px_rgba(9,9,11,0.18)] animate-[popIn_.16s_ease-out]`}
         >
           {options.map((opt) => {
             const on = opt.value === value;
@@ -123,7 +141,8 @@ export default function Dropdown<T extends string = string>({
               </button>
             );
           })}
-        </div>
+        </div>,
+        (ref.current?.closest(".app-surface") as HTMLElement | null) ?? document.body
       )}
     </div>
   );
