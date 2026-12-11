@@ -347,11 +347,33 @@ export async function batchEmails(req, id) {
   return { batch, people };
 }
 
+// Suggested by Claude: the institution viva scope of ONE class — only docs and vivas of its subject
+// classrooms (archived ones too, so results follow the subject when its teacher changes).
+// A student's Personal vivas, another teacher's personal vivas or another institution's never count.
+export async function classVivaScope(batch) {
+  const iid = batch.institutionId
+    ? String(batch.institutionId)
+    : String((await Batch.findById(batch._id).select("institutionId").lean())?.institutionId || "");
+  const none = { filter: null, subjectOfAssignment: new Map() };
+  if (!iid) return none;
+  const rooms = await StudentGroup.find({ batchId: String(batch._id), kind: { $ne: "group" }, workspaceId: iid }).select("_id subjectId").lean();
+  if (!rooms.length) return none;
+  const roomIds = rooms.map((r) => String(r._id));
+  const subjectOfRoom = new Map(rooms.map((r) => [String(r._id), r.subjectId ? String(r.subjectId) : null]));
+  const docIds = [...new Set((await ClassDocAssignment.find({ groupId: { $in: roomIds } }).select("fileId").lean()).map((a) => a.fileId).filter(isId))];
+  const instDocs = docIds.length ? (await UserFile.find({ _id: { $in: docIds }, workspaceId: iid }).select("_id").lean()).map((f) => String(f._id)) : [];
+  const vivas = await VivaAssignment.find({ workspaceId: iid, $or: [{ groupIds: { $in: roomIds } }, ...(instDocs.length ? [{ fileId: { $in: instDocs } }] : [])] }).select("_id groupIds").lean();
+  const subjectOfAssignment = new Map(vivas.map((v) => [String(v._id), (v.groupIds || []).map((g) => subjectOfRoom.get(String(g))).find(Boolean) || null]));
+  const or = [...(instDocs.length ? [{ fileId: { $in: instDocs } }] : []), ...(vivas.length ? [{ assignmentId: { $in: [...subjectOfAssignment.keys()] } }] : [])];
+  return { filter: or.length ? { $or: or } : null, subjectOfAssignment };
+}
+
 // Viva results for a batch's students (shared by admin and teacher views)
 export async function batchPerformance(info) {
   const emails = [...info.people.keys()];
-  const sessions = await EvaluationSession.find({ userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
-    .select("userEmail totalScore maxScore completedAt fileId report.weakTopics").sort({ completedAt: -1 }).limit(5000).lean();
+  const scope = await classVivaScope(info.batch); // Suggested by Claude: institution vivas of this class only
+  const sessions = emails.length && scope.filter ? await EvaluationSession.find({ ...scope.filter, userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
+    .select("userEmail totalScore maxScore completedAt fileId report.weakTopics").sort({ completedAt: -1 }).limit(5000).lean() : [];
   const files = await UserFile.find({ _id: { $in: [...new Set(sessions.map((s) => s.fileId))].filter(isId) } }).select("fileName").lean();
   const fileName = new Map(files.map((f) => [String(f._id), f.fileName]));
 
@@ -392,8 +414,9 @@ export async function batchPerformance(info) {
 export async function subjectBreakdown(batch, people, withSessions = false) {
   const subjects = batch.subjects || [];
   const emails = [...people.keys()];
-  const sessions = emails.length ? await EvaluationSession.find({ userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
-    .select("userEmail totalScore maxScore completedAt fileId report.weakTopics").sort({ completedAt: -1 }).limit(5000).lean() : [];
+  const scope = await classVivaScope(batch); // Suggested by Claude: institution vivas of this class only
+  const sessions = emails.length && scope.filter ? await EvaluationSession.find({ ...scope.filter, userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
+    .select("userEmail totalScore maxScore completedAt fileId assignmentId report.weakTopics").sort({ completedAt: -1 }).limit(5000).lean() : [];
   const fileIds = [...new Set(sessions.map((x) => String(x.fileId)))].filter(isId);
   const [subOf, files, tUsers, rooms] = await Promise.all([
     subjectOfFiles(batch, fileIds),
@@ -408,7 +431,8 @@ export async function subjectBreakdown(batch, people, withSessions = false) {
   const perStudent = new Map();
   const cell = new Map(); // email|sid → {sum,n}
   for (const x of sessions) {
-    const sid = subOf.get(String(x.fileId));
+    // Suggested by Claude: a viva's subject is the subject classroom it was assigned to; else the doc's subject
+    const sid = (x.assignmentId && scope.subjectOfAssignment.get(String(x.assignmentId))) || subOf.get(String(x.fileId));
     if (!sid || !agg.has(sid)) continue;
     const pct = Math.round((x.totalScore / x.maxScore) * 100);
     const a = agg.get(sid); a.sum += pct; a.n++; a.students.add(x.userEmail);
@@ -431,7 +455,7 @@ export async function subjectBreakdown(batch, people, withSessions = false) {
       };
     }),
     sessions: withSessions ? sessions.map((x) => ({
-      _id: x._id, subjectId: subOf.get(String(x.fileId)) || null, doc: fName.get(String(x.fileId)) || "Viva",
+      _id: x._id, subjectId: (x.assignmentId && scope.subjectOfAssignment.get(String(x.assignmentId))) || subOf.get(String(x.fileId)) || null, doc: fName.get(String(x.fileId)) || "Viva",
       pct: Math.round((x.totalScore / x.maxScore) * 100), completedAt: x.completedAt, weakTopics: x.report?.weakTopics || [],
     })) : [],
   };

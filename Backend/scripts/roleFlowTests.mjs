@@ -4,7 +4,7 @@
  *   cd Backend && node scripts/roleFlowTests.mjs            # run all, then delete the test data
  *   node scripts/roleFlowTests.mjs --keep                    # keep the last QA institution to click through
  *   node scripts/roleFlowTests.mjs --only A,B                # run some sections
- *   TEST_API=http://localhost:4000/api node scripts/roleFlowTests.mjs
+ *   (test DB only — settings in Backend/.env.test, no dev server needed) node scripts/roleFlowTests.mjs
  *
  * Needs the backend running and the same .env (MONGODB_URI, JWT_SECRET).
  * Creates a separate "Synexis QA <tag>" institution with fake @synexis.test users, signs them in by
@@ -12,6 +12,7 @@
  * Cleanup only deletes rows tied to the QA institution id or the QA user ids.
  */
 import "dotenv/config";
+import { startTestApi, TEST_DB } from "./testDb.mjs"; // Suggested by Claude: test DB only
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -28,7 +29,7 @@ import {
   JoinRequest, BatchAnnouncement, TeacherCode, AdminAiChat, instOwner,
 } from "../models/adminConfig.js";
 
-let BASE = (process.env.TEST_API || "http://localhost:4000/api").replace(/\/$/, "");
+let BASE = ""; // Suggested by Claude: set by startTestApi() (own API on the test DB)
 const KEEP = process.argv.includes("--keep");
 const onlyArg = process.argv.find((a, i) => process.argv[i - 1] === "--only");
 const ONLY = onlyArg ? new Set(onlyArg.toUpperCase().split(",")) : null;
@@ -410,7 +411,7 @@ async function sectionC() {
     checkTrue("T2's old CS201 classroom archived", await room(c, "T2", "CSE-A", "CS201", true));
     const nr = await room(c, "T3", "CSE-A", "CS201");
     check("T3 new CS201 roster", nr?.members?.length, 10);
-    watch("docs in T3's new CS201 classroom", await ClassDocAssignment.countDocuments({ groupId: String(nr?._id) }), `gap: doc stays in old classroom ${doc.room}`);
+    watch("docs in T3's new CS201 classroom", await ClassDocAssignment.countDocuments({ groupId: String(nr?._id) }), `by design: docs belong to the teacher who assigned them (old classroom ${doc.room}) — Suggested by Claude`);
   });
   await test("C20", "Subject deleted", async () => {
     const c = await freshAtB();
@@ -532,22 +533,10 @@ async function sectionD() {
 /* ---------------- main ---------------- */
 
 async function main() {
-  if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) throw new Error("MONGODB_URI and JWT_SECRET must be set (run from Backend/)");
-  // Try the given URL, then 127.0.0.1 (Node on Windows may resolve localhost to IPv6 ::1)
-  const tryPing = async (base) => {
-    try { await fetch(base.replace(/\/api$/, "") + "/", { signal: AbortSignal.timeout(5000) }); return null; }
-    catch (e) { return `${e.cause?.code || e.cause?.message || e.message}`; }
-  };
-  let why = await tryPing(BASE);
-  if (why && BASE.includes("localhost")) {
-    const alt = BASE.replace("localhost", "127.0.0.1");
-    const why2 = await tryPing(alt);
-    if (!why2) { console.log(`(localhost failed with ${why}; using ${alt})`); BASE = alt; why = null; }
-    else why = `${why}; 127.0.0.1: ${why2}`;
-  }
-  if (why) throw new Error(`Backend not reachable at ${BASE} (${why}). Is the server running in another terminal?`);
-  await mongoose.connect(process.env.MONGODB_URI);
-  console.log(`Synexis role-flow tests → ${BASE}\n`);
+  // Suggested by Claude: own API instance on the TEST database (never the dev server / real DB)
+  const testApi = await startTestApi();
+  BASE = testApi.base;
+  console.log(`Synexis role-flow tests → test DB "${TEST_DB}" (API ${BASE})\n`);
   try {
     if (!ONLY || ONLY.has("A") || ONLY.has("B")) await sectionAB();
     if (!ONLY || ONLY.has("C")) await sectionC();

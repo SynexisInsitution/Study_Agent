@@ -1,9 +1,17 @@
-# Role-flow results 2026-12-09T19:30:46.955Z
+# Role-flow results 2026-12-11T08:46:29.476Z
 
-22 pass · 0 fail · 0 error
+30 pass · 0 fail · 0 error
 
 | Case | Result | Details |
 | --- | --- | --- |
+| A01 Owner makes H the CSE HOD | pass |  |
+| A02 HOD creates class CSE-A (department locked) | pass |  |
+| A03 HOD adds courses; out-of-department teachers refused | pass |  |
+| A04 HOD picks F as Faculty Advisor | pass |  |
+| A05 FA adds a course for a department teacher | pass |  |
+| A06 FA adds a course they teach | pass |  |
+| A07 What an FA still can't do | pass |  |
+| A08 HOD has every FA power; edits keep cards and docs | pass |  |
 | B09 FA becomes HOD (still FA) | pass |  |
 | B10 HOD removed → clean drop back to FA | pass |  |
 | B11 HOD of one department, FA in another | pass | watch F opens CSE-A in Admin: 404 |

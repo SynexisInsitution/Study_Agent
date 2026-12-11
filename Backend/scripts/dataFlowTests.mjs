@@ -4,7 +4,7 @@
  *   cd Backend && node scripts/dataFlowTests.mjs              # run all 100, then delete the test data
  *   node scripts/dataFlowTests.mjs --keep                      # keep the QA institution afterwards
  *   node scripts/dataFlowTests.mjs --stop-on-fail              # stop at the first failing case
- *   TEST_API=http://127.0.0.1:4000/api node scripts/dataFlowTests.mjs
+ *   (test DB only — settings in Backend/.env.test, no dev server needed) node scripts/dataFlowTests.mjs
  *
  * How it works: one QA institution is built up through the real API, step by step. The script keeps its own
  * model of what exists (departments, teachers, students, groups, classes, courses, advisors, HODs) and, after
@@ -15,6 +15,7 @@
  * Output: console + scripts/dataFlowResults.{json,md}. Cleanup deletes only rows of the QA institution / QA users.
  */
 import "dotenv/config";
+import { startTestApi, TEST_DB } from "./testDb.mjs"; // Suggested by Claude: test DB only
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -30,7 +31,7 @@ import {
   JoinRequest, BatchAnnouncement, TeacherCode, AdminAiChat, instOwner,
 } from "../models/adminConfig.js";
 
-let BASE = (process.env.TEST_API || "http://localhost:4000/api").replace(/\/$/, "");
+let BASE = ""; // Suggested by Claude: set by startTestApi() (own API on the test DB)
 const KEEP = process.argv.includes("--keep");
 const STOP = process.argv.includes("--stop-on-fail");
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -553,13 +554,10 @@ async function cases() {
 /* ======================= main ======================= */
 
 async function main() {
-  if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) throw new Error("MONGODB_URI and JWT_SECRET must be set (run from Backend/)");
-  const tryPing = async (b) => { try { await fetch(b.replace(/\/api$/, "") + "/", { signal: AbortSignal.timeout(5000) }); return null; } catch (e) { return e.cause?.code || e.message; } };
-  let why = await tryPing(BASE);
-  if (why && BASE.includes("localhost")) { const alt = BASE.replace("localhost", "127.0.0.1"); if (!(await tryPing(alt))) { BASE = alt; why = null; } }
-  if (why) throw new Error(`Backend not reachable at ${BASE} (${why}). Is the server running in another terminal?`);
-  await mongoose.connect(process.env.MONGODB_URI);
-  console.log(`Synexis data-flow tests → ${BASE}\n`);
+  // Suggested by Claude: own API instance on the TEST database (never the dev server / real DB)
+  const testApi = await startTestApi();
+  BASE = testApi.base;
+  console.log(`Synexis data-flow tests → test DB "${TEST_DB}" (API ${BASE})\n`);
   try {
     await seed();
     await cases();

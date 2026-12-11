@@ -86,12 +86,34 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
         { userId: String(teacherB._id), email: teacherB.email, name: teacherB.name, joinedAt: new Date() },
       ],
     });
+    owner.institutionId = inst._id;
+    await owner.save();
 
     [owner, hodTeacher, teacherA, teacherB, student1, student2].forEach((u) =>
       invalidateWorkspaceCache(String(u._id))
     );
 
     return { owner, hodTeacher, teacherA, teacherB, student1, student2, inst, iid: String(inst._id) };
+  }
+
+  async function createClassWithSubjects(owner, iid, { subjects = [], ...body }) {
+    const res = await env.api("/admin/batches", {
+      method: "POST",
+      user: owner,
+      workspace: iid,
+      body,
+    });
+    assert.equal(res.status, 201);
+    const batchId = String(res.data.batch._id);
+    if (!subjects.length) return res.data.batch;
+    const patch = await env.api(`/admin/batches/${batchId}`, {
+      method: "PATCH",
+      user: owner,
+      workspace: iid,
+      body: { subjects },
+    });
+    assert.equal(patch.status, 200);
+    return patch.data.batch;
   }
 
   it("1. Department & HOD: creation, role sync, HOD-scoped overview, and department deletion cleanup", async () => {
@@ -194,32 +216,26 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
     const groupId = String(grpRes.data.group._id);
 
     // Create batch/class with 1 subject taught by teacherA linked to groupId
-    const batchRes = await env.api("/admin/batches", {
-      method: "POST",
-      user: owner,
-      workspace: iid,
-      body: {
-        name: "AIDS Sem 4",
-        code: "AIDS-S4",
-        departmentId: String(dept._id),
-        groupIds: [groupId],
-        subjects: [{ subject: "Machine Learning", subjectCode: "ML401", teacherId: String(teacherA._id) }],
-      },
+    const batch = await createClassWithSubjects(owner, iid, {
+      name: "AIDS Sem 4",
+      code: "AIDS-S4",
+      departmentId: String(dept._id),
+      groupIds: [groupId],
+      subjects: [{ subject: "Machine Learning", subjectCode: "ML401", teacherId: String(teacherA._id) }],
     });
-    assert.equal(batchRes.status, 201);
-    const batchId = String(batchRes.data.batch._id);
+    const batchId = String(batch._id);
 
     // Verify Teacher Overview reflects the new classroom + 1 student
     const tOv1 = await env.api("/teacher/overview", { user: teacherA, workspace: iid, headers: NO_CACHE });
     assert.equal(tOv1.status, 200);
     assert.equal(tOv1.data.classrooms.length, 1);
     assert.equal(tOv1.data.classrooms[0].students, 1);
-    assert.equal(tOv1.data.students.length, 1);
+    assert.equal(tOv1.data.kpis.students, 1);
 
     // Verify Student1 Overview sees the classroom
     const s1Ov1 = await env.api("/student/overview", { user: student1, workspace: iid, headers: NO_CACHE });
     assert.equal(s1Ov1.status, 200);
-    assert.equal(s1Ov1.data.classes.length, 1);
+    assert.equal(s1Ov1.data.classrooms.length, 1);
 
     // Add student2 to the group via PATCH /admin/groups/:id
     const patchGrp = await env.api(`/admin/groups/${groupId}`, {
@@ -234,7 +250,7 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
     const tOv2 = await env.api("/teacher/overview", { user: teacherA, workspace: iid, headers: NO_CACHE });
     assert.equal(tOv2.data.classrooms[0].students, 2);
     const s2Ov = await env.api("/student/overview", { user: student2, workspace: iid, headers: NO_CACHE });
-    assert.equal(s2Ov.data.classes.length, 1);
+    assert.equal(s2Ov.data.classrooms.length, 1);
 
     // Approve a pending JoinRequest for student3 -> adds to InstitutionStudent, group, dept, and classroom
     const jr = await JoinRequest.create({
@@ -271,7 +287,7 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
     const tOv4 = await env.api("/teacher/overview", { user: teacherA, workspace: iid, headers: NO_CACHE });
     assert.equal(tOv4.data.classrooms[0].students, 2);
     const s2OvAfter = await env.api("/student/overview", { user: student2, workspace: iid, headers: NO_CACHE });
-    assert.equal(s2OvAfter.data.classes.length, 0);
+    assert.equal(s2OvAfter.data.classrooms.length, 0);
 
     // Delete group -> pulls from Batch.groupIds and resyncs teacher classroom to 0 students
     const delGrp = await env.api(`/admin/groups/${groupId}`, {
@@ -296,20 +312,14 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
       members: [{ email: student1.email, name: student1.name }],
     });
 
-    const batchRes = await env.api("/admin/batches", {
-      method: "POST",
-      user: owner,
-      workspace: iid,
-      body: {
-        name: "CS-101",
-        advisorId: String(teacherA._id),
-        groupIds: [String(grp._id)],
-        subjects: [{ subject: "Algorithms", teacherId: String(teacherA._id) }],
-      },
+    const batch = await createClassWithSubjects(owner, iid, {
+      name: "CS-101",
+      advisorId: String(teacherA._id),
+      groupIds: [String(grp._id)],
+      subjects: [{ subject: "Algorithms", teacherId: String(teacherA._id) }],
     });
-    assert.equal(batchRes.status, 201);
-    const batchId = String(batchRes.data.batch._id);
-    const subjId = String(batchRes.data.batch.subjects[0]._id);
+    const batchId = String(batch._id);
+    const subjId = String(batch.subjects[0]._id);
 
     // teacherA is FA -> can access /admin/overview scoped to CS-101
     const faOv = await env.api("/admin/overview", { user: teacherA, workspace: iid });
@@ -367,17 +377,12 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
       status: "active",
     });
 
-    const batchRes = await env.api("/admin/batches", {
-      method: "POST",
-      user: owner,
-      workspace: iid,
-      body: {
-        name: "DSA Class",
-        groupIds: [String(grp._id)],
-        subjects: [{ subject: "Data Structures", teacherId: String(teacherA._id) }],
-      },
+    const batch = await createClassWithSubjects(owner, iid, {
+      name: "DSA Class",
+      groupIds: [String(grp._id)],
+      subjects: [{ subject: "Data Structures", teacherId: String(teacherA._id) }],
     });
-    const batchId = String(batchRes.data.batch._id);
+    const batchId = String(batch._id);
 
     // Find teacherA's synced classroom
     const classroom = await StudentGroup.findOne({ ownerId: String(teacherA._id), batchId, archived: { $ne: true } }).lean();
@@ -396,6 +401,7 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
     await ClassDocAssignment.create({
       groupId: classId,
       fileId: String(file._id),
+      teacherId: String(teacherA._id),
       assignedBy: String(teacherA._id),
     });
     const viva = await VivaAssignment.create({
@@ -471,14 +477,14 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
     assert.equal(sResults.data.vivas.length, 1);
     assert.equal(sResults.data.vivas[0].pct, 80);
 
-    // 3) Teacher Overview reflects viva score, completion=100%, engagement today > 0, and topics
+    // 3) Teacher Overview reflects viva score, completion=100%, daily engagement > 0, and topics
     const tOv = await env.api("/teacher/overview", { user: teacherA, workspace: iid, headers: NO_CACHE });
     assert.equal(tOv.status, 200);
     assert.equal(tOv.data.classrooms[0].avgScore, 80);
     assert.equal(tOv.data.classrooms[0].completion, 100);
-    assert.equal(tOv.data.students[0].vivas, 1);
-    assert.equal(tOv.data.students[0].avgScore, 80);
-    const todayEng = tOv.data.engagement[tOv.data.engagement.length - 1];
+    assert.equal(tOv.data.topStudents[0].vivas, 1);
+    assert.equal(tOv.data.topStudents[0].avgScore, 80);
+    const todayEng = tOv.data.daily[tOv.data.daily.length - 1];
     assert.equal(todayEng.vivas, 1);
 
     // 4) Admin Student Detail reflects viva & homework stats
@@ -497,34 +503,50 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
       workspace: iid,
     });
     assert.equal(aBatchPerf.status, 200);
-    assert.equal(aBatchPerf.data.kpis.vivaAvg, 80);
+    assert.equal(aBatchPerf.data.summary.avg, 80);
+    assert.equal(aBatchPerf.data.summary.vivas, 1);
   });
 
-  it("5. Known Sync Gaps Audit: verifies currently un-synced edge cases", async () => {
+  it("5. Fixed Sync Edge Cases: teacher batch removal, student rename, teacher dept change, and HOD scoped removal", async () => {
     const { owner, hodTeacher, teacherA, student1, iid } = await seedBaseInstitution();
 
     const dept1 = await Department.create({ institutionId: iid, name: "Dept 1", hodId: String(hodTeacher._id) });
     const dept2 = await Department.create({ institutionId: iid, name: "Dept 2" });
+    await Institution.updateOne(
+      { _id: iid, "teachers.userId": String(hodTeacher._id) },
+      { $set: { "teachers.$.departmentId": String(dept1._id) } }
+    );
     const grp = await StudentGroup.create({
       ownerId: instOwner(iid),
       kind: "group",
       name: "Gap-Group",
+      departmentId: String(dept1._id),
       members: [{ email: student1.email, name: "Old Name" }],
     });
-    await InstitutionStudent.create({ institutionId: iid, email: student1.email, name: "Old Name", status: "active" });
-
-    await env.api("/admin/batches", {
-      method: "POST",
-      user: owner,
-      workspace: iid,
-      body: {
-        name: "Gap Class",
-        groupIds: [String(grp._id)],
-        subjects: [{ subject: "Physics", teacherId: String(teacherA._id) }],
-      },
+    const grp2 = await StudentGroup.create({
+      ownerId: instOwner(iid),
+      kind: "group",
+      name: "Other-Dept-Group",
+      departmentId: String(dept2._id),
+      members: [{ email: student1.email, name: "Old Name" }],
+    });
+    await InstitutionStudent.create({
+      institutionId: iid,
+      email: student1.email,
+      name: "Old Name",
+      departmentId: String(dept1._id),
+      status: "active",
     });
 
-    // Gap A: PUT /admin/teachers/:userId/batches with [] removes teacherIds, but subjects[].teacherId stays set -> classroom stays active
+    await createClassWithSubjects(owner, iid, {
+      name: "Gap Class",
+      departmentId: String(dept1._id),
+      advisorId: String(teacherA._id),
+      groupIds: [String(grp._id)],
+      subjects: [{ subject: "Physics", teacherId: String(teacherA._id) }],
+    });
+
+    // Fix A: PUT /admin/teachers/:userId/batches with [] clears teacherIds, advisorId, subjects[].teacherId, archives classroom, and syncs FA role
     await env.api(`/admin/teachers/${teacherA._id}/batches`, {
       method: "PUT",
       user: owner,
@@ -532,9 +554,12 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
       body: { batchIds: [] },
     });
     const activeClassroomStillThere = await StudentGroup.findOne({ ownerId: String(teacherA._id), archived: { $ne: true } }).lean();
-    assert.ok(activeClassroomStillThere, "Gap A confirmed: subject.teacherId was not cleared so classroom remained active");
+    assert.equal(activeClassroomStillThere, null, "Classroom should be archived when teacher is removed from all batches");
+    const faRole = await AdminRole.findOne({ institutionId: iid, key: "faculty_advisor" }).lean();
+    const faMember = faRole ? await AdminMember.findOne({ institutionId: iid, userId: String(teacherA._id), roleId: faRole._id }).lean() : null;
+    assert.equal(faMember, null, "FA AdminMember should be cleared when advisorId is cleared");
 
-    // Gap B: PATCH /admin/students/:email updates InstitutionStudent.name, not StudentGroup.members[].name
+    // Fix B: PATCH /admin/students/:email updates InstitutionStudent.name AND StudentGroup.members[].name
     await env.api(`/admin/students/${encodeURIComponent(student1.email)}`, {
       method: "PATCH",
       user: owner,
@@ -542,9 +567,24 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
       body: { name: "New Name" },
     });
     const grpAfter = await StudentGroup.findById(grp._id).lean();
-    assert.equal(grpAfter.members[0].name, "Old Name", "Gap B confirmed: StudentGroup.members[].name stays stale");
+    assert.equal(grpAfter.members[0].name, "New Name", "StudentGroup.members[].name should sync with PATCH /admin/students/:email");
 
-    // Gap C: PATCH /admin/teachers/:userId/department does not clear previous Department.hodId
+    // Fix D: HOD removing student1 from Dept 1 pulls from Dept 1 group, but preserves InstitutionStudent since student1 is still in Dept 2 group
+    const hodRm = await env.api("/admin/students/remove", {
+      method: "POST",
+      user: hodTeacher,
+      workspace: iid,
+      body: { emails: [student1.email] },
+    });
+    assert.equal(hodRm.status, 200);
+    const grp1AfterRm = await StudentGroup.findById(grp._id).lean();
+    const grp2AfterRm = await StudentGroup.findById(grp2._id).lean();
+    const dirAfterRm = await InstitutionStudent.findOne({ institutionId: iid, email: student1.email }).lean();
+    assert.equal(grp1AfterRm.members.length, 0, "Removed from HOD's department group");
+    assert.equal(grp2AfterRm.members.length, 1, "Kept in other department's group");
+    assert.ok(dirAfterRm, "InstitutionStudent preserved while student remains in another department's group");
+
+    // Fix C: PATCH /admin/teachers/:userId/department clears previous Department.hodId & syncs HOD role
     await env.api(`/admin/teachers/${hodTeacher._id}/department`, {
       method: "PATCH",
       user: owner,
@@ -552,6 +592,6 @@ describe("A-to-Z Admin / HOD / FA / Teacher / Student / Viva Data Sync", () => {
       body: { departmentId: String(dept2._id) },
     });
     const dept1After = await Department.findById(dept1._id).lean();
-    assert.equal(String(dept1After.hodId), String(hodTeacher._id), "Gap C confirmed: previous Department.hodId stays set");
+    assert.equal(dept1After.hodId, null, "Previous Department.hodId should be cleared when teacher moves departments");
   });
 });

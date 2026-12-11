@@ -204,18 +204,22 @@ router.put("/admin/teachers/:userId/batches", can("batches.manage"), wrap(async 
   const uid = String(req.params.userId);
   if (!(await canSeeTeacher(req, uid))) return fail(res, 404, "Teacher not found in your institution");
   const want = new Set((req.body?.batchIds || []).filter(isId).map(String));
-  const all = await Batch.find(await resolveBatchScope(req)).select("teacherIds advisorId");
+  const all = await Batch.find(await resolveBatchScope(req)).select("teacherIds advisorId subjects");
+  let advisorChanged = false;
   await Promise.all(all.map((b) => {
     const on = b.teacherIds.includes(uid);
+    const onSub = (b.subjects || []).some((s) => String(s.teacherId || "") === uid);
     const id = String(b._id);
     if (want.has(id) && !on) b.teacherIds.push(uid);
-    else if (!want.has(id) && on) {
+    else if (!want.has(id) && (on || onSub)) {
       b.teacherIds = b.teacherIds.filter((t) => t !== uid);
-      if (b.advisorId === uid) b.advisorId = null; // can't advise a batch you're not on
+      if (b.advisorId === uid) { b.advisorId = null; advisorChanged = true; } // can't advise a batch you're not on
+      (b.subjects || []).forEach((s) => { if (String(s.teacherId || "") === uid) s.teacherId = ""; });
     } else return null;
     return b.save();
   }));
   await syncAssignedClassrooms(req.admin.institutionId, uid);
+  if (advisorChanged) await syncInstitutionalRoles(req.admin.institutionId);
   res.json({ success: true });
 }));
 
@@ -247,6 +251,11 @@ router.patch("/admin/teachers/:userId/department", can("teachers.manage"), wrap(
     { $set: { "teachers.$.departmentId": departmentId } }
   );
   if (!r.matchedCount) return fail(res, 404, "Teacher not found");
+  const clearedHod = await Department.updateMany(
+    { institutionId: req.admin.institutionId, hodId: uid, ...(departmentId ? { _id: { $ne: departmentId } } : {}) },
+    { $set: { hodId: null } }
+  );
+  if (clearedHod.modifiedCount > 0) await syncInstitutionalRoles(req.admin.institutionId);
   res.json({ success: true });
 }));
 

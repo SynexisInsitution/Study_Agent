@@ -172,8 +172,13 @@ router.post("/admin/students/remove", can("students.manage"), wrap(async (req, r
     emails = allowed.filter(Boolean);
     if (!emails.length) return fail(res, 404, "No matching students in your department");
     const { groupIds } = await hodScopeData(req);
-    await InstitutionStudent.deleteMany({ institutionId: iid, email: { $in: emails } });
     if (groupIds.length) await StudentGroup.updateMany({ ownerId: instOwner(iid), _id: { $in: groupIds } }, { $pull: { members: { email: { $in: emails } } } });
+    const stillInOther = new Set(
+      (await StudentGroup.find({ ownerId: instOwner(iid), kind: "group", "members.email": { $in: emails } }).select("members.email").lean())
+        .flatMap((g) => (g.members || []).map((m) => m.email))
+    );
+    const toDelete = emails.filter((em) => !stillInOther.has(em));
+    if (toDelete.length) await InstitutionStudent.deleteMany({ institutionId: iid, email: { $in: toDelete } });
     await resyncGroupClassrooms(iid, touched.filter((g) => groupIds.includes(g)));
     return res.json({ success: true });
   }
@@ -549,6 +554,12 @@ router.patch("/admin/students/:email", can("students.manage"), wrap(async (req, 
   if ("year" in (req.body || {})) update.year = req.body.year != null && req.body.year !== "" ? Number(req.body.year) : null;
   if ("rollNo" in (req.body || {})) update.rollNo = String(req.body.rollNo || "").trim();
   await InstitutionStudent.updateOne({ institutionId: req.admin.institutionId, email }, { $set: update });
+  if ("name" in update) {
+    await StudentGroup.updateMany(
+      { $or: [{ ownerId: instOwner(req.admin.institutionId) }, { workspaceId: String(req.admin.institutionId) }], "members.email": email },
+      { $set: { "members.$.name": update.name } }
+    );
+  }
   res.json({ success: true });
 }));
 

@@ -1,0 +1,2654 @@
+{
+  "at": "2026-12-11T08:35:29.928Z",
+  "base": "http://127.0.0.1:49716/api",
+  "results": [
+    {
+      "id": "A01",
+      "stage": "A. Institution set-up (admin API)",
+      "rule": "R5",
+      "title": "Departments CSE + ECE, T5 = CSE HOD",
+      "checks": [],
+      "status": "pass"
+    },
+    {
+      "id": "A02",
+      "stage": "A. Institution set-up (admin API)",
+      "rule": "R5",
+      "title": "Groups G-CSE (c1..c6), G-ECE (e1..e4)",
+      "checks": [],
+      "status": "pass"
+    },
+    {
+      "id": "A03",
+      "stage": "A. Institution set-up (admin API)",
+      "rule": "R3",
+      "title": "Classes CSE-A, ECE-A with subjects (T1 teaches CS201+CS207, T2 CS205, T3 EC101)",
+      "checks": [
+        {
+          "label": "T1 subject classrooms",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "CSE-A·CS201",
+            "CSE-A·CS207"
+          ],
+          "want": [
+            "CSE-A·CS201",
+            "CSE-A·CS207"
+          ]
+        },
+        {
+          "label": "T2 subject classrooms",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "CSE-A·CS205"
+          ],
+          "want": [
+            "CSE-A·CS205"
+          ]
+        },
+        {
+          "label": "T3 subject classrooms",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "ECE-A·EC101"
+          ],
+          "want": [
+            "ECE-A·EC101"
+          ]
+        },
+        {
+          "label": "T4 subject classrooms",
+          "ok": true,
+          "detail": "",
+          "got": [],
+          "want": []
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "A04",
+      "stage": "A. Institution set-up (admin API)",
+      "rule": "R4",
+      "title": "FA: T2 on CSE-A (also teaches CS205), T4 on ECE-A (advises only)",
+      "checks": [
+        {
+          "label": "T2 subject classrooms",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "CSE-A·CS205"
+          ],
+          "want": [
+            "CSE-A·CS205"
+          ]
+        },
+        {
+          "label": "T4 subject classrooms",
+          "ok": true,
+          "detail": "",
+          "got": [],
+          "want": []
+        },
+        {
+          "label": "T4 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 0,
+            "students": 0,
+            "vivas": 0
+          },
+          "want": {
+            "classrooms": 0,
+            "students": 0,
+            "vivas": 0
+          }
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 0,
+            "subjects": {
+              "CS201": 0,
+              "CS205": 0,
+              "CS207": 0
+            },
+            "c1": 0
+          },
+          "want": {
+            "students": 6,
+            "vivas": 0,
+            "subjects": {
+              "CS201": 0,
+              "CS205": 0,
+              "CS207": 0
+            },
+            "c1": 0
+          }
+        },
+        {
+          "label": "T4 (FA, admin panel) class performance ECE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 4,
+            "vivas": 0,
+            "subjects": {
+              "EC101": 0
+            },
+            "c1": null
+          },
+          "want": {
+            "students": 4,
+            "vivas": 0,
+            "subjects": {
+              "EC101": 0
+            },
+            "c1": null
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "B01",
+      "stage": "B. Docs and viva assignments",
+      "rule": "R3",
+      "title": "Institution docs attached to their subject classrooms",
+      "checks": [
+        {
+          "label": "Stream CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [],
+            "docs": [
+              "D-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [],
+            "docs": [
+              "D-CS201"
+            ]
+          }
+        },
+        {
+          "label": "Stream CSE-A · CS207",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [],
+            "docs": [
+              "D-CS207"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [],
+            "docs": [
+              "D-CS207"
+            ]
+          }
+        },
+        {
+          "label": "Stream CSE-A · CS205",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [],
+            "docs": [
+              "D-CS205"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [],
+            "docs": [
+              "D-CS205"
+            ]
+          }
+        },
+        {
+          "label": "Stream ECE-A · EC101",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [],
+            "docs": [
+              "D-EC101"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [],
+            "docs": [
+              "D-EC101"
+            ]
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "B02",
+      "stage": "B. Docs and viva assignments",
+      "rule": "R3",
+      "title": "Viva per subject (V-CS201 due in 7 days)",
+      "checks": [
+        {
+          "label": "T1 vivas list (inst)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "V-CS201",
+            "V-CS207"
+          ],
+          "want": [
+            "V-CS201",
+            "V-CS207"
+          ]
+        },
+        {
+          "label": "T2 vivas list (inst)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "V-CS205"
+          ],
+          "want": [
+            "V-CS205"
+          ]
+        },
+        {
+          "label": "Stream CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          }
+        },
+        {
+          "label": "Stream CSE-A · CS207",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS207"
+            ],
+            "docs": [
+              "D-CS207"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS207"
+            ],
+            "docs": [
+              "D-CS207"
+            ]
+          }
+        },
+        {
+          "label": "Student c1 sees CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "vivas": [
+              "V-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "vivas": [
+              "V-CS201"
+            ]
+          }
+        },
+        {
+          "label": "Student c1 sees CSE-A · CS207",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "vivas": [
+              "V-CS207"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "vivas": [
+              "V-CS207"
+            ]
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "B03",
+      "stage": "B. Docs and viva assignments",
+      "rule": "R1",
+      "title": "T1's PERSONAL class (c1, c2, p1) with a personal doc + viva",
+      "checks": [
+        {
+          "label": "T1 vivas list (personal)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "V-T1P"
+          ],
+          "want": [
+            "V-T1P"
+          ]
+        },
+        {
+          "label": "T1 vivas list (inst)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "V-CS201",
+            "V-CS207"
+          ],
+          "want": [
+            "V-CS201",
+            "V-CS207"
+          ]
+        },
+        {
+          "label": "Stream T1 Personal",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-T1P"
+            ],
+            "docs": [
+              "P-T1"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-T1P"
+            ],
+            "docs": [
+              "P-T1"
+            ]
+          }
+        },
+        {
+          "label": "Student c1 sees T1 Personal",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "vivas": [
+              "V-T1P"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "vivas": [
+              "V-T1P"
+            ]
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "B04",
+      "stage": "B. Docs and viva assignments",
+      "rule": "R1",
+      "title": "Outside teacher X (personal only) gives c3 a viva",
+      "checks": [
+        {
+          "label": "X vivas list (personal)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "V-X"
+          ],
+          "want": [
+            "V-X"
+          ]
+        },
+        {
+          "label": "T1 vivas list (inst)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "V-CS201",
+            "V-CS207"
+          ],
+          "want": [
+            "V-CS201",
+            "V-CS207"
+          ]
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "C01",
+      "stage": "C. Viva results",
+      "rule": "R3",
+      "title": "CS201 results: c1 80, c2 60, c3 40",
+      "checks": [
+        {
+          "label": "T1 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 3
+          },
+          "want": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 3
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 3,
+            "assignments": 1
+          },
+          "want": {
+            "students": 6,
+            "vivas": 3,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS207",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 0,
+            "assignments": 1
+          },
+          "want": {
+            "students": 6,
+            "vivas": 0,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 3,
+            "subjects": {
+              "CS201": 3,
+              "CS205": 0,
+              "CS207": 0
+            },
+            "c1": 1
+          },
+          "want": {
+            "students": 6,
+            "vivas": 3,
+            "subjects": {
+              "CS201": 3,
+              "CS205": 0,
+              "CS207": 0
+            },
+            "c1": 1
+          }
+        },
+        {
+          "label": "Admin class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 3,
+            "subjects": {
+              "CS201": 3,
+              "CS205": 0,
+              "CS207": 0
+            },
+            "c1": 1
+          },
+          "want": {
+            "students": 6,
+            "vivas": 3,
+            "subjects": {
+              "CS201": 3,
+              "CS205": 0,
+              "CS207": 0
+            },
+            "c1": 1
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "C02",
+      "stage": "C. Viva results",
+      "rule": "R3",
+      "title": "CS207 results (same teacher, same students): c1 90, c5 50",
+      "checks": [
+        {
+          "label": "T1 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 5
+          },
+          "want": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 5
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 3,
+            "assignments": 1
+          },
+          "want": {
+            "students": 6,
+            "vivas": 3,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS207",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 2,
+            "assignments": 1
+          },
+          "want": {
+            "students": 6,
+            "vivas": 2,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 5,
+            "subjects": {
+              "CS201": 3,
+              "CS205": 0,
+              "CS207": 2
+            },
+            "c1": 2
+          },
+          "want": {
+            "students": 6,
+            "vivas": 5,
+            "subjects": {
+              "CS201": 3,
+              "CS205": 0,
+              "CS207": 2
+            },
+            "c1": 2
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "C03",
+      "stage": "C. Viva results",
+      "rule": "R2",
+      "title": "CS205 results (T2): c2 70, c6 30",
+      "checks": [
+        {
+          "label": "T2 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 1,
+            "students": 6,
+            "vivas": 2
+          },
+          "want": {
+            "classrooms": 1,
+            "students": 6,
+            "vivas": 2
+          }
+        },
+        {
+          "label": "T1 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 5
+          },
+          "want": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 5
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS205",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 2,
+            "assignments": 1
+          },
+          "want": {
+            "students": 6,
+            "vivas": 2,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 7,
+            "subjects": {
+              "CS201": 3,
+              "CS205": 2,
+              "CS207": 2
+            },
+            "c1": 2
+          },
+          "want": {
+            "students": 6,
+            "vivas": 7,
+            "subjects": {
+              "CS201": 3,
+              "CS205": 2,
+              "CS207": 2
+            },
+            "c1": 2
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "C04",
+      "stage": "C. Viva results",
+      "rule": "R5",
+      "title": "EC101 results (T3): e1 85, e2 45",
+      "checks": [
+        {
+          "label": "T3 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 1,
+            "students": 4,
+            "vivas": 2
+          },
+          "want": {
+            "classrooms": 1,
+            "students": 4,
+            "vivas": 2
+          }
+        },
+        {
+          "label": "T4 (FA, admin panel) class performance ECE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 4,
+            "vivas": 2,
+            "subjects": {
+              "EC101": 2
+            },
+            "c1": null
+          },
+          "want": {
+            "students": 4,
+            "vivas": 2,
+            "subjects": {
+              "EC101": 2
+            },
+            "c1": null
+          }
+        },
+        {
+          "label": "T5 (HOD) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 7,
+            "subjects": {
+              "CS201": 3,
+              "CS205": 2,
+              "CS207": 2
+            },
+            "c1": 2
+          },
+          "want": {
+            "students": 6,
+            "vivas": 7,
+            "subjects": {
+              "CS201": 3,
+              "CS205": 2,
+              "CS207": 2
+            },
+            "c1": 2
+          }
+        },
+        {
+          "label": "T5 (HOD) class performance ECE-A",
+          "ok": true,
+          "detail": "",
+          "got": 404,
+          "want": 404
+        },
+        {
+          "label": "Admin class performance ECE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 4,
+            "vivas": 2,
+            "subjects": {
+              "EC101": 2
+            },
+            "c1": null
+          },
+          "want": {
+            "students": 4,
+            "vivas": 2,
+            "subjects": {
+              "EC101": 2
+            },
+            "c1": null
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "C05",
+      "stage": "C. Viva results",
+      "rule": "R3",
+      "title": "Practice vivas: c4 on D-CS201 (70), c1 on D-CS205 (60)",
+      "checks": [
+        {
+          "label": "T1 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 6
+          },
+          "want": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 6
+          }
+        },
+        {
+          "label": "T2 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 1,
+            "students": 6,
+            "vivas": 3
+          },
+          "want": {
+            "classrooms": 1,
+            "students": 6,
+            "vivas": 3
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 4,
+            "assignments": 1
+          },
+          "want": {
+            "students": 6,
+            "vivas": 4,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS205",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 3,
+            "assignments": 1
+          },
+          "want": {
+            "students": 6,
+            "vivas": 3,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "C06",
+      "stage": "C. Viva results",
+      "rule": "R1",
+      "title": "T1 PERSONAL results: c1 100, p1 20, c2 practice 50",
+      "checks": [
+        {
+          "label": "T1 home overview (personal)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 1,
+            "students": 3,
+            "vivas": 3
+          },
+          "want": {
+            "classrooms": 1,
+            "students": 3,
+            "vivas": 3
+          }
+        },
+        {
+          "label": "T1 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 6
+          },
+          "want": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 6
+          }
+        },
+        {
+          "label": "Classroom overview T1 Personal",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 3,
+            "vivas": 3,
+            "assignments": 1
+          },
+          "want": {
+            "students": 3,
+            "vivas": 3,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "Admin class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "Admin student detail c1",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207"
+            ],
+            "completed": 3,
+            "practice": 1
+          },
+          "want": {
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207"
+            ],
+            "completed": 3,
+            "practice": 1
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "C07",
+      "stage": "C. Viva results",
+      "rule": "R6",
+      "title": "X PERSONAL result: c3 75 (c3 is a CSE-A student)",
+      "checks": [
+        {
+          "label": "X home overview (personal)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 0,
+            "students": 1,
+            "vivas": 1
+          },
+          "want": {
+            "classrooms": 0,
+            "students": 1,
+            "vivas": 1
+          }
+        },
+        {
+          "label": "T1 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 6
+          },
+          "want": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 6
+          }
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "Admin class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "Admin student detail c3",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207"
+            ],
+            "completed": 1,
+            "practice": 0
+          },
+          "want": {
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207"
+            ],
+            "completed": 1,
+            "practice": 0
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "D01",
+      "stage": "D. Live vivas",
+      "rule": "R1/R2/R3",
+      "title": "In progress: c4 V-CS201, c2 V-T1P (personal), c6 V-CS205, c3 V-X",
+      "checks": [
+        {
+          "label": "T1 live vivas (inst)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "c4"
+          ],
+          "want": [
+            "c4"
+          ]
+        },
+        {
+          "label": "T1 live vivas (personal)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "c2"
+          ],
+          "want": [
+            "c2"
+          ]
+        },
+        {
+          "label": "T2 live vivas (inst)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "c6"
+          ],
+          "want": [
+            "c6"
+          ]
+        },
+        {
+          "label": "T3 live vivas (inst)",
+          "ok": true,
+          "detail": "",
+          "got": [],
+          "want": []
+        },
+        {
+          "label": "X live vivas (personal)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "c3"
+          ],
+          "want": [
+            "c3"
+          ]
+        },
+        {
+          "label": "T1 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 6
+          },
+          "want": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 6
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "E01",
+      "stage": "E. Stream",
+      "rule": "R3",
+      "title": "T1 announcement in CS201",
+      "checks": [
+        {
+          "label": "Stream CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          }
+        },
+        {
+          "label": "Stream CSE-A · CS207",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS207"
+            ],
+            "docs": [
+              "D-CS207"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS207"
+            ],
+            "docs": [
+              "D-CS207"
+            ]
+          }
+        },
+        {
+          "label": "Student c1 sees CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "vivas": [
+              "V-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "vivas": [
+              "V-CS201"
+            ]
+          }
+        },
+        {
+          "label": "Student c1 sees CSE-A · CS207",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "vivas": [
+              "V-CS207"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "vivas": [
+              "V-CS207"
+            ]
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "E02",
+      "stage": "E. Stream",
+      "rule": "R3",
+      "title": "T1 event in CS207 (in 3 days)",
+      "checks": [
+        {
+          "label": "Stream CSE-A · CS207",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 1,
+            "comments": 0,
+            "vivas": [
+              "V-CS207"
+            ],
+            "docs": [
+              "D-CS207"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 1,
+            "comments": 0,
+            "vivas": [
+              "V-CS207"
+            ],
+            "docs": [
+              "D-CS207"
+            ]
+          }
+        },
+        {
+          "label": "Stream CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          }
+        },
+        {
+          "label": "T1 calendar (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "events": 1,
+            "vivas": [
+              "V-CS201"
+            ]
+          },
+          "want": {
+            "events": 1,
+            "vivas": [
+              "V-CS201"
+            ]
+          }
+        },
+        {
+          "label": "T1 calendar (personal)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "events": 0,
+            "vivas": [
+              "V-T1P"
+            ]
+          },
+          "want": {
+            "events": 0,
+            "vivas": [
+              "V-T1P"
+            ]
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "E03",
+      "stage": "E. Stream",
+      "rule": "R2",
+      "title": "T2 announcement in CS205",
+      "checks": [
+        {
+          "label": "Stream CSE-A · CS205",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS205"
+            ],
+            "docs": [
+              "D-CS205"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS205"
+            ],
+            "docs": [
+              "D-CS205"
+            ]
+          }
+        },
+        {
+          "label": "Stream CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          }
+        },
+        {
+          "label": "Student c2 sees CSE-A · CS205",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "vivas": [
+              "V-CS205"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "vivas": [
+              "V-CS205"
+            ]
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "E04",
+      "stage": "E. Stream",
+      "rule": "R1",
+      "title": "T1 announcement in PERSONAL class",
+      "checks": [
+        {
+          "label": "Stream T1 Personal",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-T1P"
+            ],
+            "docs": [
+              "P-T1"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-T1P"
+            ],
+            "docs": [
+              "P-T1"
+            ]
+          }
+        },
+        {
+          "label": "Stream CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          }
+        },
+        {
+          "label": "Student c1 sees T1 Personal",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "vivas": [
+              "V-T1P"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "vivas": [
+              "V-T1P"
+            ]
+          }
+        },
+        {
+          "label": "Student c1 sees CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "vivas": [
+              "V-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "vivas": [
+              "V-CS201"
+            ]
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "E05",
+      "stage": "E. Stream",
+      "rule": "R3",
+      "title": "Student c1 comments on the CS201 announcement",
+      "checks": [
+        {
+          "label": "Stream CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 1,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 1,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          }
+        },
+        {
+          "label": "Stream CSE-A · CS207",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 1,
+            "comments": 0,
+            "vivas": [
+              "V-CS207"
+            ],
+            "docs": [
+              "D-CS207"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 1,
+            "comments": 0,
+            "vivas": [
+              "V-CS207"
+            ],
+            "docs": [
+              "D-CS207"
+            ]
+          }
+        },
+        {
+          "label": "Stream T1 Personal",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-T1P"
+            ],
+            "docs": [
+              "P-T1"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-T1P"
+            ],
+            "docs": [
+              "P-T1"
+            ]
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "F01",
+      "stage": "F. Admin, HOD and FA views",
+      "rule": "R6",
+      "title": "Admin teacher detail",
+      "checks": [
+        {
+          "label": "Admin teacher detail T1",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivas": [
+              "V-CS201",
+              "V-CS207"
+            ],
+            "completions": 5
+          },
+          "want": {
+            "vivas": [
+              "V-CS201",
+              "V-CS207"
+            ],
+            "completions": 5
+          }
+        },
+        {
+          "label": "Admin teacher detail T2",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivas": [
+              "V-CS205"
+            ],
+            "completions": 2
+          },
+          "want": {
+            "vivas": [
+              "V-CS205"
+            ],
+            "completions": 2
+          }
+        },
+        {
+          "label": "Admin teacher detail T3",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivas": [
+              "V-EC101"
+            ],
+            "completions": 2
+          },
+          "want": {
+            "vivas": [
+              "V-EC101"
+            ],
+            "completions": 2
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "F02",
+      "stage": "F. Admin, HOD and FA views",
+      "rule": "R6",
+      "title": "Admin student detail",
+      "checks": [
+        {
+          "label": "Admin student detail c1",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207"
+            ],
+            "completed": 3,
+            "practice": 1
+          },
+          "want": {
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207"
+            ],
+            "completed": 3,
+            "practice": 1
+          }
+        },
+        {
+          "label": "Admin student detail c2",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207"
+            ],
+            "completed": 2,
+            "practice": 0
+          },
+          "want": {
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207"
+            ],
+            "completed": 2,
+            "practice": 0
+          }
+        },
+        {
+          "label": "Admin student detail e1",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivas": [
+              "V-EC101"
+            ],
+            "completed": 1,
+            "practice": 0
+          },
+          "want": {
+            "vivas": [
+              "V-EC101"
+            ],
+            "completed": 1,
+            "practice": 0
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "F03",
+      "stage": "F. Admin, HOD and FA views",
+      "rule": "R5",
+      "title": "HOD T5 sees CSE classes only",
+      "checks": [
+        {
+          "label": "T5 (HOD) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "T5 (HOD) class performance ECE-A",
+          "ok": true,
+          "detail": "",
+          "got": 404,
+          "want": 404
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "F04",
+      "stage": "F. Admin, HOD and FA views",
+      "rule": "R4",
+      "title": "FA scope (admin panel): T4 can't open CSE-A; in the teacher app FA = own subjects only",
+      "checks": [
+        {
+          "label": "T4 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": 404,
+          "want": 404
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance ECE-A",
+          "ok": true,
+          "detail": "",
+          "got": 404,
+          "want": 404
+        },
+        {
+          "label": "T4 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 0,
+            "students": 0,
+            "vivas": 0
+          },
+          "want": {
+            "classrooms": 0,
+            "students": 0,
+            "vivas": 0
+          }
+        },
+        {
+          "label": "T2 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 1,
+            "students": 6,
+            "vivas": 3
+          },
+          "want": {
+            "classrooms": 1,
+            "students": 6,
+            "vivas": 3
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "G01",
+      "stage": "G. Workspace switch",
+      "rule": "R7",
+      "title": "Personal → institution overview within 30s (response cache on)",
+      "checks": [
+        {
+          "label": "T1 overview after workspace switch (cache on)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 6
+          },
+          "want": {
+            "classrooms": 2,
+            "students": 6,
+            "vivas": 6
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "G02",
+      "stage": "G. Workspace switch",
+      "rule": "R1",
+      "title": "Personal workspace shows no institution data",
+      "checks": [
+        {
+          "label": "T1 home overview (personal)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 1,
+            "students": 3,
+            "vivas": 3
+          },
+          "want": {
+            "classrooms": 1,
+            "students": 3,
+            "vivas": 3
+          }
+        },
+        {
+          "label": "T1 vivas list (personal)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "V-T1P"
+          ],
+          "want": [
+            "V-T1P"
+          ]
+        },
+        {
+          "label": "T1 live vivas (personal)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "c2"
+          ],
+          "want": [
+            "c2"
+          ]
+        },
+        {
+          "label": "T1 calendar (personal)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "events": 0,
+            "vivas": [
+              "V-T1P"
+            ]
+          },
+          "want": {
+            "events": 0,
+            "vivas": [
+              "V-T1P"
+            ]
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "H01",
+      "stage": "H. Changes",
+      "rule": "R8",
+      "title": "CS207 moved from T1 to T3 — results follow the subject",
+      "checks": [
+        {
+          "label": "T1 subject classrooms",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "CSE-A·CS201"
+          ],
+          "want": [
+            "CSE-A·CS201"
+          ]
+        },
+        {
+          "label": "T3 subject classrooms",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "CSE-A·CS207",
+            "ECE-A·EC101"
+          ],
+          "want": [
+            "CSE-A·CS207",
+            "ECE-A·EC101"
+          ]
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "Admin class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "H02",
+      "stage": "H. Changes",
+      "rule": "R8",
+      "title": "c5 removed from G-CSE — leaves every class view",
+      "checks": [
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 5,
+            "vivas": 8,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 1
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 5,
+            "vivas": 8,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 1
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "Admin class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 5,
+            "vivas": 8,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 1
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 5,
+            "vivas": 8,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 1
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 5,
+            "vivas": 4,
+            "assignments": 1
+          },
+          "want": {
+            "students": 5,
+            "vivas": 4,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS205",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 5,
+            "vivas": 3,
+            "assignments": 1
+          },
+          "want": {
+            "students": 5,
+            "vivas": 3,
+            "assignments": 1
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "Z01",
+      "stage": "Z. Final sweep",
+      "rule": "all",
+      "title": "Every subject view, FA card, admin and personal",
+      "checks": [
+        {
+          "label": "T2 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 1,
+            "students": 6,
+            "vivas": 3
+          },
+          "want": {
+            "classrooms": 1,
+            "students": 6,
+            "vivas": 3
+          }
+        },
+        {
+          "label": "T4 home overview (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 0,
+            "students": 0,
+            "vivas": 0
+          },
+          "want": {
+            "classrooms": 0,
+            "students": 0,
+            "vivas": 0
+          }
+        },
+        {
+          "label": "T1 home overview (personal)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 1,
+            "students": 3,
+            "vivas": 3
+          },
+          "want": {
+            "classrooms": 1,
+            "students": 3,
+            "vivas": 3
+          }
+        },
+        {
+          "label": "X home overview (personal)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 0,
+            "students": 1,
+            "vivas": 1
+          },
+          "want": {
+            "classrooms": 0,
+            "students": 1,
+            "vivas": 1
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 5,
+            "vivas": 4,
+            "assignments": 1
+          },
+          "want": {
+            "students": 5,
+            "vivas": 4,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "Classroom overview CSE-A · CS205",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 5,
+            "vivas": 3,
+            "assignments": 1
+          },
+          "want": {
+            "students": 5,
+            "vivas": 3,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "Classroom overview ECE-A · EC101",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 4,
+            "vivas": 2,
+            "assignments": 1
+          },
+          "want": {
+            "students": 4,
+            "vivas": 2,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "Classroom overview T1 Personal",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 3,
+            "vivas": 3,
+            "assignments": 1
+          },
+          "want": {
+            "students": 3,
+            "vivas": 3,
+            "assignments": 1
+          }
+        },
+        {
+          "label": "Stream CSE-A · CS201",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 1,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 1,
+            "vivas": [
+              "V-CS201"
+            ],
+            "docs": [
+              "D-CS201"
+            ]
+          }
+        },
+        {
+          "label": "Stream CSE-A · CS205",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS205"
+            ],
+            "docs": [
+              "D-CS205"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-CS205"
+            ],
+            "docs": [
+              "D-CS205"
+            ]
+          }
+        },
+        {
+          "label": "Stream ECE-A · EC101",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-EC101"
+            ],
+            "docs": [
+              "D-EC101"
+            ]
+          },
+          "want": {
+            "announcements": 0,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-EC101"
+            ],
+            "docs": [
+              "D-EC101"
+            ]
+          }
+        },
+        {
+          "label": "Stream T1 Personal",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-T1P"
+            ],
+            "docs": [
+              "P-T1"
+            ]
+          },
+          "want": {
+            "announcements": 1,
+            "events": 0,
+            "comments": 0,
+            "vivas": [
+              "V-T1P"
+            ],
+            "docs": [
+              "P-T1"
+            ]
+          }
+        },
+        {
+          "label": "T1 live vivas (inst)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "c4"
+          ],
+          "want": [
+            "c4"
+          ]
+        },
+        {
+          "label": "T2 live vivas (inst)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "c6"
+          ],
+          "want": [
+            "c6"
+          ]
+        },
+        {
+          "label": "T1 live vivas (personal)",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "c2"
+          ],
+          "want": [
+            "c2"
+          ]
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 5,
+            "vivas": 8,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 1
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 5,
+            "vivas": 8,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 1
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "T4 (FA, admin panel) class performance ECE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 4,
+            "vivas": 2,
+            "subjects": {
+              "EC101": 2
+            },
+            "c1": null
+          },
+          "want": {
+            "students": 4,
+            "vivas": 2,
+            "subjects": {
+              "EC101": 2
+            },
+            "c1": null
+          }
+        },
+        {
+          "label": "Admin class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 5,
+            "vivas": 8,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 1
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 5,
+            "vivas": 8,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 1
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "Admin class performance ECE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 4,
+            "vivas": 2,
+            "subjects": {
+              "EC101": 2
+            },
+            "c1": null
+          },
+          "want": {
+            "students": 4,
+            "vivas": 2,
+            "subjects": {
+              "EC101": 2
+            },
+            "c1": null
+          }
+        },
+        {
+          "label": "T5 (HOD) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 5,
+            "vivas": 8,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 1
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 5,
+            "vivas": 8,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 1
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "Admin teacher detail T2",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivas": [
+              "V-CS205"
+            ],
+            "completions": 2
+          },
+          "want": {
+            "vivas": [
+              "V-CS205"
+            ],
+            "completions": 2
+          }
+        },
+        {
+          "label": "Admin student detail c1",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207"
+            ],
+            "completed": 3,
+            "practice": 1
+          },
+          "want": {
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207"
+            ],
+            "completed": 3,
+            "practice": 1
+          }
+        }
+      ],
+      "status": "pass"
+    }
+  ]
+}

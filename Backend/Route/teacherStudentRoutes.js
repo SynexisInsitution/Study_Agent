@@ -856,7 +856,12 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
     const emails = group.members.map((m) => m.email);
     const nameOf = Object.fromEntries(group.members.map((m) => [m.email, m.name]));
 
-    const files = await UserFile.find({ userId: teacherId, assignedTo: { $in: emails } }).select("fileName assignedTo").lean();
+    // Suggested by Claude: an institution subject classroom shows only ITS docs — two subjects of the same
+    // class have the same students, so matching by student email mixed their data
+    const roomFileIds = group.batchId
+      ? (await ClassDocAssignment.find({ groupId: String(group._id) }).select("fileId").lean()).map((a) => a.fileId).filter((id) => mongoose.isValidObjectId(id))
+      : null;
+    const files = await UserFile.find({ userId: teacherId, ...(roomFileIds ? { _id: { $in: roomFileIds } } : { assignedTo: { $in: emails } }) }).select("fileName assignedTo").lean();
     const fileIds = files.map((f) => String(f._id));
     const fileName = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
 
@@ -869,7 +874,7 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
       if (!nameOf[em] && u.name) nameOf[em] = u.name;
     });
 
-    const assignments = await VivaAssignment.find({ ownerId: teacherId, $or: [{ groupIds: String(group._id) }, { studentEmails: { $in: emails } }] })
+    const assignments = await VivaAssignment.find({ ownerId: teacherId, $or: [{ groupIds: String(group._id) }, roomFileIds ? { fileId: { $in: files.map((f) => String(f._id)) } } : { studentEmails: { $in: emails } }] }) // Suggested by Claude: subject room → its own vivas
       .select("title fileId sectionTitle difficulty studentEmails groupIds createdAt dueAt count").sort({ createdAt: -1 }).lean();
     const classAssignIds = assignments.map((a) => String(a._id));
     const classSessScope = [

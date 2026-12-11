@@ -1,4 +1,5 @@
 import "dotenv/config";
+delete process.env.REDIS;
 delete process.env.REDIS_URL;
 import http from "node:http";
 import express from "express";
@@ -8,6 +9,7 @@ import jwt from "jsonwebtoken";
 process.env.JWT_SECRET ||= "test-jwt-secret-sync-audit";
 
 const { default: apiRoutes } = await import("../Route/Route.js");
+const { getRedis } = await import("../services/redis.js");
 
 const TEST_DB_NAME = process.env.TEST_DB_NAME || "study_agent_sync_test";
 
@@ -67,6 +69,8 @@ export async function createTestEnv() {
 
   async function close() {
     await new Promise((resolve) => server.close(resolve));
+    const r = await getRedis().catch(() => null);
+    if (r?.isOpen) await r.quit().catch(() => {});
     if (mongoose.connection.readyState >= 1) {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
