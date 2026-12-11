@@ -371,12 +371,72 @@ export async function classVivaScope(batch) {
 }
 
 // Viva results for a batch's students (shared by admin and teacher views)
+export function buildTimeAnalytics(sessions = [], chats = []) {
+  const DAY = 864e5;
+  const now = Date.now();
+  const dailyMap = new Map();
+  const daily = Array.from({ length: 14 }, (_, i) => {
+    const d = new Date(now - (13 - i) * DAY);
+    const key = d.toISOString().slice(0, 10);
+    const row = { date: key, vivas: 0, chats: 0 };
+    dailyMap.set(key, row);
+    return row;
+  });
+
+  const weakMap = new Map();
+  for (const s of sessions) {
+    const key = new Date(s.completedAt || s.createdAt).toISOString().slice(0, 10);
+    if (dailyMap.has(key)) dailyMap.get(key).vivas++;
+    (s.report?.weakTopics || []).forEach((t) => {
+      if (t) weakMap.set(t, (weakMap.get(t) || 0) + 1);
+    });
+  }
+  for (const c of chats) {
+    const key = new Date(c.updatedAt || c.createdAt).toISOString().slice(0, 10);
+    if (dailyMap.has(key)) dailyMap.get(key).chats++;
+  }
+
+  const weeklyTrend = Array.from({ length: 8 }, (_, i) => {
+    const from = now - (8 - i) * 7 * DAY;
+    const to = from + 7 * DAY;
+    const vals = sessions
+      .filter((s) => {
+        const ms = +new Date(s.completedAt || s.createdAt);
+        return ms >= from && ms < to;
+      })
+      .map(pct)
+      .filter((v) => v != null);
+    const label = i === 7 ? "This wk" : new Date(from).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return { label, avg: mean(vals) };
+  });
+
+  const weakTopics = [...weakMap.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([topic, count]) => ({ topic, count }));
+
+  return { weeklyTrend, daily, weakTopics };
+}
+
 export async function batchPerformance(info) {
   const emails = [...info.people.keys()];
   const scope = await classVivaScope(info.batch); // Suggested by Claude: institution vivas of this class only
-  const sessions = emails.length && scope.filter ? await EvaluationSession.find({ ...scope.filter, userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
-    .select("userEmail totalScore maxScore completedAt fileId report.weakTopics").sort({ completedAt: -1 }).limit(5000).lean() : [];
-  const files = await UserFile.find({ _id: { $in: [...new Set(sessions.map((s) => s.fileId))].filter(isId) } }).select("fileName").lean();
+  const fourteenDaysAgo = new Date(Date.now() - 13 * 864e5);
+  fourteenDaysAgo.setHours(0, 0, 0, 0);
+  const [sessions, users] = await Promise.all([
+    emails.length && scope.filter
+      ? EvaluationSession.find({ ...scope.filter, userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
+          .select("userEmail totalScore maxScore completedAt createdAt fileId report.weakTopics").sort({ completedAt: -1 }).limit(5000).lean()
+      : Promise.resolve([]),
+    emails.length ? User.find({ email: { $in: emails } }).select("_id").lean() : Promise.resolve([]),
+  ]);
+  const userIds = users.map((u) => String(u._id));
+  const [files, chats] = await Promise.all([
+    UserFile.find({ _id: { $in: [...new Set(sessions.map((s) => s.fileId))].filter(isId) } }).select("fileName").lean(),
+    userIds.length
+      ? ChatSession.find({ userId: { $in: userIds }, updatedAt: { $gte: fourteenDaysAgo } }).select("updatedAt").lean()
+      : Promise.resolve([]),
+  ]);
   const fileName = new Map(files.map((f) => [String(f._id), f.fileName]));
 
   const per = new Map(emails.map((e) => [e, { email: e, name: info.people.get(e) || "", vivas: 0, sum: 0, best: null, last: null, lastAt: null, weak: {} }]));
@@ -396,6 +456,7 @@ export async function batchPerformance(info) {
   const scored = students.filter((s) => s.avg !== null);
   const bands = { "85–100": 0, "70–84": 0, "50–69": 0, "Below 50": 0 };
   scored.forEach((s) => (s.avg >= 85 ? bands["85–100"]++ : s.avg >= 70 ? bands["70–84"]++ : s.avg >= 50 ? bands["50–69"]++ : bands["Below 50"]++));
+  const { weeklyTrend, daily, weakTopics } = buildTimeAnalytics(sessions, chats);
   return {
     summary: {
       students: emails.length,
@@ -404,6 +465,9 @@ export async function batchPerformance(info) {
       avg: scored.length ? Math.round(scored.reduce((n, s) => n + s.avg, 0) / scored.length) : null,
       bands,
     },
+    weeklyTrend,
+    daily,
+    weakTopics,
     students,
     recent: sessions.slice(0, 15).map((s) => ({
       _id: s._id, email: s.userEmail, name: info.people.get(s.userEmail) || "", doc: fileName.get(String(s.fileId)) || "Viva",

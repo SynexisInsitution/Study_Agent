@@ -9,7 +9,7 @@ import { Stat } from "@/components/ui";
 import Dropdown from "@/components/Dropdown";
 
 export type Unit = {
-  id: string; name: string; kind: "classroom" | "batch" | "teacher"; meta: string | null;
+  id: string; name: string; kind: "classroom" | "batch" | "group" | "teacher"; meta: string | null;
   students: number; activeStudents: number; activeRate: number; vivas: number; avgScore: number | null; chats: number; submissions: number;
   vivasRaised?: number; assignmentsCreated?: number; docsUploaded?: number;
   tokens?: number; cost?: number; teacherTokens?: number;

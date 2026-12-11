@@ -3,11 +3,12 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { BookOpen, Building2, FileText, GraduationCap, Layers, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { BookOpen, Building2, FileText, GraduationCap, Layers, Plus, ShieldCheck, Trash2, Users, X, BarChart3, TrendingUp, Activity } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { DEPARTMENTS_CHANGED, useAdmin, useGet, useTeachers, type Batch, type Department, type Group } from "@/lib/admin";
 import { refreshPanel } from "@/components/AdminShell";
 import { Badge, Button, Card, Empty, ErrorNote, Field, Input, Modal, PageHeader, Select, Spinner, Stat } from "@/components/ui";
+import { BarChart, Donut, LineChart } from "@/components/charts";
 import UsageView from "@/components/UsageView";
 
 type DeptStudent = {
@@ -41,6 +42,14 @@ type DetailResp = {
   classes: DeptClass[];
   teachers: DeptTeacher[];
   docs: DeptDoc[];
+  analytics?: {
+    avgScore: number | null;
+    vivasTotal: number;
+    weeklyTrend: { label: string; avg: number | null }[];
+    daily: { date: string; vivas: number; chats: number }[];
+    distribution: { band: string; count: number }[];
+    weakTopics: { topic: string; count: number }[];
+  };
 };
 
 const ORDINAL = (y: number) => (y === 1 ? "1st" : y === 2 ? "2nd" : y === 3 ? "3rd" : `${y}th`);
@@ -276,6 +285,106 @@ export default function DepartmentDetailPage() {
         <Stat label="Classes" value={classes.length} icon={Layers} />
         <Stat label="Teachers" value={teachers.length} icon={Users} />
         <Stat label="Shared Docs" value={docs.length} icon={FileText} />
+      </div>
+
+      {/* Department / HOD Analytics Graphs */}
+      <div className="grid lg:grid-cols-2 gap-4 mb-4">
+        <Card className="p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-label font-semibold text-sm inline-flex items-center gap-2">
+              <TrendingUp className="size-4 text-brand" /> Viva score trend
+            </h2>
+            <span className="text-xs text-stone">last 8 weeks</span>
+          </div>
+          <LineChart
+            labels={(data?.analytics?.weeklyTrend || []).map((w) => w.label)}
+            series={[{ name: "Avg score", values: (data?.analytics?.weeklyTrend || []).map((w) => w.avg), color: "#4f46e5" }]}
+            height={190}
+          />
+        </Card>
+
+        <Card className="p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-label font-semibold text-sm inline-flex items-center gap-2">
+              <Activity className="size-4 text-brand" /> Engagement
+            </h2>
+            <span className="text-xs text-stone">last 14 days</span>
+          </div>
+          <BarChart
+            labels={(data?.analytics?.daily || []).map((x, i, arr) =>
+              i === 0 || i === 4 || i === 8 || i === arr.length - 1
+                ? new Date(`${x.date}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })
+                : ""
+            )}
+            series={[
+              { name: "Vivas", values: (data?.analytics?.daily || []).map((x) => x.vivas), color: "#4f46e5" },
+              { name: "AI chats", values: (data?.analytics?.daily || []).map((x) => x.chats), color: "#a1a1aa" },
+            ]}
+            height={190}
+          />
+        </Card>
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-4 mb-6">
+        <Card className="p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-label font-semibold text-sm inline-flex items-center gap-2">
+              <Activity className="size-4 text-brand" /> Score distribution
+            </h2>
+            <span className="text-xs text-stone">{data?.analytics?.vivasTotal ?? 0} vivas</span>
+          </div>
+          <Donut
+            center={data?.analytics?.avgScore != null ? `${data.analytics.avgScore}%` : "—"}
+            sub="avg"
+            parts={(data?.analytics?.distribution || []).map((b, i) => ({
+              label: b.band,
+              value: b.count,
+              color: ["#4f46e5", "#71717a", "#a1a1aa", "#0f766e", "#09090b"][i % 5],
+            }))}
+          />
+        </Card>
+
+        <Card className="p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-label font-semibold text-sm inline-flex items-center gap-2">
+              <BarChart3 className="size-4 text-brand" /> Students by year
+            </h2>
+            <span className="text-xs text-stone">{dept.durationYears}-year structure</span>
+          </div>
+          <BarChart
+            labels={[...years.map((y) => `${ORDINAL(y)} yr`), "Unassigned"]}
+            series={[
+              {
+                name: "Students",
+                values: [...years.map((y) => (studentsByYear.get(String(y)) || []).length), (studentsByYear.get("unassigned") || []).length],
+                color: "#4f46e5",
+              },
+            ]}
+            height={190}
+          />
+        </Card>
+
+        <Card className="p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-label font-semibold text-sm inline-flex items-center gap-2">
+              <Building2 className="size-4 text-brand" /> Batch enrollment
+            </h2>
+            <span className="text-xs text-stone">{batches.length} batches</span>
+          </div>
+          {batches.length ? (
+            <Donut
+              center={students.length}
+              sub="students"
+              parts={batches.slice(0, 5).map((b, i) => ({
+                label: b.name,
+                value: b.memberCount,
+                color: ["#4f46e5", "#0f766e", "#09090b", "#6b5ca5", "#71717a"][i % 5],
+              }))}
+            />
+          ) : (
+            <p className="text-xs text-stone">No batches in this department yet.</p>
+          )}
+        </Card>
       </div>
 
       {/* Tabs */}

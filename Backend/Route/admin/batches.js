@@ -29,7 +29,7 @@ import {
   fail, wrap, isId, EMAIL_RE, ensureSeed, adminContext, can, batchScope, instClassroomsQuery,
   scopedTeacherSet, cleanStudents, addToDirectory, scopedGroupIds, hodScopeData, resolveBatchScope,
   teacherSet, validGroupIds, withGroups, pct, mean, batchEmails, batchPerformance, subjectBreakdown,
-  syncInstitutionalRoles,
+  syncInstitutionalRoles, buildTimeAnalytics,
 } from "./shared.js";
 
 const router = express.Router();
@@ -257,10 +257,17 @@ router.get("/admin/batches/:id/courses/:subjectId", can("batches.view"), wrap(as
     ...(docFileIds.length ? [{ fileId: { $in: docFileIds } }] : []),
     ...(vivaIds.length ? [{ assignmentId: { $in: vivaIds } }] : []),
   ];
-  const sessions = sessScope.length && emails.length
-    ? await EvaluationSession.find({ $or: sessScope, userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
-        .select("userEmail fileId totalScore maxScore completedAt").sort({ completedAt: -1 }).lean()
-    : [];
+  const fourteenDaysAgo = new Date(Date.now() - 13 * 864e5);
+  fourteenDaysAgo.setHours(0, 0, 0, 0);
+  const [sessions, chats] = await Promise.all([
+    sessScope.length && emails.length
+      ? EvaluationSession.find({ $or: sessScope, userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
+          .select("userEmail fileId totalScore maxScore completedAt createdAt report.weakTopics").sort({ completedAt: -1 }).lean()
+      : Promise.resolve([]),
+    docFileIds.length
+      ? ChatSession.find({ fileId: { $in: docFileIds }, updatedAt: { $gte: fourteenDaysAgo } }).select("updatedAt").lean()
+      : Promise.resolve([]),
+  ]);
 
   const byEmail = new Map(emails.map((e) => [e, { email: e, name: stuMap.get(e)?.name || "", vivas: 0, sum: 0, lastAt: null }]));
   for (const s of sessions) {
@@ -274,6 +281,7 @@ router.get("/admin/batches/:id/courses/:subjectId", can("batches.view"), wrap(as
     email: r.email, name: r.name, vivas: r.vivas, avg: r.vivas ? Math.round(r.sum / r.vivas) : null, lastAt: r.lastAt,
   }));
   const scored = students.filter((s) => s.avg !== null);
+  const { weeklyTrend, daily, weakTopics } = buildTimeAnalytics(sessions, chats);
 
   res.json({
     success: true,
@@ -287,10 +295,15 @@ router.get("/admin/batches/:id/courses/:subjectId", can("batches.view"), wrap(as
     },
     summary: {
       students: emails.length,
+      tested: scored.length,
+      participationPct: emails.length ? Math.round((scored.length / emails.length) * 100) : 0,
       docs: docs.length,
       vivas: sessions.length,
       avg: scored.length ? Math.round(scored.reduce((a, b) => a + b.avg, 0) / scored.length) : null,
     },
+    weeklyTrend,
+    daily,
+    weakTopics,
     docs: docs.map((d) => ({ _id: d._id, fileName: d.fileName, uploadedAt: d.uploadedAt })),
     vivas,
     students,

@@ -4,13 +4,21 @@ import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PerformanceTab, StreamTab, TeachersTab } from "./tabs";
-import { ArrowLeft, Trash2, Plus, X, Search, UsersRound, Check, GraduationCap, Users } from "lucide-react";
+import { ArrowLeft, Trash2, Plus, X, Search, UsersRound, Check, GraduationCap, Users, Activity, BarChart3, TrendingUp } from "lucide-react";
 import api, { errMsg } from "@/lib/api";
 import { useAdmin, useDepartments, useGet, useTeachers, BATCHES_CHANGED, type Batch, type Group, type Teacher } from "@/lib/admin";
 import { PageHeader, Card, Button, Input, Select, Field, Spinner, ErrorNote, Badge, Modal, Empty } from "@/components/ui";
+import { BarChart, Donut, LineChart } from "@/components/charts";
 import UsageView from "@/components/UsageView";
 
 type BatchStudent = { name: string; email: string; groups: string[] };
+type BatchPerfOverview = {
+  summary: { students: number; attempted: number; vivas: number; avg: number | null; bands: Record<string, number> };
+  weeklyTrend?: { label: string; avg: number | null }[];
+  daily?: { date: string; vivas: number; chats: number }[];
+  subjects: { _id: string; subject: string; subjectCode?: string; vivas: number; avg: number | null }[];
+};
+const BAND_COLORS = ["#09090b", "#0f766e", "#4f46e5", "#71717a"];
 
 export default function BatchDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -20,6 +28,7 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
   const { can, me } = useAdmin();
   const full = can("batches.manage");
   const { data, error, loading, reload } = useGet<{ batch: Batch; students: BatchStudent[] }>(`/api/admin/batches/${id}`);
+  const perf = useGet<BatchPerfOverview>(tab === "overview" ? `/api/admin/batches/${id}/performance` : null);
   const allGroups = useGet<{ groups: Group[] }>(full ? "/api/admin/groups" : null);
   const { teachers, nameOf } = useTeachers();
   // Suggested by Claude: teachers this user may put on courses (FA: the class's department; HOD: their department)
@@ -244,6 +253,96 @@ export default function BatchDetail({ params }: { params: Promise<{ id: string }
               )}
             </Card>
           </div>
+        </div>
+
+        {/* Analytics graphs row */}
+        <div className="lg:col-span-3 grid lg:grid-cols-2 gap-4">
+          <Card className="p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-label font-semibold text-sm inline-flex items-center gap-2">
+                <TrendingUp className="size-4 text-brand" /> Viva score trend
+              </h3>
+              <span className="text-xs text-stone">last 8 weeks</span>
+            </div>
+            <LineChart
+              labels={(perf.data?.weeklyTrend || []).map((w) => w.label)}
+              series={[{ name: "Avg score", values: (perf.data?.weeklyTrend || []).map((w) => w.avg), color: "#4f46e5" }]}
+              height={200}
+            />
+          </Card>
+
+          <Card className="p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-label font-semibold text-sm inline-flex items-center gap-2">
+                <Activity className="size-4 text-brand" /> Engagement
+              </h3>
+              <span className="text-xs text-stone">last 14 days</span>
+            </div>
+            <BarChart
+              labels={(perf.data?.daily || []).map((x, i, arr) =>
+                i === 0 || i === 4 || i === 8 || i === arr.length - 1
+                  ? new Date(`${x.date}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })
+                  : ""
+              )}
+              series={[
+                { name: "Vivas", values: (perf.data?.daily || []).map((x) => x.vivas), color: "#4f46e5" },
+                { name: "AI chats", values: (perf.data?.daily || []).map((x) => x.chats), color: "#a1a1aa" },
+              ]}
+              height={200}
+            />
+          </Card>
+
+          <Card className="p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-label font-semibold text-sm inline-flex items-center gap-2">
+                <Activity className="size-4 text-brand" /> Score distribution
+              </h3>
+              <Link href={`/batches/${id}?tab=performance`} className="text-xs text-brand hover:underline">Full performance →</Link>
+            </div>
+            {perf.data ? (
+              <Donut
+                center={perf.data.summary.avg == null ? "—" : `${perf.data.summary.avg}%`}
+                sub="avg"
+                parts={Object.entries(perf.data.summary.bands || {}).map(([label, value], i) => ({
+                  label,
+                  value,
+                  color: BAND_COLORS[i % BAND_COLORS.length],
+                }))}
+              />
+            ) : (
+              <p className="text-xs text-stone">Loading score distribution…</p>
+            )}
+          </Card>
+
+          <Card className="p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-label font-semibold text-sm inline-flex items-center gap-2">
+                <BarChart3 className="size-4 text-brand" /> Subject performance
+              </h3>
+              <Link href={`/batches/${id}?tab=teachers`} className="text-xs text-brand hover:underline">Courses →</Link>
+            </div>
+            {perf.data?.subjects?.length ? (
+              <div className="space-y-3">
+                {perf.data.subjects.map((sub) => (
+                  <Link key={sub._id} href={`/batches/${id}/courses/${sub._id}`} className="block group">
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="font-medium text-char truncate group-hover:text-brand transition-colors">
+                        {sub.subject} <span className="text-stone font-normal">· {sub.vivas} vivas</span>
+                      </span>
+                      <span className="font-mono text-char tabular-nums shrink-0">
+                        {sub.avg == null ? "—" : `${sub.avg}%`}
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-line overflow-hidden">
+                      <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${sub.avg ?? 0}%` }} />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-stone">No course performance data yet.</p>
+            )}
+          </Card>
         </div>
       </div>
       )}

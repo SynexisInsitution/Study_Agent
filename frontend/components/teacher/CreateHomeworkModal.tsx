@@ -89,15 +89,16 @@ export default function CreateHomeworkModal() {
     return () => window.removeEventListener("keydown", k);
   }, [open, busy]);
 
-  const selectedDoc = useMemo(() => docs.find((d) => d._id === fileId) || null, [docs, fileId]);
+  const activeDocId = (withQuestions && qMode === "generate" ? genDoc : "") || fileId;
+  const selectedDoc = useMemo(() => docs.find((d) => d._id === activeDocId) || null, [docs, activeDocId]);
   const eligibleClasses = useMemo(() => {
     if (!classes) return null;
-    if (!fileId || !selectedDoc?.classes) return classes;
+    if (!activeDocId || !selectedDoc?.classes) return classes;
     const allowed = new Set(selectedDoc.classes.map((x) => x._id));
     return classes.filter((c) => allowed.has(c._id));
-  }, [classes, fileId, selectedDoc]);
+  }, [classes, activeDocId, selectedDoc]);
   useEffect(() => {
-    if (fixedClass || !fileId || !selectedDoc?.classes) return;
+    if (fixedClass || !activeDocId || !selectedDoc?.classes) return;
     const allowed = new Set(selectedDoc.classes.map((x) => x._id));
     setTargets((prev) => {
       const next: Record<string, Target> = {};
@@ -108,7 +109,8 @@ export default function CreateHomeworkModal() {
       }
       return changed ? next : prev;
     });
-  }, [fixedClass, fileId, selectedDoc]);
+  }, [fixedClass, activeDocId, selectedDoc]);
+  const needsDocForAssign = withQuestions && qMode === "generate" && !activeDocId;
   const groupIds = useMemo(() => fixedClass ? [fixedClass] : Object.entries(targets).flatMap(([cid, t]) => (t.all ? [cid] : [...t.groups])), [targets, fixedClass]);
   if (!open) return null;
 
@@ -288,12 +290,12 @@ export default function CreateHomeworkModal() {
               <DateTimePicker value={dueAt} onChange={setDueAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} placeholder="No due date" /></label>
           </div>
 
-          {!fixedClass && fileId && (
+          {!fixedClass && !needsDocForAssign && (
             <div>
               <span className={label}>Assign to *</span>
               {eligibleClasses === null ? <Loader size={18} /> : !eligibleClasses.length ? (
                 <p className="text-sm text-stone">
-                  {fileId ? "This doc isn't assigned to any classroom yet. Assign it to a classroom in Docs first." : "No classrooms yet."}
+                  {activeDocId ? "This doc isn't assigned to any classroom yet. Assign it to a classroom in Docs first." : "No classrooms yet."}
                 </p>
               ) : (
                 <ul className="space-y-2">

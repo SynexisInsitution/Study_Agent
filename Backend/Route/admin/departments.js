@@ -29,7 +29,7 @@ import {
   fail, wrap, isId, EMAIL_RE, ensureSeed, adminContext, can, batchScope, instClassroomsQuery,
   scopedTeacherSet, cleanStudents, addToDirectory, scopedGroupIds, hodScopeData, resolveBatchScope,
   teacherSet, validGroupIds, withGroups, pct, mean, batchEmails, batchPerformance, subjectBreakdown,
-  syncInstitutionalRoles,
+  syncInstitutionalRoles, buildTimeAnalytics,
 } from "./shared.js";
 
 const router = express.Router();
@@ -263,6 +263,40 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
       joinedAt: t.joinedAt,
     }));
 
+  const deptEmails = students.map((s) => s.email);
+  const fourteenDaysAgo = new Date(Date.now() - 13 * 864e5);
+  fourteenDaysAgo.setHours(0, 0, 0, 0);
+  const [deptSessions, deptUsers] = deptEmails.length
+    ? await Promise.all([
+        EvaluationSession.find({ userEmail: { $in: deptEmails }, status: "completed", maxScore: { $gt: 0 } })
+          .select("userEmail totalScore maxScore completedAt createdAt report.weakTopics")
+          .sort({ completedAt: -1 })
+          .limit(5000)
+          .lean(),
+        User.find({ email: { $in: deptEmails } }).select("_id").lean(),
+      ])
+    : [[], []];
+  const deptUserIds = deptUsers.map((u) => String(u._id));
+  const deptChats = deptUserIds.length
+    ? await ChatSession.find({ userId: { $in: deptUserIds }, workspaceId: String(iid), updatedAt: { $gte: fourteenDaysAgo } }).select("updatedAt").lean()
+    : [];
+  const { weeklyTrend, daily, weakTopics } = buildTimeAnalytics(deptSessions, deptChats);
+  const stuPerf = new Map();
+  for (const s of deptSessions) {
+    const p = pct(s);
+    if (p == null) continue;
+    if (!stuPerf.has(s.userEmail)) stuPerf.set(s.userEmail, []);
+    stuPerf.get(s.userEmail).push(p);
+  }
+  const stuAvgs = [...stuPerf.values()].map((arr) => mean(arr)).filter((v) => v != null);
+  const distribution = [
+    ["0–39%", 0, 40],
+    ["40–59%", 40, 60],
+    ["60–74%", 60, 75],
+    ["75–89%", 75, 90],
+    ["90–100%", 90, 101],
+  ].map(([band, lo, hi]) => ({ band, count: stuAvgs.filter((v) => v >= lo && v < hi).length }));
+
   res.json({
     success: true,
     department: { ...dept, hodName: dept.hodId ? tName.get(String(dept.hodId)) || null : null },
@@ -285,6 +319,14 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
     }),
     teachers,
     docs,
+    analytics: {
+      avgScore: mean(deptSessions.map(pct)),
+      vivasTotal: deptSessions.length,
+      weeklyTrend,
+      daily,
+      distribution,
+      weakTopics,
+    },
   });
 }));
 
