@@ -8,6 +8,7 @@ import api, { errMsg } from "@/lib/api";
 import { useAdmin, useDepartments, useGet, type DirStudent, type Group } from "@/lib/admin";
 import { Card, PageHeader, Button, Input, Select, Field, Textarea, Modal, Spinner, ErrorNote, Empty, Badge, parseEmails } from "@/components/ui";
 import Dropdown from "@/components/Dropdown";
+import { Pager, PAGE_SIZE } from "@/components/Pager";
 
 const ago = (d: string | null | undefined) => {
   if (!d) return "never";
@@ -141,6 +142,11 @@ export default function StudentsPage() {
       return scoreSort === "desc" ? sb - sa : sa - sb;
     });
   }, [baseList, healthFilter, scoreSort]);
+
+  const [studentPage, setStudentPage] = useState(1);
+  const studentPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safeStudentPage = Math.min(studentPage, studentPages);
+  const pagedRows = rows.slice((safeStudentPage - 1) * PAGE_SIZE, safeStudentPage * PAGE_SIZE);
 
   const exportCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -311,6 +317,7 @@ export default function StudentsPage() {
         {loading ? <Spinner /> : !rows.length ? (
           <Empty>{data?.total ? "No students match." : "No students yet. Add them by email or upload a CSV."}</Empty>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -335,7 +342,7 @@ export default function StudentsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {rows.map((s) => (
+                {pagedRows.map((s) => (
                   <tr key={s.email} className="hover:bg-paper/50">
                     {manage && <td className="pl-5 py-3"><input type="checkbox" checked={sel.has(s.email)} onChange={() => toggle(s.email)} className="accent-[var(--color-brand)]" /></td>}
                     <td className="px-5 py-3">
@@ -428,6 +435,8 @@ export default function StudentsPage() {
               </tbody>
             </table>
           </div>
+          <Pager page={safeStudentPage} pages={studentPages} total={rows.length} onPage={setStudentPage} />
+          </>
         )}
       </Card>
 
@@ -448,11 +457,11 @@ export default function StudentsPage() {
         </div>
       </Modal>
 
-      <Modal open={groupOpen} title={`Add ${sel.size} student(s) to a group`} onClose={() => setGroupOpen(false)}>
+      <Modal open={groupOpen} title={`Add ${sel.size} student(s) to a batch`} onClose={() => setGroupOpen(false)}>
         <div className="space-y-4">
           <Field label="Batch">
             <Select value={target} onChange={(e) => setTarget(e.target.value)}>
-              {groups.data?.groups.map((g) => <option key={g._id} value={g._id}>{g.name} ({g.members.length})</option>)}
+              {groups.data?.groups.map((g) => <option key={g._id} value={g._id}>{g.name} · {g.members.length} {g.members.length === 1 ? "student" : "students"}</option>)}
               <option value="__new">+ New batch…</option>
             </Select>
           </Field>

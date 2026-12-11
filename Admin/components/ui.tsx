@@ -1,9 +1,11 @@
 "use client";
 
+import React from "react";
 import Link from "next/link";
 import { X, Loader2 } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
 import SpotlightCard from "@/components/reactbits/SpotlightCard";
+import Dropdown, { type DropdownOption } from "@/components/Dropdown";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -69,8 +71,43 @@ export function Input(p: React.InputHTMLAttributes<HTMLInputElement>) {
 export function Textarea(p: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...p} className={cx(inputCls, "font-mono text-[13px] leading-relaxed", p.className)} />;
 }
+function extractOptions(children: React.ReactNode): DropdownOption<string>[] {
+  const out: DropdownOption<string>[] = [];
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    if (child.type === "option") {
+      const props = child.props as React.OptionHTMLAttributes<HTMLOptionElement>;
+      const val = props.value !== undefined ? String(props.value) : String(props.children ?? "");
+      const lbl = typeof props.children === "string" || typeof props.children === "number"
+        ? String(props.children)
+        : React.Children.toArray(props.children).map((c) => (typeof c === "string" || typeof c === "number" ? String(c) : "")).join("");
+      out.push({ value: val, label: lbl || val, disabled: props.disabled });
+    } else if (child.type === React.Fragment || child.type === "optgroup") {
+      const props = child.props as { children?: React.ReactNode };
+      out.push(...extractOptions(props.children));
+    }
+  });
+  return out;
+}
+
 export function Select(p: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...p} className={cx(inputCls, "cursor-pointer", p.className)} />;
+  const options = extractOptions(p.children);
+  const val = p.value !== undefined ? String(p.value) : p.defaultValue !== undefined ? String(p.defaultValue) : "";
+  return (
+    <Dropdown
+      value={val}
+      disabled={p.disabled}
+      label={p["aria-label"] || p.title}
+      className={cx("w-full", p.className)}
+      options={options}
+      onChange={(next) => {
+        p.onChange?.({
+          target: { value: next },
+          currentTarget: { value: next },
+        } as React.ChangeEvent<HTMLSelectElement>);
+      }}
+    />
+  );
 }
 
 export function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
@@ -125,7 +162,7 @@ export function Modal({ open, title, onClose, children, wide }: { open: boolean;
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-[fadeIn_.15s_ease-out]" onClick={onClose}>
-      <div className={cx("rounded-2xl border border-line bg-paper-2 w-full max-h-[90vh] overflow-auto shadow-2xl animate-[popIn_.16s_ease-out]", wide ? "max-w-3xl" : "max-w-lg")} onClick={(e) => e.stopPropagation()}>
+      <div className={cx("rounded-2xl border border-line bg-paper-2 w-full max-h-[90vh] overflow-visible shadow-2xl animate-[popIn_.16s_ease-out]", wide ? "max-w-3xl" : "max-w-lg")} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <h2 className="font-label font-bold">{title}</h2>
           <button onClick={onClose} className="text-stone hover:text-char cursor-pointer"><X className="size-4" /></button>

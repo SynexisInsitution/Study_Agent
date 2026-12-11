@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, CalendarDays, FilePen, Mic, MapPin, School, List, LayoutGrid, X } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
+import Dropdown from "@/components/ui/Dropdown";
 
 type CalItem = {
   kind: "event" | "assignment" | "viva";
@@ -135,10 +136,15 @@ export default function StudentCalendarView({
         </div>
 
         {!lockClass && (
-          <select value={cls} onChange={(e) => setCls(e.target.value)} className="border border-line bg-paper-2 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-rust cursor-pointer">
-            <option value="">All classrooms</option>
-            {classes.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
-          </select>
+          <Dropdown
+            value={cls}
+            onChange={setCls}
+            label="Classroom"
+            options={[
+              { value: "", label: "All classrooms" },
+              ...classes.map((c) => ({ value: c._id, label: c.name })),
+            ]}
+          />
         )}
 
         <div className="flex border border-line rounded-lg overflow-hidden">

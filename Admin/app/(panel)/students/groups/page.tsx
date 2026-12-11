@@ -9,6 +9,7 @@ import { useAdmin, useDepartments, useGet, type DirStudent, type Group } from "@
 import { refreshPanel } from "@/components/AdminShell";
 import { Card, PageHeader, Button, Input, Select, Field, Modal, Spinner, ErrorNote, Empty, Badge } from "@/components/ui";
 import Dropdown from "@/components/Dropdown";
+import { Pager, PAGE_SIZE } from "@/components/Pager";
 
 // Groups are named lists of students. Only groups are assigned to batches.
 function GroupsInner() {
@@ -62,6 +63,7 @@ function GroupsInner() {
   const [mq, setMq] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [memberPage, setMemberPage] = useState(1);
 
   const [editDeptId, setEditDeptId] = useState("");
   const [editYear, setEditYear] = useState("");
@@ -107,6 +109,9 @@ function GroupsInner() {
 
   if (groups.loading) return <Spinner />;
   const shown = (g?.members || []).filter((m) => !mq || m.email.includes(mq.toLowerCase()) || m.name.toLowerCase().includes(mq.toLowerCase()));
+  const memberPages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const safePage = Math.min(memberPage, memberPages);
+  const pagedMembers = shown.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const allSel = shown.length > 0 && shown.every((m) => sel.has(m.email));
   const toggleSel = (email: string) => setSel((prev) => {
     const next = new Set(prev);
@@ -181,7 +186,8 @@ function GroupsInner() {
               className="w-64 shrink-0"
               options={draftList.map((x) => ({
                 value: x._id,
-                label: `${x.name} (${x.members.length})${x.departmentName ? ` · ${x.departmentName}` : ""}`,
+                label: x.name,
+                sub: `${x.members.length} ${x.members.length === 1 ? "student" : "students"}${x.departmentName ? ` · ${x.departmentName}` : ""}`,
               }))}
             />
             <Button onClick={applyFilters} className="py-2 px-4 text-xs">
@@ -266,9 +272,10 @@ function GroupsInner() {
               </div>
 
               {!g.members.length ? <Empty>No students in this batch yet.</Empty> : (
-                <div className="max-h-[60vh] overflow-auto">
+                <>
+                <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="sticky top-0 bg-paper-2 z-10 border-b border-line">
+                    <thead className="bg-paper/60 border-b border-line">
                       <tr className="font-label text-[11px] text-stone uppercase tracking-[0.12em] text-left">
                         {manage && (
                           <th className="pl-6 pr-2 py-2.5 w-10">
@@ -282,14 +289,14 @@ function GroupsInner() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
-                      {shown.map((m, idx) => (
+                      {pagedMembers.map((m, idx) => (
                         <tr key={m.email} className={`hover:bg-paper/50 ${sel.has(m.email) ? "bg-brand/5" : ""}`}>
                           {manage && (
                             <td className="pl-6 pr-2 py-2.5">
                               <input type="checkbox" checked={sel.has(m.email)} onChange={() => toggleSel(m.email)} className="accent-[var(--color-brand)] cursor-pointer" />
                             </td>
                           )}
-                          <td className="px-3 py-2.5 text-xs text-stone tabular-nums">{idx + 1}</td>
+                          <td className="px-3 py-2.5 text-xs text-stone tabular-nums">{(safePage - 1) * PAGE_SIZE + idx + 1}</td>
                           <td className="px-3 py-2.5 font-medium">
                             <Link href={`/students/${encodeURIComponent(m.email)}`} className="hover:text-brand hover:underline">
                               {m.name || m.email.split("@")[0]}
@@ -307,6 +314,8 @@ function GroupsInner() {
                     </tbody>
                   </table>
                 </div>
+                <Pager page={safePage} pages={memberPages} total={shown.length} onPage={setMemberPage} />
+                </>
               )}
             </Card>
           )}

@@ -6,6 +6,7 @@ import { X, UsersRound, UserPlus } from "lucide-react";
 import { Loader } from "@/components/brand/Logo";
 import { classroomApi, type ClassroomSummary, btn, input, errMsg, notifyClassroomsChanged } from "./classrooms";
 import StudentPicker, { isBlocked, type PickedStudent } from "./StudentPicker";
+import Dropdown from "@/components/ui/Dropdown";
 
 /**
  * Add students = add them to a group. Every student lives in at least one group
@@ -75,14 +76,20 @@ export default function AddStudentsModal({ open, onClose, onDone, groupId: fixed
             <div>
               <span className="block text-xs font-medium text-stone mb-1.5">Add to batch</span>
               <div className="flex flex-wrap gap-2">
-                <select value={target} onChange={(e) => setTarget(e.target.value)} className="flex-1 min-w-[220px] rounded-lg border border-line bg-paper-2 px-3 py-2.5 text-sm outline-none focus:border-rust cursor-pointer">
-                  <option value="__new">+ New batch…</option>
-                  {groups && groups.length > 0 && (
-                    <optgroup label={`Your groups (${groups.length})`}>
-                      {groups.map((g) => <option key={g._id} value={g._id}>{g.name} · {g.memberCount} students</option>)}
-                    </optgroup>
-                  )}
-                </select>
+                <Dropdown
+                  value={target}
+                  onChange={setTarget}
+                  label="Add to batch"
+                  className="flex-1 min-w-[220px]"
+                  options={[
+                    { value: "__new", label: "+ New batch…" },
+                    ...(groups || []).map((g) => ({
+                      value: g._id,
+                      label: g.name,
+                      sub: `${g.memberCount} students`,
+                    })),
+                  ]}
+                />
                 {target === "__new" && <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={120} placeholder="e.g. Lab batch A" className={`${input} flex-1 min-w-[220px]`} />}
               </div>
             </div>

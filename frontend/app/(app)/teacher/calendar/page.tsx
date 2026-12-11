@@ -11,6 +11,7 @@ import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, btn, input, errMsg } from "@/components/teacher/classrooms";
 import { useUrlState } from "@/components/teacher/useUrlState";
+import Dropdown from "@/components/ui/Dropdown";
 
 type Item = { kind: "event" | "assignment" | "viva"; _id: string; title: string; at: string; end?: string | null; location?: string; description?: string; meta?: string; classIds: string[]; groups?: string[]; href: string };
 type Cls = { _id: string; name: string };
@@ -82,10 +83,15 @@ export default function CalendarPage() {
             );
           })}
         </div>
-        <select value={cls} onChange={(e) => setCls(e.target.value)} className="border border-line bg-paper-2 px-3 py-1.5 text-sm outline-none focus:border-rust cursor-pointer">
-          <option value="">All classrooms</option>
-          {classes.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
-        </select>
+        <Dropdown
+          value={cls}
+          onChange={setCls}
+          label="Classroom"
+          options={[
+            { value: "", label: "All classrooms" },
+            ...classes.map((c) => ({ value: c._id, label: c.name })),
+          ]}
+        />
         <div className="flex border border-line">
           <button onClick={() => setView("month")} className={`px-2.5 py-1.5 cursor-pointer ${view === "month" ? "bg-char text-paper-2" : ""}`} aria-label="Month view"><LayoutGrid size={14} /></button>
           <button onClick={() => setView("agenda")} className={`px-2.5 py-1.5 cursor-pointer ${view === "agenda" ? "bg-char text-paper-2" : ""}`} aria-label="Agenda view"><List size={14} /></button>
@@ -231,8 +237,15 @@ function NewEvent({ day, classes, defaultClass, onClose, onDone }: { day: Date; 
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[8vh] bg-char/40" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="card w-full max-w-lg p-5 space-y-3">
         <div className="flex items-center justify-between"><h2 className="font-semibold flex items-center gap-2"><CalendarDays size={16} className="text-[#3b6ea5]" /> New event</h2><button onClick={onClose} className="p-1.5 text-stone hover:bg-paper cursor-pointer"><X size={16} /></button></div>
-        <label className="block"><span className={label}>Classroom *</span>
-          <select value={classId} onChange={(e) => setClassId(e.target.value)} className={`${input} cursor-pointer`}>{classes.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</select></label>
+        <div className="block"><span className={label}>Classroom *</span>
+          <Dropdown
+            value={classId}
+            onChange={setClassId}
+            label="Classroom"
+            className="w-full"
+            options={classes.map((c) => ({ value: c._id, label: c.name }))}
+          />
+        </div>
         <label className="block"><span className={label}>Title *</span><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} placeholder="e.g. Mid-term test, Lab session" className={input} /></label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block"><span className={label}>Starts</span><DateTimePicker clearable={false} value={startAt} onChange={setStartAt} min={new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)} /></label>

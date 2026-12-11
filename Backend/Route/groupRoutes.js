@@ -76,7 +76,6 @@ async function hodBatchQuery(userId) {
   const isAdmin = (inst?.admins || []).map(String).includes(uid);
   if (isAdmin) return { ownerId: instOwner(ws), kind: "group" };
   const teachingGroupIds = [...new Set(teachingClasses.flatMap((b) => (b.groupIds || []).filter(isId).map((id) => new mongoose.Types.ObjectId(id))))];
-  if (!teachingGroupIds.length) return null;
   return {
     ownerId: instOwner(ws),
     kind: "group",
@@ -91,7 +90,7 @@ router.get("/groups", async (req, res) => {
     const isGroup = req.query.kind === "group";
     const hodQ = isGroup ? await hodBatchQuery(ownerId) : null;
     const match = {
-      ...(hodQ ? { $or: [{ ownerId }, hodQ] } : { ownerId }),
+      ...(hodQ ? hodQ : { ownerId }),
       archived: req.query.archived === "true" ? true : { $ne: true },
       kind: isGroup ? "group" : { $ne: "group" },
     };

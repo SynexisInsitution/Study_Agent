@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, GitBranch, History, X, Trophy, Undo2 } from "lucide-react";
 import api from "@/lib/axios/api";
+import Dropdown from "@/components/ui/Dropdown";
 
 export type PipelineRound = { _id: string; name: string; round: number; students: number; archived: boolean; current: boolean };
 export type PipelinePromotion = {
@@ -166,10 +167,16 @@ export function PromoteModal({ classId, className, pipeline, students, criteria,
             <input type="radio" disabled={!nextRounds.length} checked={mode === "existing"} onChange={() => setMode("existing")} /> Add to existing round
           </label>
           {mode === "existing" && nextRounds.length > 0 && (
-            <select value={targetId} onChange={(e) => setTargetId(e.target.value)}
-              className="w-full bg-paper border border-line rounded-lg px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
-              {nextRounds.map((r) => <option key={r._id} value={r._id}>Round {r.round} · {r.name} ({r.students})</option>)}
-            </select>
+            <Dropdown
+              value={targetId}
+              onChange={setTargetId}
+              label="Target round"
+              className="w-full"
+              options={nextRounds.map((r) => ({
+                value: r._id,
+                label: `Round ${r.round} · ${r.name} (${r.students})`,
+              }))}
+            />
           )}
           <label className="flex items-center gap-2 cursor-pointer pt-1">
             <input type="checkbox" checked={copyDocs} onChange={(e) => setCopyDocs(e.target.checked)} /> Give them this class&apos;s docs
@@ -282,10 +289,13 @@ export function PromoteBar({ classes, students, label = "this viva", onDone }: {
     <>
       <div className="flex items-center gap-2 ml-auto">
         {classes.length > 1 && (
-          <select value={source?._id} onChange={(e) => setSourceId(e.target.value)} aria-label="Promote from classroom"
-            className="border border-line bg-paper-2 rounded-lg px-2 py-1.5 font-label text-xs outline-none focus:border-rust cursor-pointer max-w-[200px]">
-            {classes.map((c) => <option key={c._id} value={c._id}>From {c.name}</option>)}
-          </select>
+          <Dropdown
+            value={source?._id || ""}
+            onChange={setSourceId}
+            label="Promote from classroom"
+            className="max-w-[200px]"
+            options={classes.map((c) => ({ value: c._id, label: `From ${c.name}` }))}
+          />
         )}
         <button type="button" onClick={() => setOpen(true)} disabled={!students.length}
           title={`Move the ticked students to the next round, ranked by ${label}`}

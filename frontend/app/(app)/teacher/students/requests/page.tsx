@@ -9,6 +9,7 @@ import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, Empty, errMsg } from "@/components/teacher/classrooms";
 import CodeRequests from "@/components/teacher/CodeRequests";
 import { useTeacherPolicy } from "@/lib/teacherPolicy";
+import Dropdown from "@/components/ui/Dropdown";
 
 type Status = "pending" | "accepted" | "declined";
 type Invite = { email: string; name: string; classId: string; className: string; archived: boolean; status: Status; sentAt: string; respondedAt: string | null; hasAccount: boolean };
@@ -93,10 +94,16 @@ function JoinRequestsInner() {
             {t === "all" ? "All" : META[t].label}{t !== "all" && ` · ${count(t)}`}
           </button>
         ))}
-        <select value={cls} onChange={(e) => setCls(e.target.value)} className="ml-auto rounded-lg border border-line bg-paper-2 px-3 py-1.5 text-sm outline-none focus:border-rust cursor-pointer">
-          <option value="">All classrooms</option>
-          {classes.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
-        </select>
+        <Dropdown
+          value={cls}
+          onChange={setCls}
+          label="Classroom"
+          className="ml-auto"
+          options={[
+            { value: "", label: "All classrooms" },
+            ...classes.map(([id, n]) => ({ value: id, label: n })),
+          ]}
+        />
         <label className="flex items-center gap-2 rounded-lg border border-line bg-paper-2 px-3 py-1.5 w-60 focus-within:border-rust">
           <Search size={13} className="text-stone" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search student…" className="bg-transparent outline-none text-sm w-full" />
         </label>

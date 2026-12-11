@@ -60,6 +60,8 @@ export default function ThemeSettingCard() {
     try {
       localStorage.setItem("accent", key);
     } catch {}
+    document.documentElement.style.removeProperty("--color-rust");
+    document.documentElement.style.removeProperty("--color-rust-dark");
   };
 
   return (

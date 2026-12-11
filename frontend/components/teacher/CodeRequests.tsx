@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, X, KeyRound, Loader2 } from "lucide-react";
 import api from "@/lib/axios/api";
 import { useTeacherPolicy } from "@/lib/teacherPolicy";
+import Dropdown from "@/components/ui/Dropdown";
 
 type Req = { _id: string; name: string; email: string; message: string; createdAt: string; classId?: string; className?: string };
 type Target = { _id: string; name: string; kind: "classroom" | "group" };
@@ -58,10 +59,19 @@ export default function CodeRequests() {
           <h2 className={`${mono} font-semibold flex items-center gap-2`}><KeyRound size={15} className="text-rust" /> Join requests <span className="text-stone font-normal">({rows.length})</span></h2>
           {rows.length > 0 && (
             <div className="flex items-center gap-2">
-              <select value={target} onChange={(e) => setTarget(e.target.value)} className="bg-paper border border-line rounded-lg px-3 py-2 text-sm outline-none focus:border-rust max-w-[240px]">
-                <option value="">Requested batch</option>
-                {allowed.map((t) => <option key={t._id} value={t._id}>{t.kind === "group" ? "Batch" : "Class"} · {t.name}</option>)}
-              </select>
+              <Dropdown
+                value={target}
+                onChange={setTarget}
+                label="Target batch or class"
+                className="max-w-[240px]"
+                options={[
+                  { value: "", label: "Requested batch" },
+                  ...allowed.map((t) => ({
+                    value: t._id,
+                    label: `${t.kind === "group" ? "Batch" : "Class"} · ${t.name}`,
+                  })),
+                ]}
+              />
               <button disabled={!sel.size || busy} onClick={() => decide([...sel], "approve")}
                 className={`${mono} rounded-lg inline-flex items-center gap-2 bg-rust text-paper-2 px-4 py-2 text-sm hover:bg-rust-dark disabled:opacity-40 cursor-pointer`}>
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Approve {sel.size || ""}

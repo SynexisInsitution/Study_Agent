@@ -213,8 +213,11 @@ body {
 }
 :root[data-theme="dark"][data-accent="mono"],
 [data-theme="dark"][data-accent="mono"] .app-surface {
-  --color-rust: #52525b;
-  --color-rust-dark: #71717a;
+  --color-rust: #ffffff;
+  --color-rust-dark: #e4e4e7;
+}
+:root[data-theme="dark"][data-accent="mono"] .bg-rust {
+  color: #09090b !important;
 }
 
 [data-theme="dark"] .app-surface select,

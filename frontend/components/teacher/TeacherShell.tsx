@@ -326,11 +326,18 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
   const brand = policy.branding;
   useEffect(() => {
     const root = document.documentElement.style;
-    const c = brand?.primaryColor;
-    if (!c) return;
-    root.setProperty("--color-rust", c);
-    root.setProperty("--color-rust-dark", `color-mix(in srgb, ${c} 82%, black)`);
+    let userAccent: string | null = null;
+    try { userAccent = localStorage.getItem("accent"); } catch {}
+    const raw = (brand?.primaryColor || "").trim().toLowerCase();
+    const isLegacyOrange = ["#c4622d", "#e07a3f", "#b25624"].includes(raw);
     if (brand?.appName) document.title = brand.appName;
+    if (!userAccent && raw && !isLegacyOrange) {
+      root.setProperty("--color-rust", brand!.primaryColor!);
+      root.setProperty("--color-rust-dark", `color-mix(in srgb, ${brand!.primaryColor!} 82%, black)`);
+    } else {
+      root.removeProperty("--color-rust");
+      root.removeProperty("--color-rust-dark");
+    }
     return () => { root.removeProperty("--color-rust"); root.removeProperty("--color-rust-dark"); };
   }, [brand?.primaryColor, brand?.appName]);
   const sectionAction = (s: Section) => (s.id === "classrooms" && !policy.can("classrooms.create")) || (s.action?.href === `${T}/students/invite` && !policy.independent) ? undefined : s.action;

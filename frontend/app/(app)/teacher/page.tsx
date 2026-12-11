@@ -198,7 +198,7 @@ function Kpi({
         role="tooltip"
         className="invisible opacity-0 group-hover/kpi:visible group-hover/kpi:opacity-100 transition-all duration-150 absolute left-0 top-full z-30 pt-1.5 w-72"
       >
-        <div className="rounded-2xl border border-line bg-paper-2 p-3 max-h-72 overflow-y-auto shadow-[0_18px_40px_rgba(9,9,11,0.14)] text-sm">
+        <div className="rounded-2xl border border-line bg-paper-2 p-3 shadow-[0_18px_40px_rgba(9,9,11,0.14)] text-sm">
           {detail}
         </div>
       </div>
@@ -211,26 +211,29 @@ function HoverList({
   title,
   items,
   empty,
+  server,
 }: {
   title: string;
   items: { key: string; label: string; sub?: string; more?: string[]; href: string }[] | null;
   empty: string;
+  server?: { page: number; pages: number; total: number; loading: boolean; onPage: (p: number) => void };
 }) {
   const [page, setPage] = useState(0);
-  const pages = items ? Math.max(1, Math.ceil(items.length / PER_PAGE)) : 1;
-  const p = Math.min(page, pages - 1);
-  const shown = items ? items.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE) : [];
+  const pages = server ? server.pages : items ? Math.max(1, Math.ceil(items.length / PER_PAGE)) : 1;
+  const p = server ? server.page - 1 : Math.min(page, pages - 1);
+  const shown = server ? (items || []) : items ? items.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE) : [];
+  const totalCount = server ? server.total : items?.length;
   return (
     <>
       <p className="text-[10px] font-mono uppercase tracking-wider text-stone mb-1.5">
         {title}
-        {items ? ` · ${items.length}` : ""}
+        {totalCount != null ? ` · ${totalCount}` : ""}
       </p>
-      {items === null ? (
+      {items === null || (server?.loading && !shown.length) ? (
         <p className="text-xs text-stone">Loading…</p>
-      ) : items.length ? (
+      ) : shown.length ? (
         <>
-          <ul className="space-y-0.5">
+          <ul className={`space-y-0.5 ${server?.loading ? "opacity-60 transition-opacity" : ""}`}>
             {shown.map((x) => (
               <li key={x.key}>
                 <Link
@@ -254,8 +257,9 @@ function HoverList({
           {pages > 1 && (
             <div className="mt-2 pt-2 border-t border-line flex items-center justify-between text-xs text-stone">
               <button
-                onClick={() => setPage(p - 1)}
-                disabled={p === 0}
+                type="button"
+                onClick={() => (server ? server.onPage(server.page - 1) : setPage(p - 1))}
+                disabled={p === 0 || server?.loading}
                 className="px-2 py-0.5 rounded-md hover:bg-line/40 hover:text-char disabled:opacity-30 cursor-pointer disabled:cursor-default"
               >
                 ← Prev
@@ -264,8 +268,9 @@ function HoverList({
                 {p + 1} / {pages}
               </span>
               <button
-                onClick={() => setPage(p + 1)}
-                disabled={p >= pages - 1}
+                type="button"
+                onClick={() => (server ? server.onPage(server.page + 1) : setPage(p + 1))}
+                disabled={p >= pages - 1 || server?.loading}
                 className="px-2 py-0.5 rounded-md hover:bg-line/40 hover:text-char disabled:opacity-30 cursor-pointer disabled:cursor-default"
               >
                 Next →
@@ -303,9 +308,36 @@ function StudentLine({ s, right }: { s: Student; right: React.ReactNode }) {
 export default function TeacherHome() {
   const { can } = useTeacherPolicy();
   const [d, setD] = useState<Overview | null>(null);
-  const [allStudents, setAllStudents] = useState<{ email: string; name: string; classes: string[] }[] | null>(null);
+  const [studentsPaged, setStudentsPaged] = useState<{
+    items: { email: string; name: string; classes: string[] }[] | null;
+    page: number;
+    pages: number;
+    total: number;
+    loading: boolean;
+  }>({ items: null, page: 1, pages: 1, total: 0, loading: false });
   const [error, setError] = useState("");
   const [name, setName] = useState("");
+
+  const loadStudentsPage = (pageNum: number) => {
+    setStudentsPaged((prev) => ({ ...prev, loading: true }));
+    api
+      .get("/api/teacher/students", { params: { page: pageNum, limit: PER_PAGE, sort: "name", dir: "1" } })
+      .then((r) => {
+        const pg = r.data.pagination || { page: pageNum, pages: 1, total: (r.data.students || []).length };
+        setStudentsPaged({
+          items: (r.data.students || []).map((x: { email: string; name?: string; classes?: string[] }) => ({
+            email: x.email,
+            name: x.name || "",
+            classes: x.classes || [],
+          })),
+          page: pg.page,
+          pages: pg.pages,
+          total: pg.total,
+          loading: false,
+        });
+      })
+      .catch(() => setStudentsPaged((prev) => ({ ...prev, items: prev.items || [], loading: false })));
+  };
 
   useEffect(() => {
     try {
@@ -315,18 +347,8 @@ export default function TeacherHome() {
       .get("/api/teacher/overview")
       .then((r) => setD(r.data))
       .catch((e) => setError(errMsg(e, "Couldn't load your dashboard")));
-    api
-      .get("/api/teacher/overview", { params: { full: "1" } })
-      .then((r) =>
-        setAllStudents(
-          (r.data.students || []).map((x: { email: string; name?: string; classes?: string[] }) => ({
-            email: x.email,
-            name: x.name || "",
-            classes: x.classes || [],
-          }))
-        )
-      )
-      .catch(() => setAllStudents([]));
+    const t = setTimeout(() => loadStudentsPage(1), 0);
+    return () => clearTimeout(t);
   }, []);
 
   const hour = new Date().getHours();
@@ -408,9 +430,16 @@ export default function TeacherHome() {
               <HoverList
                 title="Students"
                 empty="No students yet."
+                server={{
+                  page: studentsPaged.page,
+                  pages: studentsPaged.pages,
+                  total: studentsPaged.total || k.students,
+                  loading: studentsPaged.loading,
+                  onPage: loadStudentsPage,
+                }}
                 items={
-                  allStudents &&
-                  allStudents.map((x) => ({
+                  studentsPaged.items &&
+                  studentsPaged.items.map((x) => ({
                     key: x.email,
                     label: x.name || x.email,
                     sub: [x.name ? x.email : "", x.classes[0] || ""].filter(Boolean).join(" · "),

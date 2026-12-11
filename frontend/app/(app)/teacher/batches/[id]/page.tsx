@@ -7,6 +7,7 @@ import { Search, Pin, Megaphone } from "lucide-react";
 import api from "@/lib/axios/api";
 import { Loader } from "@/components/brand/Logo";
 import { PageHeader, Stat, Empty, input } from "@/components/teacher/classrooms";
+import Dropdown from "@/components/ui/Dropdown";
 
 type Student = { email: string; name: string; vivas: number; avg: number | null; best: number | null; last: number | null; lastAt: string | null; weakTopics: string[]; groups: string[]; bySubject: Record<string, number> };
 type Subj = { _id: string; classroomId?: string | null; subject: string; subjectCode: string; teacher: string; teacherId?: string; credits: number | null; hoursPerWeek: number | null; startDate: string | null; endDate: string | null; vivas: number; attempted: number; avg: number | null; weakTopics: string[] };
@@ -174,13 +175,25 @@ export default function TeacherBatchPage() {
             <label className="flex items-center gap-2 rounded-lg border border-line bg-paper px-3 py-2 w-full max-w-xs focus-within:border-rust">
               <Search size={14} className="text-stone" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search students…" className="bg-transparent outline-none text-sm w-full" />
             </label>
-            <select value={section} onChange={(e) => setSection(e.target.value)} className={`${input} !w-auto`}>
-              <option value="">All sections</option>
-              {d.groups.map((g) => <option key={g._id} value={g.name}>{g.name}</option>)}
-            </select>
-            <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className={`${input} !w-auto`}>
-              <option value="avg">Highest score</option><option value="low">Lowest score</option><option value="name">Name</option>
-            </select>
+            <Dropdown
+              value={section}
+              onChange={setSection}
+              label="Filter by section"
+              options={[
+                { value: "", label: "All sections" },
+                ...d.groups.map((g) => ({ value: g.name, label: g.name })),
+              ]}
+            />
+            <Dropdown
+              value={sort}
+              onChange={(v) => setSort(v as typeof sort)}
+              label="Sort students"
+              options={[
+                { value: "avg", label: "Highest score" },
+                { value: "low", label: "Lowest score" },
+                { value: "name", label: "Name" },
+              ]}
+            />
           </div>
           {!rows.length ? <p className="px-5 py-8 text-sm text-stone text-center">No students match.</p> : (
             <div className="overflow-x-auto">

@@ -9,6 +9,7 @@ import BatchJoinCode from "@/components/teacher/BatchJoinCode";
 import { classroomApi, type Classroom, type ClassroomSummary, PageHeader, btn, input, errMsg, notifyClassroomsChanged } from "@/components/teacher/classrooms";
 import StudentPicker, { isBlocked, type PickedStudent } from "@/components/teacher/StudentPicker";
 import { useConfirm } from "@/components/teacher/ConfirmDialog";
+import Dropdown from "@/components/ui/Dropdown";
 
 export default function GroupDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -194,10 +195,17 @@ export default function GroupDetailPage() {
             ) : <p className="text-sm text-stone">Not linked to any classroom yet.</p>}
             {available.length > 0 && (
               <div className="flex gap-2 pt-1">
-                <select value={target} onChange={(e) => setTarget(e.target.value)} className="flex-1 rounded-lg border border-line bg-paper-2 px-3 py-2 text-sm outline-none focus:border-rust cursor-pointer">
-                  <option value="">Add to classroom…</option>
-                  {available.map((c) => <option key={c._id} value={c._id}>{c.name} ({c.memberCount})</option>)}
-                </select>
+                <Dropdown
+                  value={target}
+                  onChange={setTarget}
+                  label="Add to classroom"
+                  placeholder="Add to classroom…"
+                  className="flex-1"
+                  options={[
+                    { value: "", label: "Add to classroom…" },
+                    ...available.map((c) => ({ value: c._id, label: `${c.name} (${c.memberCount})` })),
+                  ]}
+                />
                 <button onClick={linkTo} disabled={!target} className={btn.primary}><Link2 size={14} /> Link</button>
               </div>
             )}
