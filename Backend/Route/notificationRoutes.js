@@ -145,7 +145,7 @@ router.post("/notifications/:id/respond", async (req, res) => {
     } else {
       group.members = group.members.filter((m) => m.email !== email);
       await group.save();
-      const assigns = await ClassDocAssignment.find({ groupId: String(group._id) }).select("fileId").lean();
+      const assigns = await ClassDocAssignment.find({ detachedAt: null, groupId: String(group._id) }).select("fileId").lean();
       const files = assigns.length ? await UserFile.find({ _id: { $in: assigns.map((a) => a.fileId) }, userId: group.ownerId }) : [];
       await Promise.all(files.map((file) => syncDocAccess(file, group.ownerId, [email]).catch(() => {})));
     }
@@ -174,7 +174,7 @@ router.get("/student/classrooms", paginate("classrooms"), async (req, res) => {
     const ids = joined.map((g) => String(g._id));
     const allIds = [...new Set(joined.flatMap((g) => [String(g._id), ...(g.linkedGroups || [])]))];
     const [docAssigns, vivas] = await Promise.all([
-      ClassDocAssignment.find({ groupId: { $in: ids } }).lean(),
+      ClassDocAssignment.find({ detachedAt: null, groupId: { $in: ids } }).lean(),
       VivaAssignment.find(allIds.length ? { $or: [{ studentEmails: email }, { groupIds: { $in: allIds } }] } : { studentEmails: email }).select("title fileId groupIds dueAt createdAt").lean(),
     ]);
     const files = await UserFile.find({ _id: { $in: [...new Set(docAssigns.map((a) => a.fileId))] } }).select("fileName").lean();

@@ -130,7 +130,7 @@ router.get("/groups", async (req, res) => {
     const [all] = await StudentGroup.aggregate([{ $match: match }, { $group: { _id: null, classrooms: { $sum: 1 }, students: { $sum: { $size: "$members" } } } }]);
     // docs assigned to each classroom on this page (card shows the first + "+N")
     const gIds = out.items.map((g) => String(g._id));
-    const assigns = gIds.length ? await ClassDocAssignment.find({ groupId: { $in: gIds } }).select("groupId fileId").lean() : [];
+    const assigns = gIds.length ? await ClassDocAssignment.find({ detachedAt: null, groupId: { $in: gIds } }).select("groupId fileId").lean() : [];
     const files = assigns.length ? await UserFile.find({ _id: { $in: [...new Set(assigns.map((a) => a.fileId))] } }).select("fileName").lean() : [];
     const fName = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
     for (const g of out.items) {
@@ -360,7 +360,7 @@ async function afterRosterChange(group, beforeMembers, userId) {
   if (added.length) await notify(added, { type: "class_invite", status: "pending", actorName: by, title: `${by} invited you to join ${group.name}`, body: group.description || "", link: "/student", data: { groupId: String(group._id), groupName: group.name } });
   if (removed.length) await notify(removed, { type: "class_removed", actorName: by, title: `You were removed from ${group.name}`, link: "/student", data: { groupId: String(group._id), groupName: group.name } });
   const affected = [...new Set([...added, ...removed])];
-  const assigns = await ClassDocAssignment.find({ groupId: String(group._id) }).select("fileId").lean();
+  const assigns = await ClassDocAssignment.find({ detachedAt: null, groupId: String(group._id) }).select("fileId").lean();
   // One query for all files (was one findOne per assignment), then sync in parallel
   const files = assigns.length ? await UserFile.find({ _id: { $in: assigns.map((a) => a.fileId) }, userId: String(userId) }) : [];
   await Promise.all(files.map((file) => syncDocAccess(file, String(userId), affected).catch((e) => console.error("doc sync:", e.message))));

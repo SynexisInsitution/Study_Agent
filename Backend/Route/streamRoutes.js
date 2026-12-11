@@ -43,7 +43,7 @@ router.get("/teacher/classrooms/:id/stream", paginate("items", {
       Announcement.find({ classId: cid }).lean(),
       Homework.find({ ownerId: String(req.dbUser._id), groupIds: { $in: ids } }).select("title questions maxMarks dueAt createdAt studentEmails").lean(),
       VivaAssignment.find({ ownerId: String(req.dbUser._id), groupIds: { $in: ids } }).select("title sectionTitle difficulty count dueAt createdAt fileId").lean(),
-      ClassDocAssignment.find({ groupId: cid }).lean(),
+      ClassDocAssignment.find({ detachedAt: null, groupId: cid }).lean(),
       ClassEvent.find({ classId: cid }).lean(),
     ]);
     const files = await UserFile.find({ _id: { $in: [...docs.map((d) => d.fileId), ...vivas.map((v) => v.fileId)].filter(isId) } }).select("fileName").lean();

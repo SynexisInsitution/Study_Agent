@@ -219,6 +219,8 @@ const exp = {
     completed: count((s) => s.st === st && wsOf(s) === "inst"),
     practice: count((s) => s.st === st && wsOf(s) === "inst" && !s.v),
   }),
+  // Suggested by Claude: docs of a subject the teacher lost show as unassigned in their library
+  unassigned: (t) => sorted(Object.values(W.docs).filter((d) => d.owner === t && d.ws === "inst" && d.detached).map((d) => d.title)),
   studentCls: (k) => ({ announcements: W.ann[k] || 0, events: W.events[k] || 0, vivas: sorted(Object.values(W.vivas).filter((v) => v.room === k).map((v) => v.title)) }),
 };
 
@@ -303,6 +305,11 @@ const V = {
       return { announcements: it.filter((i) => i.kind === "announcement").length, events: it.filter((i) => i.kind === "event").length, vivas: sorted(it.filter((i) => i.kind === "viva").map((i) => i.title)) };
     },
     want: () => exp.studentCls(k),
+  }),
+  unassigned: (t) => ({
+    label: `${t} unassigned docs`,
+    got: async () => sorted(((await api(t, "GET", "/teacher/docs?unassigned=1&page=1&limit=100")).body?.docs || []).map((d) => d.fileName)),
+    want: () => exp.unassigned(t),
   }),
   // R7: prime the cache in Personal, then read the institution overview with caching ON
   cacheSwitch: (t) => ({
@@ -409,6 +416,11 @@ const A = {
   async studentComment(st, room) {
     ok(await api(st, "POST", `/student/classrooms/${roomAny(room).id}/comments`, { kind: "announcement", itemId: W.annIds[room][0], text: `QA comment from ${st}` }), `comment ${room}`);
     W.comments[room] = (W.comments[room] || 0) + 1;
+  },
+  async moveSubject(ck, code, t) {
+    const k = `${ck}·${code}`;
+    await A.subjects(ck, { [code]: t });
+    Object.values(W.docs).filter((d) => d.subj === k && d.owner !== t).forEach((d) => { d.detached = true; d.room = null; d.assignedTo = []; });
   },
   async removeFromGroup(gk, st) {
     ok(await api("O", "PATCH", `/admin/groups/${W.groups[gk].id}`, { removeEmails: [mail(st)] }), `remove ${st}`);
@@ -523,9 +535,11 @@ async function cases() {
   await step("G02", "R1", "Personal workspace shows no institution data", null, [V.ov("T1", "personal"), V.assignments("T1", "personal"), V.live("T1", "personal"), V.calendar("T1", "personal")]);
 
   S("H. Changes");
-  await step("H01", "R8", "CS207 moved from T1 to T3 — results follow the subject", () => A.subjects("CSE-A", { CS207: "T3" }),
-    [V.rooms("T1"), V.rooms("T3"), V.fa("T2", "CSE-A"), V.adminPerf("O", "CSE-A")]);
-  await step("H02", "R8", "c5 removed from G-CSE — leaves every class view", () => A.removeFromGroup("G-CSE", "c5"),
+  await step("H01", "R8", "CS207 moved from T1 to T3 — results follow the subject, T1's doc becomes unassigned", () => A.moveSubject("CSE-A", "CS207", "T3"),
+    [V.rooms("T1"), V.rooms("T3"), V.unassigned("T1"), V.unassigned("T3"), V.fa("T2", "CSE-A"), V.adminPerf("O", "CSE-A")]);
+  await step("H02", "R8", "CS207 back to T1 — classroom returns, doc stays unassigned until T1 re-assigns it", () => A.subjects("CSE-A", { CS207: "T1" }),
+    [V.rooms("T1"), V.rooms("T3"), V.unassigned("T1"), V.fa("T2", "CSE-A"), V.adminPerf("O", "CSE-A")]);
+  await step("H03", "R8", "c5 removed from G-CSE — leaves every class view", () => A.removeFromGroup("G-CSE", "c5"),
     [V.fa("T2", "CSE-A"), V.adminPerf("O", "CSE-A"), V.cls(K.a201), V.cls(K.a205)]);
 
   S("Z. Final sweep");

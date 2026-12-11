@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import StudentGroup from "../models/studentGroup.js";
 import UserFile from "../models/userFile.js";
 import ClassDocAssignment from "../models/classDocAssignment.js";
@@ -55,8 +56,10 @@ export async function syncAssignedClassrooms(ws, teacherId) {
       }
     }
   }
-  const gone = existing.filter((c) => !keep.has(key(c.batchId, c.subjectId))).map((c) => c._id);
+  const goneRooms = existing.filter((c) => !keep.has(key(c.batchId, c.subjectId)));
+  const gone = goneRooms.map((c) => c._id);
   if (gone.length) await StudentGroup.updateMany({ _id: { $in: gone }, workspaceId: wsId }, { $set: { archived: true, archivedAt: new Date() } });
+  if (goneRooms.length) await detachDocsOfGoneRooms(goneRooms, uid);
   return out;
 }
 
@@ -78,4 +81,28 @@ export async function subjectOfFiles(batch, fileIds) {
     }
   }
   return map;
+}
+
+/**
+ * Suggested by Claude: the teacher lost this subject (moved to another teacher / removed) while the class is
+ * still active → the docs they assigned there become UNASSIGNED in their library and the students lose access.
+ * An archived class keeps its docs (restoring the class brings everything back). Rows are marked, not deleted,
+ * so old viva results still follow the subject (classVivaScope / subjectOfFiles read them).
+ */
+async function detachDocsOfGoneRooms(goneRooms, teacherId) {
+  const active = new Set((await Batch.find({ _id: { $in: goneRooms.map((c) => c.batchId).filter(Boolean) }, archived: false }).select("_id").lean()).map((b) => String(b._id)));
+  const rooms = goneRooms.filter((c) => active.has(String(c.batchId)));
+  if (!rooms.length) return;
+  const roomIds = rooms.map((c) => String(c._id));
+  const rows = await ClassDocAssignment.find({ groupId: { $in: roomIds }, detachedAt: null }).select("fileId groupId").lean();
+  if (!rows.length) return;
+  await ClassDocAssignment.updateMany({ groupId: { $in: roomIds }, detachedAt: null }, { $set: { detachedAt: new Date() } });
+  const emailsOf = new Map(rooms.map((c) => [String(c._id), (c.members || []).map((m) => m.email)]));
+  const { syncDocAccess } = await import("../Route/teacherDocRoutes.js"); // lazy: avoids an import cycle
+  for (const fileId of new Set(rows.map((r) => r.fileId))) {
+    const file = mongoose.isValidObjectId(fileId) ? await UserFile.findById(fileId).setOptions({ allWorkspaces: true }) : null;
+    if (!file) continue;
+    const affected = [...new Set(rows.filter((r) => r.fileId === fileId).flatMap((r) => emailsOf.get(r.groupId) || []))];
+    await syncDocAccess(file, String(teacherId), affected).catch((e) => console.warn("[docs] access resync failed:", e.message));
+  }
 }

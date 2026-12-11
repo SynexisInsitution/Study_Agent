@@ -97,7 +97,7 @@ router.post("/teacher/classrooms/:id/promote", isTeacher, async (req, res) => {
 
     // ── copy the source's docs (same sections/modes; per-student overrides are not copied)
     if (req.body?.copyDocs !== false) {
-      const assigns = await ClassDocAssignment.find({ groupId: String(source._id), teacherId }).lean();
+      const assigns = await ClassDocAssignment.find({ detachedAt: null, groupId: String(source._id), teacherId }).lean();
       if (assigns.length) {
         await ClassDocAssignment.bulkWrite(assigns.map((a) => ({
           updateOne: {
@@ -178,7 +178,7 @@ router.post("/teacher/classrooms/:id/demote", isTeacher, async (req, res) => {
     await cls.save();
 
     // revoke doc access that came from this class (other classes still count)
-    const assigns = await ClassDocAssignment.find({ groupId: String(cls._id) }).select("fileId").lean();
+    const assigns = await ClassDocAssignment.find({ detachedAt: null, groupId: String(cls._id) }).select("fileId").lean();
     if (assigns.length) {
       const files = await UserFile.find({ _id: { $in: assigns.map((a) => a.fileId) }, userId: teacherId });
       await Promise.all(files.map((f) => syncDocAccess(f, teacherId, removed).catch((e) => console.error("demote doc sync:", e.message))));

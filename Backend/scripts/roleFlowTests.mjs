@@ -411,7 +411,7 @@ async function sectionC() {
     checkTrue("T2's old CS201 classroom archived", await room(c, "T2", "CSE-A", "CS201", true));
     const nr = await room(c, "T3", "CSE-A", "CS201");
     check("T3 new CS201 roster", nr?.members?.length, 10);
-    watch("docs in T3's new CS201 classroom", await ClassDocAssignment.countDocuments({ groupId: String(nr?._id) }), `by design: docs belong to the teacher who assigned them (old classroom ${doc.room}) — Suggested by Claude`);
+    watch("docs in T3's new CS201 classroom", await ClassDocAssignment.countDocuments({ groupId: String(nr?._id) }), `by design: the doc stays with its owner as UNASSIGNED (old classroom ${doc.room}) — Suggested by Claude`);
   });
   await test("C20", "Subject deleted", async () => {
     const c = await freshAtB();
@@ -451,7 +451,7 @@ async function sectionC() {
     check("T4 classes", await adminBatchNames(c, "T4"), ["CSE-B"]);
     check("T2 role", await role(c, "T2"), "faculty_advisor");
     await kpis(c, "T2", { classes: 1, students: 8 });
-    watch("H Overview students", (await stats(c, "H")).students, "gap: students keep old directory department (was 18)");
+    watch("H Overview students", (await stats(c, "H")).students, "students and groups move with the class (was 18 before the fix) — Suggested by Claude");
   });
   await test("C24", "Class deleted", async () => {
     const c = await freshAtB();

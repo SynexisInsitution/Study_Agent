@@ -33,7 +33,7 @@ async function ownFile(req, res) {
  */
 async function syncDocAccess(file, teacherId, affectedEmails = []) {
   const fileId = String(file._id);
-  const assignments = await ClassDocAssignment.find({ fileId }).lean();
+  const assignments = await ClassDocAssignment.find({ detachedAt: null, fileId }).lean();
   const groups = await StudentGroup.find({ kind: { $ne: "group" }, _id: { $in: assignments.map((a) => a.groupId) }, ownerId: teacherId }).select("members archived").lean();
   const groupById = Object.fromEntries(groups.map((g) => [String(g._id), g]));
 
@@ -97,7 +97,7 @@ router.get("/teacher/docs", paginate("docs", {
     const [sections, topicCounts, assigns, groups] = await Promise.all([
       PermissionSection.find({ fileId: { $in: ids } }).select("fileId parseStatus topicsCreated").lean(),
       Topic.aggregate([{ $match: { fileId: { $in: ids }, level: 0 } }, { $group: { _id: "$fileId", n: { $sum: 1 } } }]),
-      ClassDocAssignment.find({ fileId: { $in: ids } }).lean(),
+      ClassDocAssignment.find({ detachedAt: null, fileId: { $in: ids } }).lean(),
       StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members archived").lean(),
     ]);
     const tc = Object.fromEntries(topicCounts.map((t) => [t._id, t.n]));
@@ -135,7 +135,7 @@ router.get("/teacher/docs/:id", isTeacher, async (req, res) => {
       req.query.sections === "0" || req.query.lite === "1"
         ? Topic.find({ fileId, level: 0 }).select("sectionId level title summary").lean()
         : Topic.find({ fileId, level: { $lte: 1 } }).select("sectionId level parentTopicId title summary").lean(),
-      ClassDocAssignment.find({ fileId }).lean(),
+      ClassDocAssignment.find({ detachedAt: null, fileId }).lean(),
       StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members archived").lean(),
       SectionGrant.find({ fileId, status: "active" }).lean(),
     ]);
@@ -202,7 +202,7 @@ router.get("/teacher/docs/:id/sections", isTeacher, async (req, res) => {
     if (q) filter.title = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
     if (["unparsed", "parsing", "parsed", "failed"].includes(req.query.status)) filter.parseStatus = req.query.status;
     if (req.query.classId) {
-      const a = await ClassDocAssignment.findOne({ fileId, groupId: String(req.query.classId) }).lean();
+      const a = await ClassDocAssignment.findOne({ detachedAt: null, fileId, groupId: String(req.query.classId) }).lean();
       filter._id = { $in: (a?.sections || []).map((x) => x.sectionId) };
     }
     const [rows, total, allSummary] = await Promise.all([
@@ -245,7 +245,7 @@ router.get("/teacher/docs/:id/access", isTeacher, async (req, res) => {
     const fileId = String(file._id), teacherId = String(req.dbUser._id);
     const [grants, assigns, groups, sections] = await Promise.all([
       SectionGrant.find({ fileId, status: "active" }).lean(),
-      ClassDocAssignment.find({ fileId }).lean(),
+      ClassDocAssignment.find({ detachedAt: null, fileId }).lean(),
       StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members").lean(),
       PermissionSection.find({ fileId }).select("title").lean(),
     ]);
@@ -347,7 +347,7 @@ router.put("/teacher/docs/:id/classes/:groupId", isTeacher, async (req, res) => 
     });
     await ClassDocAssignment.updateOne(
       { fileId: String(file._id), groupId: String(group._id) },
-      { $set: { sections, teacherId }, $setOnInsert: { fileId: String(file._id), groupId: String(group._id) } },
+      { $set: { sections, teacherId, detachedAt: null }, $setOnInsert: { fileId: String(file._id), groupId: String(group._id) } },
       { upsert: true }
     );
     const r = await syncDocAccess(file, teacherId, group.members.map((m) => m.email));

@@ -192,7 +192,7 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
   const classroomById = new Map(deptClassrooms.map((c) => [String(c._id), c]));
 
   const docAssigns = classroomIds.length
-    ? await ClassDocAssignment.find({ groupId: { $in: classroomIds } }).lean()
+    ? await ClassDocAssignment.find({ detachedAt: null, groupId: { $in: classroomIds } }).lean()
     : [];
   const docFileIds = [...new Set(docAssigns.map((a) => a.fileId).filter(isId))];
   const docFiles = docFileIds.length

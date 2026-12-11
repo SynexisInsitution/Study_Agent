@@ -106,6 +106,25 @@ router.post("/admin/batches", can("batches.manage"), wrap(async (req, res) => {
 }));
 
 // Body may contain any of: name, code, year, description, archived, teacherIds, advisorId, groupIds
+// Suggested by Claude: a class that changes department takes its data with it — its groups and their
+// students move to the new department, so nothing is counted in both. A group (and its students) that is
+// also in another active class of the OLD department is shared, so it stays.
+async function moveClassData(iid, batch, fromDept) {
+  const id = (v) => (v ? String(v) : null);
+  const from = id(fromDept), to = id(batch.departmentId);
+  if (from === to) return;
+  const deptQ = (d) => (d ? d : { $in: [null, ""] });
+  const others = await Batch.find({ institutionId: iid, archived: false, _id: { $ne: batch._id }, departmentId: deptQ(from) }).select("groupIds").lean();
+  const shared = new Set(others.flatMap((b) => (b.groupIds || []).map(String)));
+  const groups = await StudentGroup.find({ _id: { $in: batch.groupIds || [] }, ownerId: instOwner(iid), kind: "group" }).select("_id departmentId members.email").lean();
+  const movable = groups.filter((g) => id(g.departmentId) === from && !shared.has(String(g._id)));
+  if (!movable.length) return;
+  await StudentGroup.updateMany({ _id: { $in: movable.map((g) => g._id) } }, { $set: { departmentId: to } });
+  const sharedEmails = new Set((shared.size ? await StudentGroup.find({ _id: { $in: [...shared] } }).select("members.email").lean() : []).flatMap((g) => g.members.map((m) => m.email)));
+  const emails = [...new Set(movable.flatMap((g) => g.members.map((m) => m.email)))].filter((e) => !sharedEmails.has(e));
+  if (emails.length) await InstitutionStudent.updateMany({ institutionId: iid, email: { $in: emails }, departmentId: deptQ(from) }, { $set: { departmentId: to } });
+}
+
 router.patch("/admin/batches/:id", canEditCourses, wrap(async (req, res) => {
   if (!isId(req.params.id)) return fail(res, 400, "Bad id");
   const batch = await Batch.findOne({ ...(await resolveBatchScope(req)), _id: req.params.id });
@@ -121,6 +140,7 @@ router.patch("/admin/batches/:id", canEditCourses, wrap(async (req, res) => {
   const valid = teacherSet(req);
   const deptTeachers = await assignableTeacherIds(req, batch); // Suggested by Claude: HOD = department, FA = class's department
   for (const k of ["name", "code", "year", "description", "archived"]) if (k in b) batch[k] = b[k];
+  const fromDept = batch.departmentId || null; // Suggested by Claude: for moveClassData
   if ("departmentId" in b && !req.admin.isHodOnly) {
     // Suggested by Claude: only accept a department of this institution
     if (b.departmentId && !(isId(b.departmentId) && (await Department.exists({ _id: b.departmentId, institutionId: req.admin.institutionId }))))
@@ -163,6 +183,7 @@ router.patch("/admin/batches/:id", canEditCourses, wrap(async (req, res) => {
   }
   if ("teacherIds" in b && !("subjects" in b)) batch.subjects = (batch.subjects || []).filter((r) => !r.teacherId || batch.teacherIds.includes(r.teacherId)); // Suggested by Claude: keep unassigned courses
   await batch.save();
+  if ("departmentId" in b && !req.admin.isHodOnly) await moveClassData(req.admin.institutionId, batch, fromDept);
   const syncTeachers = [...new Set([...prevTeachers, ...(batch.teacherIds || [])])];
   await Promise.all(syncTeachers.map((tid) => syncAssignedClassrooms(req.admin.institutionId, tid)));
   if ("advisorId" in b || "archived" in b) await syncInstitutionalRoles(req.admin.institutionId);
@@ -223,7 +244,7 @@ router.get("/admin/batches/:id/courses/:subjectId", can("batches.view"), wrap(as
   const emails = [...stuMap.keys()];
   const roomId = room ? String(room._id) : null;
 
-  const docAssigns = roomId ? await ClassDocAssignment.find({ groupId: roomId }).lean() : [];
+  const docAssigns = roomId ? await ClassDocAssignment.find({ detachedAt: null, groupId: roomId }).lean() : [];
   const docFileIds = [...new Set(docAssigns.map((a) => String(a.fileId)).filter(isId))];
   const [docs, vivas] = await Promise.all([
     docFileIds.length ? UserFile.find({ _id: { $in: docFileIds } }).select("fileName uploadedAt").lean() : [],

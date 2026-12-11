@@ -365,7 +365,16 @@ const A = {
   },
   async moveClass(ck, dk) {
     ok(await api("O", "PATCH", `/admin/batches/${W.classes[ck].id}`, { departmentId: deptId(dk) }), `move ${ck}`);
-    W.classes[ck].dept = dk || null;
+    const from = W.classes[ck].dept || null, to = dk || null;
+    W.classes[ck].dept = to;
+    if (from === to) return;
+    // Suggested by Claude: mirrors moveClassData — groups + students move with the class,
+    // unless the group is also in another active class of the old department
+    const shared = new Set(activeClasses().filter((o) => o !== ck && (W.classes[o].dept || null) === from).flatMap((o) => W.classes[o].groups));
+    const movable = W.classes[ck].groups.filter((g) => W.groups[g] && !W.groups[g].deleted && (W.groups[g].dept || null) === from && !shared.has(g));
+    const sharedEmails = membersOf([...shared]);
+    movable.forEach((g) => (W.groups[g].dept = to));
+    for (const e of membersOf(movable)) if (!sharedEmails.has(e) && W.dir.has(e) && (W.dir.get(e).dept || null) === from) W.dir.get(e).dept = to;
   },
   async deleteClass(ck) {
     ok(await api("O", "DELETE", `/admin/batches/${W.classes[ck].id}`), `delete ${ck}`);

@@ -84,7 +84,7 @@ router.get("/student/overview", async (req, res) => {
     const [owners, insts, docAssigns, hwList, vivaList, grants] = await Promise.all([
       User.find({ _id: { $in: ownerIds } }).select("name profilePicture").lean(),
       wsIds.length ? Institution.find({ _id: { $in: wsIds } }).select("name").lean() : [],
-      ClassDocAssignment.find({ groupId: { $in: classIds } }).lean(),
+      ClassDocAssignment.find({ detachedAt: null, groupId: { $in: classIds } }).lean(),
       Homework.find(assignedFilter(email, classes)).sort({ dueAt: 1, createdAt: -1 }).lean(),
       VivaAssignment.find(assignedFilter(email, classes)).sort({ dueAt: 1, createdAt: -1 }).lean(),
       SectionGrant.find({ grantedToEmail: email, status: "active" }).lean(),
@@ -267,7 +267,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
       Announcement.find({ classId: cid }).lean(),
       Homework.find({ ownerId: c.ownerId, groupIds: { $in: ids } }).lean(),
       VivaAssignment.find({ ownerId: c.ownerId, groupIds: { $in: ids } }).lean(),
-      ClassDocAssignment.find({ groupId: cid }).lean(),
+      ClassDocAssignment.find({ detachedAt: null, groupId: cid }).lean(),
       ClassEvent.find({ classId: cid }).lean(),
       StreamComment.find({ classId: cid }).sort({ createdAt: 1 }).lean(),
       SectionGrant.find({ grantedToEmail: email, status: "active" }).lean(),
@@ -468,7 +468,7 @@ router.get("/student/docs", async (req, res) => {
     const activeGrants = grants.filter((g) => (g.sections || []).length > 0);
     const classIds = classes.map((c) => String(c._id));
     const classAssigns = classIds.length
-      ? await ClassDocAssignment.find({ groupId: { $in: classIds } }).lean()
+      ? await ClassDocAssignment.find({ detachedAt: null, groupId: { $in: classIds } }).lean()
       : [];
     const fileIds = [...new Set([
       ...activeGrants.map((g) => g.fileId),

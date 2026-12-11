@@ -130,7 +130,7 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
     const groups = await StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId, "members.email": email }).select("name members archived").lean();
     const groupIds = groups.map((g) => String(g._id));
     const classAssigns = groupIds.length
-      ? await ClassDocAssignment.find({ groupId: { $in: groupIds } }).select("fileId groupId").lean()
+      ? await ClassDocAssignment.find({ detachedAt: null, groupId: { $in: groupIds } }).select("fileId groupId").lean()
       : [];
     const classFileIds = [...new Set(classAssigns.map((a) => a.fileId).filter((id) => mongoose.isValidObjectId(id)))];
     const files = await UserFile.find({
@@ -859,7 +859,7 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
     // Suggested by Claude: an institution subject classroom shows only ITS docs — two subjects of the same
     // class have the same students, so matching by student email mixed their data
     const roomFileIds = group.batchId
-      ? (await ClassDocAssignment.find({ groupId: String(group._id) }).select("fileId").lean()).map((a) => a.fileId).filter((id) => mongoose.isValidObjectId(id))
+      ? (await ClassDocAssignment.find({ detachedAt: null, groupId: String(group._id) }).select("fileId").lean()).map((a) => a.fileId).filter((id) => mongoose.isValidObjectId(id))
       : null;
     const files = await UserFile.find({ userId: teacherId, ...(roomFileIds ? { _id: { $in: roomFileIds } } : { assignedTo: { $in: emails } }) }).select("fileName assignedTo").lean();
     const fileIds = files.map((f) => String(f._id));
