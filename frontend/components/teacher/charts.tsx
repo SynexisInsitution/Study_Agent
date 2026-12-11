@@ -147,8 +147,8 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
   const r = 42, c = 2 * Math.PI * r;
   let off = 0;
   return (
-    <div className="flex items-center gap-5">
-      <div className="relative shrink-0" style={{ width: size, height: size }}>
+    <div className="flex items-center gap-5 cursor-pointer">
+      <div className="relative shrink-0 cursor-pointer" style={{ width: size, height: size }}>
         <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90 cursor-pointer">
           <circle cx="50" cy="50" r={r} fill="none" stroke="var(--color-line)" strokeWidth="11" />
           {total > 0 && parts.map((p) => {
@@ -158,7 +158,7 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
             return el;
           })}
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="font-label font-bold text-2xl leading-none">{center}</span>
           {sub && <span className="text-[10px] text-stone mt-1 uppercase tracking-wider font-label">{sub}</span>}
         </div>
@@ -176,7 +176,7 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
             <li key={p.label} className="relative group">
               {p.href
                 ? <Link href={p.href} className="flex items-center gap-2 rounded-md px-1.5 py-0.5 -mx-1.5 hover:bg-paper cursor-pointer">{row}</Link>
-                : <span className={`flex items-center gap-2 ${p.detail ? "cursor-pointer" : ""}`}>{row}</span>}
+                : <span className="flex items-center gap-2 cursor-pointer">{row}</span>}
               {p.detail && (
                 <div role="tooltip" className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition absolute right-0 top-full mt-1 z-40 w-64 max-h-64 overflow-y-auto card p-3 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
                   {p.detail}

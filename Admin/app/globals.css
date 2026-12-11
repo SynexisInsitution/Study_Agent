@@ -117,7 +117,8 @@ body {
 .app-surface a[href],
 .app-surface [role="button"]:not([aria-disabled="true"]),
 .app-surface summary,
-.app-surface svg[role="img"] {
+.app-surface svg[role="img"],
+.app-surface svg:not(.lucide) {
   cursor: pointer;
 }
 
@@ -227,7 +228,7 @@ body {
 }
 :root[data-theme="dark"][data-accent="mono"] .bg-brand,
 :root[data-theme="dark"][data-accent="mono"] .bg-rust {
-  color: #09090b;
+  color: #09090b !important;
 }
 
 [data-theme="dark"] .app-surface select,

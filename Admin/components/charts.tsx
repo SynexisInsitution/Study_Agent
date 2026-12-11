@@ -147,8 +147,8 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
   const r = 42, c = 2 * Math.PI * r;
   let off = 0;
   return (
-    <div className="flex items-center gap-5">
-      <div className="relative shrink-0" style={{ width: size, height: size }}>
+    <div className="flex items-center gap-5 cursor-pointer">
+      <div className="relative shrink-0 cursor-pointer" style={{ width: size, height: size }}>
         <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90 cursor-pointer">
           <circle cx="50" cy="50" r={r} fill="none" stroke="var(--color-line)" strokeWidth="11" />
           {total > 0 && parts.map((p) => {
@@ -158,7 +158,7 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
             return el;
           })}
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="font-label font-bold text-2xl leading-none">{center}</span>
           {sub && <span className="text-[10px] text-stone mt-1 uppercase tracking-wider font-label">{sub}</span>}
         </div>

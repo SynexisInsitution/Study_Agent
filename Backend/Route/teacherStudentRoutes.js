@@ -334,8 +334,12 @@ router.get("/teacher/students/:email", requireRole("teacher", "institution_admin
 
     // ── Comparison: rank / percentile / vs class (only this teacher's classes + docs)
     const peerEmails = [...new Set(groups.flatMap((g) => g.members.map((m) => m.email)))];
-    const peerSessions = peerEmails.length
-      ? await EvaluationSession.find({ fileId: { $in: fileIds }, status: "completed", userEmail: { $in: peerEmails } })
+    const peerScope = [
+      ...(fileIds.length ? [{ fileId: { $in: fileIds } }] : []),
+      ...(assignmentIds.length ? [{ assignmentId: { $in: assignmentIds } }] : []),
+    ];
+    const peerSessions = (peerEmails.length && peerScope.length)
+      ? await EvaluationSession.find({ $or: peerScope, status: "completed", userEmail: { $in: peerEmails } })
           .select("userEmail totalScore maxScore questions.topicTitle questions.score").lean()
       : [];
     const peerAvg = {}, peerTopic = {};
@@ -528,12 +532,19 @@ async function overviewHandler(req, res) {
     files.forEach((f) => { f.assignedTo = (f.assignedTo || []).filter((e) => !archivedOnly.has(String(e).toLowerCase())); });
 
     const fileIds = files.map((f) => String(f._id));
+    const assignmentIds = assignments.map((a) => String(a._id));
     const fileName = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
 
     ensureConceptLabels(fileIds);
-    const sessions = await EvaluationSession.find({ fileId: { $in: fileIds }, status: "completed" })
-      .select("userId userEmail fileId assignmentId totalScore maxScore questions.topicTitle questions.parentTopic questions.score completedAt createdAt")
-      .lean();
+    const sessionOr = [
+      ...(fileIds.length ? [{ fileId: { $in: fileIds } }] : []),
+      ...(assignmentIds.length ? [{ assignmentId: { $in: assignmentIds } }] : []),
+    ];
+    const sessions = sessionOr.length
+      ? await EvaluationSession.find({ $or: sessionOr, status: "completed" })
+          .select("userId userEmail fileId assignmentId totalScore maxScore questions.topicTitle questions.parentTopic questions.score completedAt createdAt")
+          .lean()
+      : [];
     const chats = await ChatSession.find({ fileId: { $in: fileIds }, userId: { $ne: teacherId } })
       .select("userId fileId title updatedAt").lean();
 
@@ -674,7 +685,8 @@ async function overviewHandler(req, res) {
       const vs = sessions.filter((x) => inDay(x.completedAt || x.createdAt));
       const cs = chats.filter((x) => inDay(x.updatedAt));
       const who = new Set([...vs.map((x) => x.userEmail || emailOf[x.userId]), ...cs.map((x) => emailOf[x.userId])].filter(Boolean));
-      return { date: from.toISOString().slice(0, 10), vivas: vs.length, chats: cs.length, active: who.size };
+      const ymd = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(from.getDate()).padStart(2, "0")}`;
+      return { date: ymd, vivas: vs.length, chats: cs.length, active: who.size };
     });
 
     // Recent activity
@@ -699,11 +711,18 @@ async function overviewHandler(req, res) {
       ]);
       const allIds = allFiles.map((f) => String(f._id));
       const fname = Object.fromEntries(allFiles.map((f) => [String(f._id), f.fileName]));
-      const [allSessions, allChats, grantsAll, assignsAll] = await Promise.all([
-        EvaluationSession.find({ fileId: { $in: allIds } }).select("userId userEmail fileId assignmentId status totalScore maxScore createdAt completedAt").lean(),
+      const assignsAll = await VivaAssignment.find({ ownerId: teacherId }).select("title fileId studentEmails createdAt").lean();
+      const allAssignIds = assignsAll.map((a) => String(a._id));
+      const fullSessOr = [
+        ...(allIds.length ? [{ fileId: { $in: allIds } }] : []),
+        ...(allAssignIds.length ? [{ assignmentId: { $in: allAssignIds } }] : []),
+      ];
+      const [allSessions, allChats, grantsAll] = await Promise.all([
+        fullSessOr.length
+          ? EvaluationSession.find({ $or: fullSessOr }).select("userId userEmail fileId assignmentId status totalScore maxScore createdAt completedAt").lean()
+          : Promise.resolve([]),
         ChatSession.find({ fileId: { $in: allIds }, userId: { $ne: teacherId } }).select("userId fileId title createdAt updatedAt").lean(),
         SectionGrant.find({ fileId: { $in: allIds } }).select("fileId grantedToEmail sections status createdAt updatedAt").lean(),
-        VivaAssignment.find({ ownerId: teacherId }).select("title fileId studentEmails createdAt").lean(),
       ]);
       const uids = [...new Set([...allSessions.map((x) => x.userId), ...allChats.map((x) => x.userId)].filter((i) => /^[a-f0-9]{24}$/i.test(i || "")))];
       const us = await User.find({ _id: { $in: uids } }).select("email name").lean();
@@ -850,11 +869,24 @@ router.get("/teacher/classrooms/:id/overview", requireRole("teacher", "instituti
       if (!nameOf[em] && u.name) nameOf[em] = u.name;
     });
 
-    const [sessions, chats, assignments, allTopics, grants, hwList] = await Promise.all([
-      EvaluationSession.find({ fileId: { $in: fileIds }, status: "completed", $or: [{ userEmail: { $in: emails } }, { userId: { $in: Object.values(idOf) } }] })
-        .select("userId userEmail fileId assignmentId totalScore maxScore questions.topicTitle questions.score questions.coveredPoints questions.missingPoints completedAt createdAt tabSwitches fullscreenExits activityLog").lean(),
+    const assignments = await VivaAssignment.find({ ownerId: teacherId, $or: [{ groupIds: String(group._id) }, { studentEmails: { $in: emails } }] })
+      .select("title fileId sectionTitle difficulty studentEmails groupIds createdAt dueAt count").sort({ createdAt: -1 }).lean();
+    const classAssignIds = assignments.map((a) => String(a._id));
+    const classSessScope = [
+      ...(fileIds.length ? [{ fileId: { $in: fileIds } }] : []),
+      ...(classAssignIds.length ? [{ assignmentId: { $in: classAssignIds } }] : []),
+    ];
+    const [sessions, chats, allTopics, grants, hwList] = await Promise.all([
+      classSessScope.length
+        ? EvaluationSession.find({
+            status: "completed",
+            $and: [
+              { $or: classSessScope },
+              { $or: [{ userEmail: { $in: emails } }, { userId: { $in: Object.values(idOf) } }] },
+            ],
+          }).select("userId userEmail fileId assignmentId totalScore maxScore questions.topicTitle questions.score questions.coveredPoints questions.missingPoints completedAt createdAt tabSwitches fullscreenExits activityLog").lean()
+        : Promise.resolve([]),
       ChatSession.find({ fileId: { $in: fileIds }, userId: { $in: Object.values(idOf) } }).select("chatId userId fileId updatedAt").lean(),
-      VivaAssignment.find({ ownerId: teacherId, $or: [{ groupIds: String(group._id) }, { studentEmails: { $in: emails } }] }).select("title fileId sectionTitle difficulty studentEmails groupIds createdAt dueAt count").sort({ createdAt: -1 }).lean(),
       Topic.find({ fileId: { $in: fileIds }, level: 0 }).select("fileId sectionId title").lean(),
       SectionGrant.find({ fileId: { $in: fileIds }, grantedToEmail: { $in: emails }, status: "active" }).select("fileId grantedToEmail sections").lean(),
       Homework.find({ ownerId: teacherId, groupIds: { $in: [String(group._id), ...(group.linkedGroups || [])] } }).select("title maxMarks createdAt").sort({ createdAt: -1 }).lean(),
@@ -1246,12 +1278,22 @@ router.get("/teacher/topics/detail", requireRole("teacher", "institution_admin")
     const teacherId = String(req.dbUser._id);
     const name = String(req.query.name || "").trim();
     if (!name) return res.status(400).json({ success: false, message: "Topic name required" });
-    const files = await UserFile.find({ userId: teacherId }).select("fileName").lean();
+    const [files, teacherAssigns] = await Promise.all([
+      UserFile.find({ userId: teacherId }).select("fileName").lean(),
+      VivaAssignment.find({ ownerId: teacherId }).select("_id").lean(),
+    ]);
     const fileIds = files.map((f) => String(f._id));
+    const assignIds = teacherAssigns.map((a) => String(a._id));
     const fname = Object.fromEntries(files.map((f) => [String(f._id), f.fileName]));
     ensureConceptLabels(fileIds);
-    const sessions = await EvaluationSession.find({ fileId: { $in: fileIds }, status: "completed", "questions.topicTitle": name })
-      .select("userId userEmail fileId sectionId assignmentId questions completedAt createdAt").lean();
+    const topicSessScope = [
+      ...(fileIds.length ? [{ fileId: { $in: fileIds } }] : []),
+      ...(assignIds.length ? [{ assignmentId: { $in: assignIds } }] : []),
+    ];
+    const sessions = topicSessScope.length
+      ? await EvaluationSession.find({ $or: topicSessScope, status: "completed", "questions.topicTitle": name })
+          .select("userId userEmail fileId sectionId assignmentId questions completedAt createdAt").lean()
+      : [];
     const users = await User.find({ _id: { $in: sessions.map((x) => x.userId).filter((i) => /^[a-f0-9]{24}$/i.test(i || "")) } }).select("name email").lean();
     const byId = Object.fromEntries(users.map((u) => [String(u._id), u]));
     const groups = await StudentGroup.find({ kind: { $ne: "group" }, ownerId: teacherId }).select("name members").lean();

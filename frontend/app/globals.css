@@ -127,7 +127,8 @@ body {
   transform: scale(0.985);
 }
 
-.app-surface svg[role="img"] {
+.app-surface svg[role="img"],
+.app-surface svg:not(.lucide) {
   cursor: pointer;
 }
 

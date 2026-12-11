@@ -564,10 +564,11 @@ router.get("/student/docs/:fileId/sections/:sectionId", async (req, res) => {
       return res.status(404).json({ success: false, message: "Section is not parsed yet" });
     }
 
-    const topics = await Topic.find({ fileId, sectionId: section._id, level: 0 })
+    const topics = await Topic.find({ fileId, sectionId: section._id, level: { $lte: 1 } })
       .sort({ order: 1, pageStart: 1 })
-      .select("title summary subtopics")
+      .select("level parentTopicId title summary subtopics")
       .lean();
+    const mains = topics.filter((t) => t.level === 0);
 
     res.json({
       success: true,
@@ -579,11 +580,16 @@ router.get("/student/docs/:fileId/sections/:sectionId", async (req, res) => {
         pageEnd: section.pageEnd,
         parseStatus: section.parseStatus,
         mode: granted.mode,
-        topics: topics.map((t) => ({
-          title: t.title,
-          summary: t.summary || "",
-          subtopics: Array.isArray(t.subtopics) ? t.subtopics : [],
-        })),
+        topics: mains.map((t) => {
+          const childTags = topics
+            .filter((x) => x.level === 1 && String(x.parentTopicId) === String(t._id))
+            .map((x) => x.title);
+          return {
+            title: t.title,
+            summary: t.summary || "",
+            subtopics: childTags.length ? childTags : Array.isArray(t.subtopics) ? t.subtopics : [],
+          };
+        }),
       },
     });
   } catch (err) {

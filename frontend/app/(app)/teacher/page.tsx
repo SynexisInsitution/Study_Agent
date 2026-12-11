@@ -503,7 +503,7 @@ export default function TeacherHome() {
           </Card>
           <Card title="Engagement" icon={<Activity size={15} />} action={<span className="text-xs text-stone">last 14 days</span>}>
             <BarChart
-              labels={d.daily.map((x) => new Date(x.date).toLocaleDateString(undefined, { day: "numeric", month: "short" }))}
+              labels={d.daily.map((x, i) => (i === 0 || i === 4 || i === 8 || i === d.daily.length - 1 ? new Date(`${x.date}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""))}
               series={[
                 { name: "Vivas", values: d.daily.map((x) => x.vivas), color: "#18181b" },
                 { name: "AI chats", values: d.daily.map((x) => x.chats), color: "#a1a1aa" },

@@ -225,16 +225,21 @@ router.get("/admin/batches/:id/courses/:subjectId", can("batches.view"), wrap(as
 
   const docAssigns = roomId ? await ClassDocAssignment.find({ groupId: roomId }).lean() : [];
   const docFileIds = [...new Set(docAssigns.map((a) => String(a.fileId)).filter(isId))];
-  const [docs, vivas, sessions] = await Promise.all([
+  const [docs, vivas] = await Promise.all([
     docFileIds.length ? UserFile.find({ _id: { $in: docFileIds } }).select("fileName uploadedAt").lean() : [],
     roomId
       ? VivaAssignment.find({ workspaceId: String(req.admin.institutionId), groupIds: roomId }).select("title fileId dueAt createdAt").sort({ createdAt: -1 }).lean()
       : [],
-    docFileIds.length && emails.length
-      ? EvaluationSession.find({ fileId: { $in: docFileIds }, userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
-          .select("userEmail fileId totalScore maxScore completedAt").sort({ completedAt: -1 }).lean()
-      : [],
   ]);
+  const vivaIds = vivas.map((v) => String(v._id));
+  const sessScope = [
+    ...(docFileIds.length ? [{ fileId: { $in: docFileIds } }] : []),
+    ...(vivaIds.length ? [{ assignmentId: { $in: vivaIds } }] : []),
+  ];
+  const sessions = sessScope.length && emails.length
+    ? await EvaluationSession.find({ $or: sessScope, userEmail: { $in: emails }, status: "completed", maxScore: { $gt: 0 } })
+        .select("userEmail fileId totalScore maxScore completedAt").sort({ completedAt: -1 }).lean()
+    : [];
 
   const byEmail = new Map(emails.map((e) => [e, { email: e, name: stuMap.get(e)?.name || "", vivas: 0, sum: 0, lastAt: null }]));
   for (const s of sessions) {

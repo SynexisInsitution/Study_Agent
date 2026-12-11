@@ -294,7 +294,7 @@ export default function StudentProfilePage() {
                 <Donut center={p.topics.length} sub="topics" size={130} parts={[
                   { label: "Mastered", value: p.mastery.Mastered, color: "#2f6f6a" },
                   { label: "Proficient", value: p.mastery.Proficient, color: "#d9a441" },
-                  { label: "Learning", value: p.mastery.Learning, color: "#c4622d" },
+                  { label: "Learning", value: p.mastery.Learning, color: "#4f46e5" },
                 ]} />
               </section>
               <section className="card p-5">
@@ -302,7 +302,7 @@ export default function StudentProfilePage() {
                 <p className="text-xs text-stone mb-4">Expected key points covered vs missed in viva answers</p>
                 <Donut center={p.answerQuality.coverage == null ? "—" : `${p.answerQuality.coverage}%`} sub="covered" size={130} parts={[
                   { label: "Covered", value: p.answerQuality.covered, color: "#2f6f6a" },
-                  { label: "Missed", value: p.answerQuality.missed, color: "#c4622d" },
+                  { label: "Missed", value: p.answerQuality.missed, color: "#4f46e5" },
                 ]} />
               </section>
               <section className="card p-5">
