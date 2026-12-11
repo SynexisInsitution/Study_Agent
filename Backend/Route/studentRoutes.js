@@ -295,6 +295,7 @@ router.get("/student/classrooms/:id/overview", async (req, res) => {
     // Assigned docs in this class, resolved with student's effective section modes
     const docs = docAssigns.map((d) => {
       const f = fileMap[d.fileId];
+      if (!f) return null;
       const grant = grantByFile[d.fileId];
       const grantModes = Object.fromEntries((grant?.sections || []).map((s) => [String(s.sectionId), s.mode]));
       const secs = (d.sections || [])

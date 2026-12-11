@@ -161,8 +161,8 @@ export default function StudentSectionTopicsPage() {
                 {t.summary && <p className="text-sm text-stone leading-relaxed">{t.summary}</p>}
                 {t.subtopics.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {t.subtopics.map((x) => (
-                      <span key={x} className="text-[11px] border border-line px-2 py-0.5 text-stone rounded">
+                    {t.subtopics.map((x, idx) => (
+                      <span key={`${x}-${idx}`} className="text-[11px] border border-line px-2 py-0.5 text-stone rounded">
                         {x}
                       </span>
                     ))}

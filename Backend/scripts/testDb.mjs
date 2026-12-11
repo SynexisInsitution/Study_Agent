@@ -1,6 +1,6 @@
 /**
  * Suggested by Claude: shared TEST-DATABASE-ONLY setup for the scripts in this folder
- * (dataFlowTests.mjs, roleFlowTests.mjs). vivaStreamFlowTests.mjs has the same guards inline.
+ * (dataFlowTests.mjs, roleFlowTests.mjs, apiAllTests.mjs). vivaStreamFlowTests.mjs has the same guards inline.
  *
  *   • Settings: Backend/.env (API keys) + Backend/.env.test (wins: TEST_DB_NAME, TEST_MONGODB_URI, JWT_SECRET)
  *   • Refuses to run unless .env.test exists and the database name contains "test"
@@ -33,11 +33,13 @@ export async function startTestApi() {
 
   const { default: express } = await import("express");
   const { default: apiRoutes } = await import("../Route/Route.js");
+  const { default: internalRoutes } = await import("../Route/internalMcpRoutes.js");
   const app = express();
   app.use(express.json());
   app.use("/api", apiRoutes);
+  app.use("/api/internal", internalRoutes); // same mount as index.js
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}/api`;
-  return { base, close: () => new Promise((r) => server.close(r)) };
+  return { base, close: () => new Promise((r) => server.close(r)), routers: { api: apiRoutes, internal: internalRoutes } };
 }

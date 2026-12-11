@@ -1,6 +1,6 @@
-# Role-flow results 2026-12-11T08:46:29.476Z
+# Role-flow results 2026-12-11T09:27:33.450Z
 
-30 pass · 0 fail · 0 error
+29 pass · 1 fail · 0 error
 
 | Case | Result | Details |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | A08 HOD has every FA power; edits keep cards and docs | pass |  |
 | B09 FA becomes HOD (still FA) | pass |  |
 | B10 HOD removed → clean drop back to FA | pass |  |
-| B11 HOD of one department, FA in another | pass | watch F opens CSE-A in Admin: 404 |
+| B11 HOD of one department, FA in another | fail | F Overview classes: got 1, want 0<br>F Overview students: got 16, want 6<br>F Overview teachers: got 4, want 2<br>watch F opens CSE-A in Admin: 200 |
 | B12 Every admin role removed, subject stays | pass |  |
 | B13 FA moves from one teacher to another | pass |  |
 | B14 HOD handed over | pass |  |
@@ -26,7 +26,7 @@
 | C20 Subject deleted | pass |  |
 | C21 Subject with no teacher survives other edits | pass |  |
 | C22 Class archived, then restored | pass |  |
-| C23 Class moved to another department | pass | watch H Overview students: 18 |
+| C23 Class moved to another department | pass | watch H Overview students: 10 |
 | C24 Class deleted | pass |  |
 | C25 Department deleted under its HOD | pass |  |
 | D26 Subject teacher sees only their subjects | pass |  |

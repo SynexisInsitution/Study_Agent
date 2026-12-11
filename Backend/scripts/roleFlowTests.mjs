@@ -327,9 +327,11 @@ async function sectionAB() {
     check("F join code", (await api(c, "F", "GET", "/admin/join-code")).status, 403);
   });
   await test("B11", "HOD of one department, FA in another", async () => {
+    const asFa = await stats(c, "F"); // F as FA of CSE-A, before the HOD posting
     ok(await act.setHod(c, "ECE", "F"), "ECE HOD → F");
     check("F role", await role(c, "F"), "hod");
-    await kpis(c, "F", { classes: 0, students: 6, teachers: 2 });
+    // Suggested by Claude: HOD view = ECE (0 classes, 6 students, 2 teachers) + the CSE-A class F advises; F counted once
+    await kpis(c, "F", { classes: 0 + asFa.batches, students: 6 + asFa.students, teachers: 2 + asFa.teachers - 1 });
     watch("F opens CSE-A in Admin", (await api(c, "F", "GET", `/admin/batches/${c.classes["CSE-A"]}`)).status, "want 200: an FA always opens the class they advise, any department — Suggested by Claude");
     check("F portal FA card", (await cards(c, "F")).fa, ["CSE-A"]);
   });

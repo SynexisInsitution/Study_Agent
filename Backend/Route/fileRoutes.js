@@ -231,11 +231,12 @@ router.delete("/files/:id", async (req, res) => {
     
     // Also delete associated topics, sections, class assignments, and student grants
     const fidStr = String(file._id);
+    const fidMatch = { $in: [file._id, fidStr] };
     const [topicsDeleted, sectionsDeleted, assignmentsDeleted, grantsDeleted] = await Promise.all([
-      Topic.deleteMany({ fileId: { $in: [file._id, fidStr] } }),
-      PermissionSection.deleteMany({ fileId: fidStr }),
-      ClassDocAssignment.deleteMany({ fileId: fidStr }),
-      SectionGrant.deleteMany({ fileId: fidStr }),
+      Topic.deleteMany({ fileId: fidMatch }),
+      PermissionSection.deleteMany({ fileId: fidMatch }),
+      ClassDocAssignment.deleteMany({ fileId: fidMatch }),
+      SectionGrant.deleteMany({ fileId: fidMatch }),
     ]);
     console.log(
       `🗑️  [FILE DELETE] Deleted ${topicsDeleted.deletedCount} topics, ${sectionsDeleted.deletedCount} sections, ${assignmentsDeleted.deletedCount} class assignments, ${grantsDeleted.deletedCount} grants`
