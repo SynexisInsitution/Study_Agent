@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function CompaniesPage() {
   return (
-    <div className="rb-theme min-h-screen bg-[#060608] text-zinc-100 font-sans antialiased flex flex-col relative overflow-x-hidden selection:bg-white/20 selection:text-white transition-colors duration-300">
+    <div className="rb-theme isolate min-h-screen font-sans antialiased">
       <LandingNav />
       <CompanyRecruiterShowcase />
       <LandingFooter />

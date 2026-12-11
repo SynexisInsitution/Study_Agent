@@ -119,6 +119,9 @@ router.get("/access/:fileId/overview", async (req, res) => {
     // Non-owner ⇒ read-only "your access" view.
     if (!isOwner) {
       const scope = await resolveCallerScope(file, req);
+      // Suggested by Claude: no sections and not shared with me → don't reveal the doc
+      const me = String(req.user.email || "").toLowerCase();
+      if (!scope.sections.length && !(file.assignedTo || []).includes(me)) return res.status(403).json({ success: false, error: "You don't have access to this document" });
       return res.json({
         success: true,
         isOwner: false,

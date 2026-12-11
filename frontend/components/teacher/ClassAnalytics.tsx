@@ -204,10 +204,18 @@ export function ClassOverviewTab({ d }: { d: ClassOverview }) {
       </div>
 
       <div className="grid lg:grid-cols-3 gap-4">
-        <Panel title="Needs attention" icon={<AlertTriangle size={15} />} action={<span className="text-xs text-stone">{needs.length}</span>}>
+        <Panel
+          title="Needs attention"
+          icon={<AlertTriangle size={15} />}
+          action={
+            <Link href="?tab=Students&status=needs_attention" className="text-xs font-medium text-stone hover:text-char transition-colors">
+              {needs.length > 5 ? `All ${needs.length} →` : `${needs.length} →`}
+            </Link>
+          }
+        >
           {needs.length ? (
             <ul className="space-y-1">
-              {needs.map((s) => (
+              {needs.slice(0, 5).map((s) => (
                 <li key={s.email}><Link href={sHref(s.email)} className="flex items-center gap-3 p-2 -mx-2 rounded-lg hover:bg-paper">
                   <Avatar s={s} /><span className="flex-1 min-w-0 truncate text-sm">{s.name || s.email}</span>
                   <span className={`text-[11px] font-label px-2 py-0.5 rounded-full ${STATUS[s.status].cls}`}>{STATUS[s.status].label}</span>

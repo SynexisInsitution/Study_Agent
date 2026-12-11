@@ -11,6 +11,7 @@ import ProcessingProgress from "../models/processingProgress.js";
 import { extractFirstPageText, deriveDynamicFileName } from "../services/namingService.js";
 import { getPdfPageCount } from "../integration/src/pipeline.js";
 import User from "../models/user.js";
+import { currentWorkspace } from "../services/workspaceContext.js";
 import { matchQ, paginate } from "../middleware/paginate.js";
 import { sendAssignmentEmail } from "../services/emailService.js";
 
@@ -33,9 +34,10 @@ router.get("/files", paginate("files", { filter: (req, f) => matchQ(req, f, ["fi
   try {
     const userId = req.user.userId;
     const email = req.user.email;
+    // Suggested by Claude: own files only from the current workspace ($or bypasses the automatic scoping)
     const files = await UserFile.find({ 
       $or: [
-        { userId },
+        { userId, workspaceId: currentWorkspace() },
         { assignedTo: email }
       ]
     }).sort({ uploadedAt: -1 }).lean();
@@ -60,7 +62,7 @@ router.get("/files/:id", async (req, res) => {
     const file = await UserFile.findOne({ 
       _id: req.params.id,
       $or: [
-        { userId },
+        { userId, workspaceId: currentWorkspace() }, // Suggested by Claude: same workspace rule as the list
         { assignedTo: email }
       ]
     }).lean();

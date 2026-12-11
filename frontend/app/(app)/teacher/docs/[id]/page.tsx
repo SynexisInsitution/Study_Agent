@@ -294,7 +294,7 @@ export default function DocPage() {
               ),
             },
           ].map((k) => (
-            <div key={k.label} className="relative group/kpi min-w-0">
+            <div key={k.label} className="relative group/kpi hover:z-40 min-w-0">
               <button type="button" onClick={k.onClick} className="w-full text-left block group cursor-pointer">
                 <SpotlightCard variant="surface" className="p-4 flex flex-col gap-2 transition-transform duration-200 group-hover:-translate-y-0.5">
                   <div className="flex items-center justify-between text-stone">
@@ -307,8 +307,8 @@ export default function DocPage() {
                   <p className="text-[11px] text-stone truncate">{k.hint}</p>
                 </SpotlightCard>
               </button>
-              <div role="tooltip" className="invisible opacity-0 group-hover/kpi:visible group-hover/kpi:opacity-100 transition-all duration-150 absolute left-0 top-full z-30 pt-1.5 w-64">
-                <div className="rounded-2xl border border-line bg-paper-2 p-3 shadow-[0_18px_40px_rgba(9,9,11,0.14)]">
+              <div role="tooltip" className="invisible opacity-0 group-hover/kpi:visible group-hover/kpi:opacity-100 transition-all duration-150 absolute left-0 top-full z-50 pt-1.5 w-64">
+                <div className="rounded-2xl border border-line popover-solid p-3 shadow-[0_18px_40px_rgba(9,9,11,0.14)]">
                   {k.detail}
                 </div>
               </div>

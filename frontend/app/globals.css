@@ -355,13 +355,65 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointe
   --color-char: #f4f4f5;
   --color-line: rgba(255, 255, 255, 0.1);
 }
+.rb-fade-up { animation: fadeUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.rb-theme button:not(:disabled),
+.rb-theme a[href],
+.rb-theme [role="button"],
+.rb-theme svg[role="img"] {
+  cursor: pointer;
+}
 [data-theme="light"] .rb-theme {
-  background-color: #fafafa !important;
+  background-color: #ffffff !important;
   color: #09090b !important;
-  --color-paper: #fafafa;
+  --color-paper: #ffffff;
   --color-paper-2: #ffffff;
   --color-char: #09090b;
   --color-line: rgba(9, 9, 11, 0.1);
+}
+[data-theme="light"] .rb-theme .rb-surface {
+  background-color: #ffffff !important;
+  border-color: rgba(9, 9, 11, 0.09) !important;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.04), 0 8px 24px rgba(9, 9, 11, 0.04) !important;
+}
+[data-theme="light"] .rb-theme .rb-surface-soft {
+  background-color: #f4f4f6 !important;
+  border-color: rgba(9, 9, 11, 0.09) !important;
+}
+[data-theme="light"] .rb-theme .rb-header {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  border-color: rgba(9, 9, 11, 0.08) !important;
+}
+[data-theme="light"] .rb-theme .rb-pill {
+  background-color: #f4f4f5 !important;
+  border-color: rgba(9, 9, 11, 0.1) !important;
+  color: #3f3f46 !important;
+}
+[data-theme="light"] .rb-theme .rb-text-main {
+  color: #09090b !important;
+}
+[data-theme="light"] .rb-theme .rb-text-muted {
+  color: #52525b !important;
+}
+[data-theme="light"] .rb-theme .rb-text-subtle {
+  color: #71717a !important;
+}
+[data-theme="light"] .rb-theme .rb-divider {
+  border-color: rgba(9, 9, 11, 0.08) !important;
+}
+[data-theme="light"] .rb-theme .rb-btn-primary {
+  background-color: #09090b !important;
+  color: #ffffff !important;
+}
+[data-theme="light"] .rb-theme .rb-btn-primary:hover {
+  background-color: #27272a !important;
+}
+[data-theme="light"] .rb-theme .rb-btn-ghost {
+  background-color: rgba(9, 9, 11, 0.04) !important;
+  border-color: rgba(9, 9, 11, 0.12) !important;
+  color: #09090b !important;
+}
+[data-theme="light"] .rb-theme .rb-btn-ghost:hover {
+  background-color: rgba(9, 9, 11, 0.08) !important;
 }
 [data-theme="light"] .rb-theme header {
   background-color: rgba(250, 250, 250, 0.85) !important;

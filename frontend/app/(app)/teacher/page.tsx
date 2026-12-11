@@ -192,13 +192,13 @@ function Kpi({
 
   if (!detail) return card;
   return (
-    <div className="relative group/kpi min-w-0">
+    <div className="relative group/kpi hover:z-40 min-w-0">
       {card}
       <div
         role="tooltip"
-        className="invisible opacity-0 group-hover/kpi:visible group-hover/kpi:opacity-100 transition-all duration-150 absolute left-0 top-full z-30 pt-1.5 w-72"
+        className="invisible opacity-0 group-hover/kpi:visible group-hover/kpi:opacity-100 transition-all duration-150 absolute left-0 top-full z-50 pt-1.5 w-72"
       >
-        <div className="rounded-2xl border border-line bg-paper-2 p-3 shadow-[0_18px_40px_rgba(9,9,11,0.14)] text-sm">
+        <div className="rounded-2xl border border-line popover-solid p-3 shadow-[0_18px_40px_rgba(9,9,11,0.14)] text-sm">
           {detail}
         </div>
       </div>
@@ -411,7 +411,7 @@ export default function TeacherHome() {
       </div>
 
       {/* KPI strip */}
-      <AnimatedContent>
+      <AnimatedContent className="relative z-30">
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
           <Kpi
             label="Avg score"
@@ -513,72 +513,83 @@ export default function TeacherHome() {
         </div>
       </AnimatedContent>
 
+      {/* Full-width horizontally scrollable Classrooms row */}
+      <AnimatedContent delay={0.08}>
+        <Card
+          title="Classrooms"
+          icon={<School size={15} />}
+          action={
+            <Link href="/teacher/classrooms" className="text-xs font-medium text-stone hover:text-char transition-colors">
+              All classrooms →
+            </Link>
+          }
+        >
+          {d.classrooms.length ? (
+            <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory [scrollbar-width:thin]">
+              {d.classrooms.map((c) => {
+                const nums = (c.trend || []).filter((v): v is number => v != null);
+                const ptsDelta = nums.length >= 2 ? nums[nums.length - 1] - nums[0] : null;
+                const badgeCls =
+                  c.avgScore == null
+                    ? "bg-line/60 text-stone"
+                    : c.avgScore >= 80
+                      ? "bg-emerald-500/12 text-emerald-600"
+                      : c.avgScore >= 65
+                        ? "bg-indigo-500/12 text-indigo-600"
+                        : "bg-amber-500/15 text-amber-600";
+                return (
+                  <Link
+                    key={c._id}
+                    href={`/teacher/classrooms/${c._id}`}
+                    className="group shrink-0 w-[260px] sm:w-[275px] snap-start rounded-xl border border-line bg-paper p-4 hover:border-char/30 hover:-translate-y-0.5 transition-all flex flex-col justify-between"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm truncate text-char">{c.name}</p>
+                        <p className="text-[11px] text-stone truncate mt-0.5">
+                          {c.description || `${c.docs} docs shared`}
+                        </p>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${badgeCls}`}>
+                        {c.avgScore == null ? "—" : `${c.avgScore}%`}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <Spark data={c.trend} />
+                      </div>
+                      {ptsDelta != null && (
+                        <span className={`shrink-0 text-[11px] font-medium tabular-nums ${ptsDelta >= 0 ? "text-emerald-600" : "text-red-500"}`}>
+                          {ptsDelta >= 0 ? `+${ptsDelta}` : ptsDelta} pts 8w
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-3 pt-2.5 border-t border-line grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-stone">
+                      <span><b className="text-char font-medium tabular-nums">{c.students}</b> students</span>
+                      <span className="text-right"><b className="text-char font-medium tabular-nums">{c.active7}</b> active 7d</span>
+                      <span><b className="text-char font-medium tabular-nums">{c.completion}%</b> complete</span>
+                      <span className="text-right"><b className="text-char font-medium tabular-nums">{c.docs}</b> docs</span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-stone">
+              No classrooms yet.{" "}
+              {can("classrooms.create") && (
+                <Link href="/teacher/classrooms/new" className="text-char underline underline-offset-4">
+                  Create one →
+                </Link>
+              )}
+            </p>
+          )}
+        </Card>
+      </AnimatedContent>
+
       <div className="grid xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
         {/* Main column */}
         <div className="space-y-4 min-w-0">
-          {/* Classroom cards */}
-          <AnimatedContent delay={0.08}>
-            <Card
-              title="Classrooms"
-              icon={<School size={15} />}
-              action={
-                <Link href="/teacher/classrooms" className="text-xs font-medium text-stone hover:text-char transition-colors">
-                  All →
-                </Link>
-              }
-            >
-              {d.classrooms.length ? (
-                <div className="grid sm:grid-cols-2 2xl:grid-cols-3 gap-3">
-                  {d.classrooms.map((c) => (
-                    <Link
-                      key={c._id}
-                      href={`/teacher/classrooms/${c._id}`}
-                      className="group rounded-xl border border-line bg-paper p-4 hover:border-char/30 hover:-translate-y-0.5 transition-all"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-sm truncate text-char">{c.name}</p>
-                          <p className="text-[11px] text-stone truncate mt-0.5">
-                            {c.description || `${c.docs} docs shared`}
-                          </p>
-                        </div>
-                        <span className="font-semibold text-lg leading-none tabular-nums text-char">
-                          {c.avgScore == null ? "—" : `${c.avgScore}%`}
-                        </span>
-                      </div>
-                      <div className="mt-2.5">
-                        <Spark data={c.trend} />
-                      </div>
-                      <div className="mt-2.5 grid grid-cols-3 gap-2 text-[11px] text-stone">
-                        <span>
-                          <b className="text-char font-medium">{c.students}</b> students
-                        </span>
-                        <span>
-                          <b className="text-char font-medium">{c.active7}</b> active
-                        </span>
-                        <span>
-                          <b className="text-char font-medium">{c.completion}%</b> tried
-                        </span>
-                      </div>
-                      <div className="mt-2.5 h-1.5 rounded-full bg-line overflow-hidden">
-                        <div className="h-full rounded-full bg-char transition-all" style={{ width: `${c.completion}%` }} />
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-stone">
-                  No classrooms yet.{" "}
-                  {can("classrooms.create") && (
-                    <Link href="/teacher/classrooms/new" className="text-char underline underline-offset-4">
-                      Create one →
-                    </Link>
-                  )}
-                </p>
-              )}
-            </Card>
-          </AnimatedContent>
-
           <AnimatedContent delay={0.1}>
             <div className="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4">
               <Card title="Classrooms · average score" icon={<Sparkles size={15} />}>

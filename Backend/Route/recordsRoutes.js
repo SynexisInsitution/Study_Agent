@@ -3,6 +3,7 @@ import Folder from "../models/FolderSchema.js";
 import UserFile from "../models/userFile.js";
 import { paginate } from "../middleware/paginate.js";
 import Topic from "../models/topic.js";
+import SectionGrant from "../models/sectionGrant.js";
 
 const router = express.Router();
 
@@ -89,6 +90,11 @@ router.get("/records/:fileId", async (req, res) => {
 
     const file = await UserFile.findById(fileId).lean();
     if (!file) return res.status(404).json({ success: false, message: "File not found" });
+    // Suggested by Claude: only the owner, a student it's shared with, or one with an active grant
+    const email = String(req.user.email || "").toLowerCase();
+    const allowed = String(file.userId) === String(userId) || (file.assignedTo || []).includes(email)
+      || (await SectionGrant.exists({ fileId: String(file._id), grantedToEmail: email, status: "active" }));
+    if (!allowed) return res.status(403).json({ success: false, message: "You don't have access to this document" });
 
     const folder = await Folder.findOne({ fileId }).lean();
     const allTopics = await Topic.find({ fileId, level: 0 })

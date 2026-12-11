@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import SmoothScroll from "@/components/SmoothScroll";
 import { Geist, Geist_Mono, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -19,7 +18,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} antialiased`}>
         <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" />
-        <SmoothScroll />
         {children}
       </body>
     </html>

@@ -1,5 +1,6 @@
 import express from "express";
 import Topic from "../models/topic.js";
+import UserFile from "../models/userFile.js";
 import OpenAI from "openai";
 import { lfObserveOpenAI } from "../services/langfuse.js";
 
@@ -12,7 +13,9 @@ router.get("/suggestions", async (req, res) => {
     const userId = req.user.userId;
 
     // Fetch top 20 main topics for the user to keep the prompt size reasonable
-    const topics = await Topic.find({ userId, level: 0 })
+    // Suggested by Claude: only topics of my files in the CURRENT workspace (UserFile is workspace-scoped)
+    const myFileIds = (await UserFile.find({ userId: String(userId) }).select("_id").lean()).map((f) => String(f._id));
+    const topics = await Topic.find({ userId, level: 0, fileId: { $in: myFileIds } })
       .sort({ createdAt: -1 })
       .limit(20)
       .select("title summary")

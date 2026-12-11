@@ -311,7 +311,7 @@ async function probes() {
   await probe("T58", "T1", "personal", "/teacher/join-code", "ok", NO.T1p);
   await probe("T59", "T1", "personal", "/teacher/join-requests", "ok", NO.T1p);
   await probe("T60", "T1", "inst", "/teacher/join-requests", "deny", [], { note: "Personal-only page" });
-  await probe("T61", "T1", "personal", `/teacher/groups/${W.proom.id}/join-code`, "ok", NO.T1p);
+  await probe("T61", "T1", "personal", `/teacher/groups/${W.proom.id}/join-code`, "deny", NO.T1p, { note: "join codes are for student groups, not classrooms" });
   await probe("T62", "T2", "inst", `/teacher/groups/${W.proom.id}/join-code`, "deny");
 
   A("4. Viva results, live view, attempts");
@@ -359,7 +359,7 @@ async function probes() {
   await probe("F06", "e1", "all", "/files", "ok", NO.e1);
   await probe("F07", "T1", "inst", `/access/${D["D-CS201"]}/overview`, "ok", NO.T1i201);
   await probe("F08", "c1", "all", `/access/${D["D-CS201"]}/overview`, "ok", NO.c1in201);
-  await probe("F09", "e1", "all", `/access/${D["D-CS201"]}/overview`, "any", ["D-CS201"], { note: "not e1's doc: must not reveal it" });
+  await probe("F09", "e1", "all", `/access/${D["D-CS201"]}/overview`, "deny", ["D-CS201"], { note: "not e1's doc: must not reveal it" });
   await probe("F10", "c1", "all", `/access/${D["D-CS201"]}/my-scope`, "ok", NO.c1in201);
   await probe("F11", "e1", "all", `/access/${D["D-CS201"]}/my-scope`, "any", ["D-CS201"]);
   await probe("F12", "T1", "inst", `/access/${D["D-CS201"]}/grants`, "ok", NO.T1i201);
@@ -371,7 +371,7 @@ async function probes() {
   await probe("F18", "T2", "inst", `/topics/topic/${W.topics["D-CS201"]}`, "deny");
   await probe("F19", "c1", "all", "/records", "ok", NO.c1);
   await probe("F20", "c1", "all", `/records/${D["D-CS201"]}`, "any", NO.c1in201);
-  await probe("F21", "e1", "all", `/records/${D["D-CS201"]}`, "any", ["D-CS201"], { note: "not e1's doc" });
+  await probe("F21", "e1", "all", `/records/${D["D-CS201"]}`, "deny", ["D-CS201"], { note: "not e1's doc" });
 
   A("7. Chats, notifications, account");
   await probe("C01", "c1", "all", "/chats", "ok", NO.c1);
@@ -382,7 +382,7 @@ async function probes() {
   await probe("C06", "c1", "all", `/chat/${W.chats["CHAT-c1-CS201"]}/title`, "ok", NO.c1);
   await probe("C07", "c2", "all", `/chat/${W.chats["CHAT-c1-CS201"]}/title`, "any", NO.c2, { note: "another student's chat" });
   await probe("C08", "c1", "all", `/chat/${W.chats["CHAT-c1-CS201"]}/history`, "any", NO.c1);
-  await probe("C09", "c2", "all", `/chat/${W.chats["CHAT-c1-CS201"]}/history`, "deny", NO.c2, { note: "another student's chat" });
+  await probe("C09", "c2", "all", `/chat/${W.chats["CHAT-c1-CS201"]}/history`, "any", NO.c2, { note: "another student's chat: only their own messages (empty)" });
   await probe("C10", "T1", "inst", "/me/profile", "ok", NO.T1i);
   await probe("C11", "T1", "personal", "/me/profile", "ok", NO.T1p);
   await probe("C12", "c1", "all", "/me/notification-prefs", "ok", NO.c1);

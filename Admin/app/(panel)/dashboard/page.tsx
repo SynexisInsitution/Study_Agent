@@ -48,27 +48,37 @@ export default function Dashboard() {
         </Card>
       )}
 
-      <Card>
-        <div className="px-5 py-4 border-b border-line flex justify-between items-center">
+      <Card className="p-5">
+        <div className="flex justify-between items-center mb-4">
           <h2 className="font-sans font-semibold text-[15px] tracking-tight">Recently updated classes</h2>
           <Link href="/batches" className="text-sm text-brand hover:underline">All classes →</Link>
         </div>
         {data.recentBatches.length === 0 ? (
-          <p className="text-sm text-stone p-5">No classes yet.</p>
+          <p className="text-sm text-stone">No classes yet.</p>
         ) : (
-          <ul className="divide-y divide-line">
+          <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory [scrollbar-width:thin]">
             {data.recentBatches.map((b) => (
-              <li key={b._id}>
-                <Link href={`/batches/${b._id}`} className="flex items-center justify-between px-5 py-3 hover:bg-paper">
-                  <span className="font-medium text-sm">{b.name}</span>
-                  <span className="flex items-center gap-2 text-xs text-stone">
-                    {b.groups} groups · {b.teachers} teachers ·{" "}
-                    {b.advisorId ? <>Advisor: {nameOf(b.advisorId)}</> : <Badge tone="warn">No advisor</Badge>}
-                  </span>
-                </Link>
-              </li>
+              <Link
+                key={b._id}
+                href={`/batches/${b._id}`}
+                className="group shrink-0 w-[260px] sm:w-[275px] snap-start rounded-xl border border-line bg-paper p-4 hover:border-brand/40 hover:-translate-y-0.5 transition-all flex flex-col justify-between"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm truncate text-char group-hover:text-brand transition-colors">{b.name}</p>
+                    <p className="text-[11px] text-stone truncate mt-0.5">
+                      {b.advisorId ? `Advisor: ${nameOf(b.advisorId)}` : "No advisor assigned"}
+                    </p>
+                  </div>
+                  {!b.advisorId && <Badge tone="warn">No advisor</Badge>}
+                </div>
+                <div className="mt-4 pt-2.5 border-t border-line grid grid-cols-2 gap-2 text-[11px] text-stone">
+                  <span><b className="text-char font-medium tabular-nums">{b.groups}</b> groups</span>
+                  <span className="text-right"><b className="text-char font-medium tabular-nums">{b.teachers}</b> teachers</span>
+                </div>
+              </Link>
             ))}
-          </ul>
+          </div>
         )}
       </Card>
     </>

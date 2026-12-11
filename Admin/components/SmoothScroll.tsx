@@ -62,7 +62,7 @@ export default function SmoothScroll() {
       const diff = s.target - s.current;
 
       if (Math.abs(diff) < 0.5) {
-        el.scrollTop = s.target;
+        el.scrollTo({ top: s.target, behavior: "instant" as ScrollBehavior });
         s.current = s.target;
         s.raf = null;
         s.lastTs = 0;
@@ -71,7 +71,7 @@ export default function SmoothScroll() {
       }
 
       s.current += diff * factor;
-      el.scrollTop = s.current;
+      el.scrollTo({ top: s.current, behavior: "instant" as ScrollBehavior });
       s.raf = window.requestAnimationFrame((nextTs) => step(el, nextTs));
     };
 
