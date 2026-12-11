@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { BookOpenText, Loader2, X, Maximize2, Minimize2 } from "lucide-react";
 import { fetchSectionPdf } from "../services";
 import type { ReadableSection } from "../types";
+import Dropdown from "@/components/ui/Dropdown";
 
 /**
  * Side panel that shows ONLY the allowed page range of the book. The server
@@ -64,17 +65,16 @@ export function PdfReaderPanel({
       <div className="flex items-center gap-2 px-4 py-3 border-b border-neutral-800 shrink-0">
         <BookOpenText size={16} className="text-emerald-400 shrink-0" />
         {sections.length > 1 ? (
-          <select
+          <Dropdown
             value={sectionId}
-            onChange={(e) => setSectionId(e.target.value)}
-            className="flex-1 min-w-0 rounded-md border border-neutral-700 bg-neutral-950 px-2 py-1 text-sm text-neutral-200 [color-scheme:dark] focus:outline-none"
-          >
-            {sections.map((s) => (
-              <option key={s._id} value={s._id} className="bg-neutral-950 text-neutral-200">
-                {s.title} · p.{s.pageStart}–{s.pageEnd}
-              </option>
-            ))}
-          </select>
+            onChange={setSectionId}
+            label="Section"
+            className="flex-1 min-w-0"
+            options={sections.map((s) => ({
+              value: s._id,
+              label: `${s.title} · p.${s.pageStart}–${s.pageEnd}`,
+            }))}
+          />
         ) : (
           <span className="flex-1 min-w-0 truncate text-sm text-neutral-200">
             {current?.title} <span className="text-neutral-500">· p.{current?.pageStart}–{current?.pageEnd}</span>

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { saveGrant } from "../services";
 import type { Mode, Section } from "../types";
+import Dropdown from "@/components/ui/Dropdown";
 
 export function UserPermissionCard({
   fileId, email, sections, initial, setError, reload,
@@ -60,15 +61,17 @@ export function UserPermissionCard({
             <span className="text-xs text-char">
               {s.title} <span className="text-stone">({s.pageStart}–{s.pageEnd})</span>
             </span>
-            <select
+            <Dropdown
               value={modes[s._id] || "none"}
-              onChange={(e) => setMode(s._id, e.target.value as Mode)}
-              className="rounded-xl border border-line bg-paper-2 px-2 py-1 text-xs"
-            >
-              <option value="none">No access</option>
-              <option value="assign">Assign (chat)</option>
-              <option value="see">See (view only)</option>
-            </select>
+              onChange={(v) => setMode(s._id, v as Mode)}
+              label={`Access for ${s.title}`}
+              className="w-40"
+              options={[
+                { value: "none", label: "No access" },
+                { value: "assign", label: "Assign (chat)" },
+                { value: "see", label: "See (view only)" },
+              ]}
+            />
           </div>
         ))}
       </div>

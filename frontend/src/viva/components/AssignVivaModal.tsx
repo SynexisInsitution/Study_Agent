@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { X, Loader2, Users } from "lucide-react";
 import { createAssignment, fetchGroups, updateAssignment } from "../services";
 import type { Assignment, Difficulty, GroupOption } from "../types";
+import Dropdown from "@/components/ui/Dropdown";
 
 type SectionOption = { _id: string; title: string; pageStart: number; pageEnd: number };
 
@@ -63,15 +64,22 @@ export function AssignVivaModal({
         </div>
 
         <div className="space-y-4">
-          <label className="block">
+          <div className="block">
             <span className="text-sm text-char">Section</span>
-            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className={`${field} mt-1`}>
-              <option value="">Whole book</option>
-              {sections.map((s) => (
-                <option key={s._id} value={s._id}>{s.title} (pages {s.pageStart}–{s.pageEnd})</option>
-              ))}
-            </select>
-          </label>
+            <Dropdown
+              value={sectionId}
+              onChange={setSectionId}
+              label="Section"
+              className="w-full mt-1"
+              options={[
+                { value: "", label: "Whole book" },
+                ...sections.map((s) => ({
+                  value: s._id,
+                  label: `${s.title} (pages ${s.pageStart}–${s.pageEnd})`,
+                })),
+              ]}
+            />
+          </div>
 
           <label className="block">
             <span className="text-sm text-char">Title (optional)</span>
@@ -83,22 +91,33 @@ export function AssignVivaModal({
               <span className="text-sm text-char">Questions</span>
               <input type="number" min={1} max={10} value={count} onChange={(e) => setCount(Number(e.target.value))} className={`${field} mt-1`} />
             </label>
-            <label className="block">
+            <div className="block">
               <span className="text-sm text-char">Difficulty</span>
-              <select value={difficulty} onChange={(e) => setDifficulty(e.target.value as Difficulty)} className={`${field} mt-1`}>
-                <option value="easy">Easy</option>
-                <option value="medium">Medium</option>
-                <option value="hard">Hard</option>
-              </select>
-            </label>
-            <label className="block">
+              <Dropdown
+                value={difficulty}
+                onChange={(v) => setDifficulty(v as Difficulty)}
+                label="Difficulty"
+                className="w-full mt-1"
+                options={[
+                  { value: "easy", label: "Easy" },
+                  { value: "medium", label: "Medium" },
+                  { value: "hard", label: "Hard" },
+                ]}
+              />
+            </div>
+            <div className="block">
               <span className="text-sm text-char">Time / answer</span>
-              <select value={answerTimeSec} onChange={(e) => setAnswerTimeSec(Number(e.target.value))} className={`${field} mt-1`}>
-                {[30, 45, 60, 90, 120, 180, 300].map((t) => (
-                  <option key={t} value={t}>{t < 60 ? `${t}s` : `${t / 60} min`}</option>
-                ))}
-              </select>
-            </label>
+              <Dropdown
+                value={String(answerTimeSec)}
+                onChange={(v) => setAnswerTimeSec(Number(v))}
+                label="Time per answer"
+                className="w-full mt-1"
+                options={[30, 45, 60, 90, 120, 180, 300].map((t) => ({
+                  value: String(t),
+                  label: t < 60 ? `${t}s` : `${t / 60} min`,
+                }))}
+              />
+            </div>
           </div>
 
           {groups.length > 0 && (

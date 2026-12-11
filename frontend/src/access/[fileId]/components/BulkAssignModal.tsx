@@ -6,6 +6,7 @@ import { getGroup, listGroups, parseStudentSheet } from "@/src/groups/services";
 import { ACCEPTED_SHEET_TYPES, EMAIL_RE } from "@/src/groups/constants";
 import type { GroupMember, GroupSummary } from "@/src/groups/types";
 import { assignUser } from "../services";
+import Dropdown from "@/components/ui/Dropdown";
 
 type Mode = "group" | "excel";
 
@@ -130,16 +131,17 @@ export function BulkAssignModal({
                 <a href="/profile/groups" className="text-[#6b5ca5] hover:underline">Profile → Student Groups</a>.
               </p>
             ) : (
-              <select
+              <Dropdown
                 value={groupId}
-                onChange={(e) => pickGroup(e.target.value)}
-                className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-char [color-scheme:dark]"
-              >
-                <option value="" className="bg-paper-2 text-char">Select a group…</option>
-                {groups.map((g) => (
-                  <option key={g._id} value={g._id} className="bg-paper-2 text-char">{g.name} ({g.memberCount})</option>
-                ))}
-              </select>
+                onChange={pickGroup}
+                label="Select a group"
+                placeholder="Select a group…"
+                className="w-full"
+                options={[
+                  { value: "", label: "Select a group…" },
+                  ...groups.map((g) => ({ value: g._id, label: `${g.name} (${g.memberCount})` })),
+                ]}
+              />
             )
           ) : (
             <div className="flex items-center gap-3 rounded-lg border border-dashed border-line bg-paper-2 px-3 py-3">
