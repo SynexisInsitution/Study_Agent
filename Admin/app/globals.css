@@ -249,12 +249,18 @@ body {
   color-scheme: dark;
 }
 
+[role="listbox"],
+[role="menu"],
 .popover-solid {
+  background: #ffffff !important;
   background-color: #ffffff !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+[data-theme="dark"] [role="listbox"],
+[data-theme="dark"] [role="menu"],
 [data-theme="dark"] .popover-solid {
+  background: #111116 !important;
   background-color: #111116 !important;
 }
 

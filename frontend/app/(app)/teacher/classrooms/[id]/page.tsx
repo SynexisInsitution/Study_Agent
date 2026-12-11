@@ -33,7 +33,7 @@ function CreateMenu({ classId }: { classId: string }) {
     <div className="relative">
       <button onClick={() => setOpen((o) => !o)} className={btn.primary}><Plus size={16} /> Create</button>
       {open && (
-        <div className="absolute left-0 sm:left-auto sm:right-0 z-30 mt-1.5 w-64 max-w-[calc(100vw-2.5rem)] card p-1.5 shadow-lg animate-[popIn_.12s_ease]">
+        <div className="absolute left-0 sm:left-auto sm:right-0 z-50 mt-1.5 w-64 max-w-[calc(100vw-2.5rem)] card popover-solid p-1.5 shadow-lg animate-[popIn_.12s_ease]">
           {items.map(({ label, sub, I, run }) => (
             <button key={label} onClick={run} className="w-full text-left rounded-md px-3 py-2.5 flex items-center gap-3 hover:bg-paper cursor-pointer">
               <span className="w-8 h-8 rounded-lg bg-rust/10 text-rust flex items-center justify-center shrink-0"><I size={15} /></span>
@@ -272,7 +272,7 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
                     <span>{opt.label} · {cnt}</span>
                     <Info size={12} className="opacity-70" />
                   </button>
-                  <div className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 top-full mt-1.5 z-30 w-56 rounded-lg border border-line bg-paper-2 p-2.5 text-[11px] text-char shadow-lg">
+                  <div className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 top-full mt-1.5 z-50 w-56 rounded-lg border border-line popover-solid p-2.5 text-[11px] text-char shadow-lg">
                     {opt.tip}
                   </div>
                 </div>
@@ -360,7 +360,7 @@ function Students({ c, save, stats, reload }: { c: Classroom; save: (p: { member
                           </span>
                         )}
                         <Info size={13} className="text-stone hover:text-char cursor-help shrink-0" />
-                        <div className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute right-0 ${idx < 2 ? "top-full mt-1.5" : "bottom-full mb-1.5"} z-30 w-64 rounded-lg border border-line bg-paper-2 p-3 text-xs shadow-lg space-y-1.5`}>
+                        <div className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute right-0 ${idx < 2 ? "top-full mt-1.5" : "bottom-full mb-1.5"} z-50 w-64 rounded-lg border border-line popover-solid p-3 text-xs shadow-lg space-y-1.5`}>
                           {reasons.map((r, i) => (
                             <div key={i}>
                               <p className="font-semibold text-char">{r.tag}</p>

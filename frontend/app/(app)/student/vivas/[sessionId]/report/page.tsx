@@ -36,7 +36,7 @@ function Tile({ label, value, sub, icon, hover }: { label: string; value: React.
     <div tabIndex={hover ? 0 : undefined} className={`card p-4 min-w-0 relative group outline-none ${hover ? "cursor-help hover:border-rust/40 focus:border-rust/40" : ""}`}>
       {hover && (
         <div role="tooltip" className="invisible opacity-0 translate-y-1 group-hover:visible group-hover:opacity-100 group-hover:translate-y-0 group-focus:visible group-focus:opacity-100 group-focus:translate-y-0 transition
-          absolute left-0 top-full mt-2 z-30 w-[min(420px,90vw)] max-h-80 overflow-y-auto card p-4 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
+          absolute left-0 top-full mt-2 z-50 w-[min(420px,90vw)] max-h-80 overflow-y-auto card popover-solid p-4 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
           {hover}
         </div>
       )}
@@ -182,7 +182,7 @@ export default function StudentVivaReportPage() {
         </section>
         <section tabIndex={0} className="card p-5 min-w-0 relative group outline-none cursor-help hover:border-rust/40 focus:border-rust/40">
           <div role="tooltip" className="invisible opacity-0 translate-y-1 group-hover:visible group-hover:opacity-100 group-hover:translate-y-0 group-focus:visible group-focus:opacity-100 group-focus:translate-y-0 transition
-            absolute left-0 sm:left-auto sm:right-0 top-full mt-2 z-30 w-[min(420px,90vw)] max-h-80 overflow-y-auto card p-4 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
+            absolute left-0 sm:left-auto sm:right-0 top-full mt-2 z-50 w-[min(420px,90vw)] max-h-80 overflow-y-auto card popover-solid p-4 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
             {keyPointsList}
           </div>
           <h3 className="font-semibold">Key points</h3>

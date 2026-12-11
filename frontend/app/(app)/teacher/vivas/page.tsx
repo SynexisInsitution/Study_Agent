@@ -167,7 +167,7 @@ export default function VivasPage() {
                               <button type="button" onClick={() => setMoreFor(moreFor === r._id ? "" : r._id)} aria-expanded={moreFor === r._id}
                                 className="text-[11px] rounded-full bg-line text-stone px-1.5 py-0.5 font-label cursor-pointer hover:bg-char hover:text-paper-2">+{r.classes.length - 1}</button>
                               {moreFor === r._id && (
-                                <div className="absolute left-0 top-full mt-1 z-30 w-56 card p-2 shadow-[0_18px_40px_rgba(28,26,23,0.18)]">
+                                <div className="absolute left-0 top-full mt-1 z-50 w-56 card popover-solid p-2 shadow-[0_18px_40px_rgba(28,26,23,0.18)]">
                                   <p className="font-label text-[10px] uppercase tracking-wider text-stone px-1.5 mb-1">All {r.classes.length} classrooms</p>
                                   {r.classes.map((c) => (
                                     <button key={c} type="button" onClick={() => { setCls(c); setMoreFor(""); }} title="Show only this classroom"

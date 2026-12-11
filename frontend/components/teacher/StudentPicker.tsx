@@ -145,7 +145,7 @@ function GroupMenu({ onAdd }: { onAdd: (members: Member[], source: string, group
         <UsersRound size={15} /> Add from batch <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div className="absolute z-30 right-0 left-0 mt-1.5 card p-1.5 max-h-64 overflow-y-auto shadow-lg animate-[popIn_.12s_ease]">
+        <div className="absolute z-50 right-0 left-0 mt-1.5 card popover-solid p-1.5 max-h-64 overflow-y-auto shadow-lg animate-[popIn_.12s_ease]">
           {!groups ? <div className="p-3 flex justify-center"><Loader2 size={16} className="animate-spin text-stone" /></div>
             : !groups.length ? <p className="p-3 text-xs text-stone">No batches yet. <a href="/teacher/students/groups" className="text-rust">Create one →</a></p>
             : groups.map((g) => (

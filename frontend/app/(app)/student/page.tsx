@@ -58,8 +58,6 @@ type Invite = {
   data: { groupName?: string };
 };
 
-const COLORS = ["#09090b", "#18181b", "#312e81", "#0f766e", "#27272a"];
-
 export default function StudentOverviewPage() {
   const [data, setData] = useState<{
     kpis: Kpis;
@@ -202,32 +200,43 @@ export default function StudentOverviewPage() {
         {classrooms.length === 0 ? (
           <div className="card p-6 text-sm text-stone">No classrooms yet. Accept a teacher invitation to get started.</div>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {classrooms.map((c, i) => (
-              <Link key={c._id} href={`/student/classrooms/${c._id}`} className="block group">
-                <SpotlightCard variant="surface" className="h-full transition-transform duration-200 group-hover:-translate-y-0.5 overflow-hidden">
-                  <div className="h-20 px-4 py-3 text-white flex flex-col justify-between rounded-t-2xl" style={{ background: `linear-gradient(135deg, ${COLORS[i % COLORS.length]}, ${COLORS[i % COLORS.length]}cc)` }}>
-                    <div className="flex items-start justify-between gap-2 min-w-0">
-                      <p className="font-semibold truncate group-hover:underline">{c.name}</p>
-                      {c.institution && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-medium shrink-0 max-w-[45%]" title={c.institution}>
+          <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory [scrollbar-width:thin]">
+            {classrooms.map((c) => (
+              <Link
+                key={c._id}
+                href={`/student/classrooms/${c._id}`}
+                className="group shrink-0 w-[280px] sm:w-[300px] snap-start card p-5 flex flex-col justify-between hover:-translate-y-0.5 transition-all"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone">
+                      {c.institution ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-line/60 px-2 py-0.5 font-medium text-char">
                           <Building2 size={10} className="shrink-0" />
                           <span className="truncate">{c.institution}</span>
                         </span>
+                      ) : (
+                        <span className="rounded-md bg-line/60 px-2 py-0.5 font-medium text-char">Classroom</span>
                       )}
+                      <span className="truncate">{c.teacher}</span>
                     </div>
-                    <p className="text-xs opacity-90 truncate">{c.teacher}</p>
+                    <p className="font-semibold text-[15px] text-char truncate mt-2 group-hover:text-rust transition-colors">
+                      {c.name}
+                    </p>
                   </div>
-                  <div className="p-4 flex items-center justify-between text-xs text-stone">
-                    <div className="flex gap-3">
-                      <span className="inline-flex items-center gap-1"><Users size={12} />{c.students}</span>
-                      <span className="inline-flex items-center gap-1"><FileText size={12} />{c.docsCount} docs</span>
-                    </div>
-                    <span className="font-mono text-char font-medium">
-                      {c.avgMarks != null ? `Avg ${c.avgMarks}%` : `${c.pendingCount} due`}
-                    </span>
+                  <div className="w-10 h-10 rounded-full border-2 border-rust/30 bg-rust/[0.06] flex items-center justify-center shrink-0 text-rust group-hover:bg-rust group-hover:text-paper-2 transition-colors">
+                    <ArrowRight size={14} />
                   </div>
-                </SpotlightCard>
+                </div>
+                <div className="mt-4 pt-3 border-t border-line flex items-center justify-between text-xs text-stone">
+                  <div className="flex gap-3">
+                    <span className="inline-flex items-center gap-1"><Users size={12} /> {c.students}</span>
+                    <span className="inline-flex items-center gap-1"><FileText size={12} /> {c.docsCount} docs</span>
+                  </div>
+                  <span className="font-mono text-char font-medium">
+                    {c.avgMarks != null ? `Avg ${c.avgMarks}%` : `${c.pendingCount} due`}
+                  </span>
+                </div>
               </Link>
             ))}
           </div>

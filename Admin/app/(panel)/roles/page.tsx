@@ -216,7 +216,7 @@ function RoleSelect({ admin, teacher, owners, value, onChange }: {
       </button>
 
       {open && (
-        <div className="absolute z-30 mt-2 w-full card shadow-xl p-2">
+        <div className="absolute z-50 mt-2 w-full card popover-solid shadow-xl p-2">
           <div className="relative mb-2">
             <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone" />
             <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search roles" className="pl-9 py-2" />

@@ -49,7 +49,7 @@ export const SECTIONS: Section[] = [
     id: "classrooms", label: "Classes", Icon: School, base: `${T}/classrooms`,
     action: { label: "New classroom", href: `${T}/classrooms/new` },
     groups: [
-      { links: [{ label: "All classrooms", href: `${T}/classrooms` }, { label: "Assigned classes", href: `${T}/batches` }, { label: "Archived", href: `${T}/classrooms/archived` }] },
+      { links: [{ label: "All classrooms", href: `${T}/classrooms` }, { label: "Archived", href: `${T}/classrooms/archived` }] },
       { title: "Your classrooms", links: [], dynamic: "classrooms" },
       { title: "Assigned classes", links: [], dynamic: "assigned" },
     ],

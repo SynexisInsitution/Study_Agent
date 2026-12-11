@@ -98,7 +98,7 @@ export default function ClassroomsPage() {
       ) : (
         <>
         <AnimatedContent>
-          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid md:grid-cols-2 gap-4">
             {shown.map((c) => (
               <Link key={c._id} href={`/teacher/classrooms/${c._id}`} className="block group min-w-0">
                 <SpotlightCard variant="surface" className="h-full p-6 transition-transform duration-200 group-hover:-translate-y-0.5">
