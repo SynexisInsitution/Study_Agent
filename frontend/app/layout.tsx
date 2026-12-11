@@ -1,5 +1,6 @@
 import { Geist, Geist_Mono, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
+import SmoothScroll from "@/components/SmoothScroll";
 import "./globals.css"; // Import global CSS here so it applies to (auth) too
 import type { Metadata } from "next";
 
@@ -51,6 +52,7 @@ export default function RootLayout({
           src="https://accounts.google.com/gsi/client"
           strategy="afterInteractive"
         />
+        <SmoothScroll />
         {children}
       </body>
     </html>

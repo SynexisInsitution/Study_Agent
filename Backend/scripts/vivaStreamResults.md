@@ -1,8 +1,8 @@
 # Viva + Stream data-flow results
 
-Run: 2026-12-11T08:35:29.882Z · API: http://127.0.0.1:49716/api
+Run: 2026-12-11T09:14:48.513Z · API: http://127.0.0.1:55897/api
 
-**30 pass · 0 fail · 0 error** — 130/130 checks
+**33 pass · 0 fail · 0 error** — 148/148 checks
 
 Database: synexis_test (test only)
 
@@ -56,6 +56,9 @@ Database: synexis_test (test only)
 | F04 | R4 | FA scope (admin panel): T4 can't open CSE-A; in the teacher app FA = own subjects only | ✅ pass |  |
 | G01 | R7 | Personal → institution overview within 30s (response cache on) | ✅ pass |  |
 | G02 | R1 | Personal workspace shows no institution data | ✅ pass |  |
-| H01 | R8 | CS207 moved from T1 to T3 — results follow the subject | ✅ pass |  |
-| H02 | R8 | c5 removed from G-CSE — leaves every class view | ✅ pass |  |
+| I01 | R1/R2 | Teacher Students list + student page, institution vs Personal | ✅ pass |  |
+| I02 | R3 | Student's own overview: all their classes and vivas | ✅ pass |  |
+| H01 | R8 | CS207 moved from T1 to T3 — results follow the subject, T1's doc becomes unassigned | ✅ pass |  |
+| H02 | R8 | CS207 back to T1 — classroom returns, doc stays unassigned until T1 re-assigns it | ✅ pass |  |
+| H03 | R8 | c5 removed from G-CSE — leaves every class view | ✅ pass |  |
 | Z01 | all | Every subject view, FA card, admin and personal | ✅ pass |  |

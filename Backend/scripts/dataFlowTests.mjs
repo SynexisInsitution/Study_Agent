@@ -146,7 +146,8 @@ const exp = {
   },
   hod(p) {
     const dids = hodDepts(p);
-    const classes = linkedClasses(dids);
+    // Suggested by Claude: HOD = department classes + classes they advise in any department
+    const classes = [...new Set([...linkedClasses(dids), ...activeClasses().filter((ck) => W.classes[ck].advisor === p)])];
     const gids = new Set([...deptGroups(dids), ...classes.flatMap((ck) => W.classes[ck].groups.filter((g) => !W.groups[g]?.deleted))]);
     const emails = membersOf([...gids]);
     const students = [...W.dir].filter(([e, v]) => dids.includes(v.dept) || emails.has(e)).length;

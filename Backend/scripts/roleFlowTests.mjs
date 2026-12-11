@@ -330,7 +330,7 @@ async function sectionAB() {
     ok(await act.setHod(c, "ECE", "F"), "ECE HOD → F");
     check("F role", await role(c, "F"), "hod");
     await kpis(c, "F", { classes: 0, students: 6, teachers: 2 });
-    watch("F opens CSE-A in Admin", (await api(c, "F", "GET", `/admin/batches/${c.classes["CSE-A"]}`)).status, "gap: advised class hidden while HOD elsewhere");
+    watch("F opens CSE-A in Admin", (await api(c, "F", "GET", `/admin/batches/${c.classes["CSE-A"]}`)).status, "want 200: an FA always opens the class they advise, any department — Suggested by Claude");
     check("F portal FA card", (await cards(c, "F")).fa, ["CSE-A"]);
   });
   await test("B12", "Every admin role removed, subject stays", async () => {

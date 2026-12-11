@@ -274,7 +274,8 @@ export async function scopedGroupIds(req) {
 export async function hodScopeData(req) {
   const iid = req.admin.institutionId;
   const dids = req.admin.hodDeptIds || [];
-  if (!dids.length) return { dids: [], batchFilter: { ...tenant(req), _id: null }, groupIds: [], emails: [] };
+  const advised = { advisorId: String(req.dbUser._id) }; // Suggested by Claude: an HOD keeps the classes they advise, any department
+  if (!dids.length) return { dids: [], batchFilter: { ...tenant(req), ...advised }, groupIds: [], emails: [] };
   const deptGroups = await StudentGroup.find({
     ownerId: instOwner(iid),
     kind: "group",
@@ -286,6 +287,7 @@ export async function hodScopeData(req) {
     $or: [
       { departmentId: { $in: dids } },
       ...(deptGroupIds.length ? [{ $or: [{ departmentId: null }, { departmentId: "" }], groupIds: { $in: deptGroupIds } }] : []),
+      advised,
     ],
   };
   const hodBatches = await Batch.find({ ...batchFilter, archived: false }).select("groupIds").lean();

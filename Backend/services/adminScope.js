@@ -18,7 +18,9 @@ export const batchFilter = (req) =>
   req.admin.isAdvisorOnly
     ? { ...tenant(req), advisorId: String(req.dbUser._id) }
     : req.admin.isHodOnly
-      ? { ...tenant(req), departmentId: { $in: req.admin.hodDeptIds || [] } }
+      // Suggested by Claude: HOD = their department's classes + any class they advise (any department).
+      // $and (not $or) so callers can still add their own $or.
+      ? { ...tenant(req), $and: [{ $or: [{ departmentId: { $in: req.admin.hodDeptIds || [] } }, { advisorId: String(req.dbUser._id) }] }] }
       : tenant(req);
 
 export const institutionTeacherIds = (req) => req.admin.institution.teachers.map((t) => t.userId);
@@ -70,6 +72,8 @@ export async function canSeeTeacher(req, userId) {
     if (!dids.length) return false;
     const t = req.admin.institution.teachers.find((x) => x.userId === uid);
     if (t?.departmentId && dids.includes(String(t.departmentId))) return true;
+    // Suggested by Claude: teachers of a class this HOD advises (in any department)
+    if (await Batch.exists({ ...tenant(req), archived: false, advisorId: String(req.dbUser._id), $or: [{ teacherIds: uid }, { "subjects.teacherId": uid }] })) return true;
     if (await Department.exists({ ...tenant(req), _id: { $in: dids }, hodId: uid })) return true;
     // Suggested by Claude: also count un-departmented classes linked to this department's groups (same as the class list)
     const deptGroupIds = (await StudentGroup.find({ ownerId: instOwner(req.admin.institutionId), kind: "group", departmentId: { $in: dids } }).select("_id").lean()).map((g) => String(g._id));

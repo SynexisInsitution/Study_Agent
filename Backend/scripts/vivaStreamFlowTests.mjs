@@ -219,6 +219,20 @@ const exp = {
     completed: count((s) => s.st === st && wsOf(s) === "inst"),
     practice: count((s) => s.st === st && wsOf(s) === "inst" && !s.v),
   }),
+  // Suggested by Claude: teacher's Students pages — same workspace split as the overview
+  teacherStudents(t, ws) {
+    const w = docWs(ws);
+    const emails = w === "inst"
+      ? new Set([...roomsOf(t).flatMap((k) => [...classMembers(W.rooms[k].ck)]), ...Object.values(W.docs).filter((d) => d.owner === t && d.ws === "inst").flatMap((d) => d.assignedTo)])
+      : new Set([...proomsOf(t).flatMap((k) => [...W.proom[k].members]), ...Object.values(W.docs).filter((d) => d.owner === t && d.ws === "p").flatMap((d) => d.assignedTo)]);
+    return Object.fromEntries([...emails].sort().map((st) => [st, count((s) => s.st === st && ownerOf(s) === t && wsOf(s) === w)]));
+  },
+  teacherStudent: (t, st, ws) => ({ vivasCompleted: count((s) => s.st === st && ownerOf(s) === t && wsOf(s) === docWs(ws)) }),
+  // Student's own overview: every class they're in (Personal + institution together, by design) and every viva given to them
+  studentOverview: (st) => ({
+    classrooms: Object.values(W.rooms).filter((r) => classMembers(r.ck).has(st)).length + Object.values(W.proom).filter((r) => r.members.has(st)).length,
+    vivas: sorted(Object.values(W.vivas).filter((v) => v.students.includes(st)).map((v) => v.title)),
+  }),
   // Suggested by Claude: docs of a subject the teacher lost show as unassigned in their library
   unassigned: (t) => sorted(Object.values(W.docs).filter((d) => d.owner === t && d.ws === "inst" && d.detached).map((d) => d.title)),
   studentCls: (k) => ({ announcements: W.ann[k] || 0, events: W.events[k] || 0, vivas: sorted(Object.values(W.vivas).filter((v) => v.room === k).map((v) => v.title)) }),
@@ -306,6 +320,21 @@ const V = {
     },
     want: () => exp.studentCls(k),
   }),
+  teacherStudents: (t, ws = "inst") => ({
+    label: `${t} Students list (${ws})`,
+    got: async () => Object.fromEntries(((await api(t, "GET", "/teacher/students?all=1", undefined, { ws })).body?.students || []).map((r) => [keyOfMail(r.email), r.vivas]).sort()),
+    want: () => exp.teacherStudents(t, ws),
+  }),
+  teacherStudent: (t, st, ws = "inst") => ({
+    label: `${t} student page ${st} (${ws})`,
+    got: async () => { const r = await api(t, "GET", `/teacher/students/${encodeURIComponent(mail(st))}`, undefined, { ws }); return r.status === 200 ? { vivasCompleted: r.body.stats.vivasCompleted } : r.status; },
+    want: () => exp.teacherStudent(t, st, ws),
+  }),
+  studentOverview: (st) => ({
+    label: `Student ${st} overview`,
+    got: async () => { const r = await api(st, "GET", "/student/overview"); return r.status === 200 ? { classrooms: r.body.kpis.classrooms, vivas: sorted((r.body.assignments || []).filter((a) => a.kind === "viva").map((a) => a.title)) } : r.status; },
+    want: () => exp.studentOverview(st),
+  }),
   unassigned: (t) => ({
     label: `${t} unassigned docs`,
     got: async () => sorted(((await api(t, "GET", "/teacher/docs?unassigned=1&page=1&limit=100")).body?.docs || []).map((d) => d.fileName)),
@@ -386,7 +415,7 @@ const A = {
       ownerId: uid(d.owner), fileId: d.id, title: vk, count: 3, workspaceId: d.ws === "inst" ? C.iid : null,
       groupIds: room ? [roomAny(room).id] : [], studentEmails: keys.map(mail), dueAt: due ? new Date(Date.now() + due * DAY) : null,
     });
-    W.vivas[vk] = { id: String(v._id), owner: d.owner, ws: d.ws, subj: d.ws === "inst" ? room : null, room, title: vk, due: !!due, doc: dk };
+    W.vivas[vk] = { id: String(v._id), owner: d.owner, ws: d.ws, subj: d.ws === "inst" ? room : null, room, title: vk, due: !!due, doc: dk, students: keys };
   },
   // rows: [student, vivaKey|null, docKey|null, pct|null]  pct null = in progress (live)
   async sessions(rows) {
@@ -533,6 +562,13 @@ async function cases() {
   S("G. Workspace switch");
   await step("G01", "R7", "Personal → institution overview within 30s (response cache on)", null, [V.cacheSwitch("T1")]);
   await step("G02", "R1", "Personal workspace shows no institution data", null, [V.ov("T1", "personal"), V.assignments("T1", "personal"), V.live("T1", "personal"), V.calendar("T1", "personal")]);
+
+  S("I. Student pages");
+  await step("I01", "R1/R2", "Teacher Students list + student page, institution vs Personal", null, [
+    V.teacherStudents("T1"), V.teacherStudents("T1", "personal"), V.teacherStudents("T2"),
+    V.teacherStudent("T1", "c1"), V.teacherStudent("T1", "c1", "personal"), V.teacherStudent("T2", "c1"), V.teacherStudent("T1", "c3"),
+  ]);
+  await step("I02", "R3", "Student's own overview: all their classes and vivas", null, [V.studentOverview("c1"), V.studentOverview("c3"), V.studentOverview("e1"), V.studentOverview("p1")]);
 
   S("H. Changes");
   await step("H01", "R8", "CS207 moved from T1 to T3 — results follow the subject, T1's doc becomes unassigned", () => A.moveSubject("CSE-A", "CS207", "T3"),

@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-11T08:35:29.928Z",
-  "base": "http://127.0.0.1:49716/api",
+  "at": "2026-12-11T09:14:48.517Z",
+  "base": "http://127.0.0.1:55897/api",
   "results": [
     {
       "id": "A01",
@@ -2052,10 +2052,209 @@
       "status": "pass"
     },
     {
+      "id": "I01",
+      "stage": "I. Student pages",
+      "rule": "R1/R2",
+      "title": "Teacher Students list + student page, institution vs Personal",
+      "checks": [
+        {
+          "label": "T1 Students list (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "c1": 2,
+            "c2": 1,
+            "c3": 1,
+            "c4": 1,
+            "c5": 1,
+            "c6": 0
+          },
+          "want": {
+            "c1": 2,
+            "c2": 1,
+            "c3": 1,
+            "c4": 1,
+            "c5": 1,
+            "c6": 0
+          }
+        },
+        {
+          "label": "T1 Students list (personal)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "c1": 1,
+            "c2": 1,
+            "p1": 1
+          },
+          "want": {
+            "c1": 1,
+            "c2": 1,
+            "p1": 1
+          }
+        },
+        {
+          "label": "T2 Students list (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "c1": 1,
+            "c2": 1,
+            "c3": 0,
+            "c4": 0,
+            "c5": 0,
+            "c6": 1
+          },
+          "want": {
+            "c1": 1,
+            "c2": 1,
+            "c3": 0,
+            "c4": 0,
+            "c5": 0,
+            "c6": 1
+          }
+        },
+        {
+          "label": "T1 student page c1 (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivasCompleted": 2
+          },
+          "want": {
+            "vivasCompleted": 2
+          }
+        },
+        {
+          "label": "T1 student page c1 (personal)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivasCompleted": 1
+          },
+          "want": {
+            "vivasCompleted": 1
+          }
+        },
+        {
+          "label": "T2 student page c1 (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivasCompleted": 1
+          },
+          "want": {
+            "vivasCompleted": 1
+          }
+        },
+        {
+          "label": "T1 student page c3 (inst)",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "vivasCompleted": 1
+          },
+          "want": {
+            "vivasCompleted": 1
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "I02",
+      "stage": "I. Student pages",
+      "rule": "R3",
+      "title": "Student's own overview: all their classes and vivas",
+      "checks": [
+        {
+          "label": "Student c1 overview",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 4,
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207",
+              "V-T1P"
+            ]
+          },
+          "want": {
+            "classrooms": 4,
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207",
+              "V-T1P"
+            ]
+          }
+        },
+        {
+          "label": "Student c3 overview",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 3,
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207",
+              "V-X"
+            ]
+          },
+          "want": {
+            "classrooms": 3,
+            "vivas": [
+              "V-CS201",
+              "V-CS205",
+              "V-CS207",
+              "V-X"
+            ]
+          }
+        },
+        {
+          "label": "Student e1 overview",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 1,
+            "vivas": [
+              "V-EC101"
+            ]
+          },
+          "want": {
+            "classrooms": 1,
+            "vivas": [
+              "V-EC101"
+            ]
+          }
+        },
+        {
+          "label": "Student p1 overview",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "classrooms": 1,
+            "vivas": [
+              "V-T1P"
+            ]
+          },
+          "want": {
+            "classrooms": 1,
+            "vivas": [
+              "V-T1P"
+            ]
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
       "id": "H01",
       "stage": "H. Changes",
       "rule": "R8",
-      "title": "CS207 moved from T1 to T3 — results follow the subject",
+      "title": "CS207 moved from T1 to T3 — results follow the subject, T1's doc becomes unassigned",
       "checks": [
         {
           "label": "T1 subject classrooms",
@@ -2080,6 +2279,24 @@
             "CSE-A·CS207",
             "ECE-A·EC101"
           ]
+        },
+        {
+          "label": "T1 unassigned docs",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "D-CS207"
+          ],
+          "want": [
+            "D-CS207"
+          ]
+        },
+        {
+          "label": "T3 unassigned docs",
+          "ok": true,
+          "detail": "",
+          "got": [],
+          "want": []
         },
         {
           "label": "T2 (FA, admin panel) class performance CSE-A",
@@ -2136,6 +2353,100 @@
     },
     {
       "id": "H02",
+      "stage": "H. Changes",
+      "rule": "R8",
+      "title": "CS207 back to T1 — classroom returns, doc stays unassigned until T1 re-assigns it",
+      "checks": [
+        {
+          "label": "T1 subject classrooms",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "CSE-A·CS201",
+            "CSE-A·CS207"
+          ],
+          "want": [
+            "CSE-A·CS201",
+            "CSE-A·CS207"
+          ]
+        },
+        {
+          "label": "T3 subject classrooms",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "ECE-A·EC101"
+          ],
+          "want": [
+            "ECE-A·EC101"
+          ]
+        },
+        {
+          "label": "T1 unassigned docs",
+          "ok": true,
+          "detail": "",
+          "got": [
+            "D-CS207"
+          ],
+          "want": [
+            "D-CS207"
+          ]
+        },
+        {
+          "label": "T2 (FA, admin panel) class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          }
+        },
+        {
+          "label": "Admin class performance CSE-A",
+          "ok": true,
+          "detail": "",
+          "got": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          },
+          "want": {
+            "students": 6,
+            "vivas": 9,
+            "subjects": {
+              "CS201": 4,
+              "CS205": 3,
+              "CS207": 2
+            },
+            "c1": 3
+          }
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "H03",
       "stage": "H. Changes",
       "rule": "R8",
       "title": "c5 removed from G-CSE — leaves every class view",

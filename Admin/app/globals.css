@@ -50,12 +50,24 @@
 
 html {
   scroll-behavior: smooth;
+  overscroll-behavior-y: none;
 }
 
 body {
   color: var(--foreground);
   background: var(--background);
   font-family: 'Inter', Arial, Helvetica, sans-serif;
+  overscroll-behavior-y: none;
+}
+
+.app-surface main,
+.app-surface [class*="overflow-y-auto"] {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.app-surface main {
+  will-change: scroll-position;
 }
 
 /* Editorial film grain overlay */
@@ -238,9 +250,10 @@ body {
 }
 
 @utility card {
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  contain: layout style;
   border: 1px solid color-mix(in srgb, var(--color-rust) 18%, rgba(255, 255, 255, 0.85));
   border-radius: 1rem;
   box-shadow:
@@ -270,9 +283,10 @@ button.card:hover {
 }
 
 [data-theme="dark"] .card {
-  background: rgba(13, 13, 18, 0.76);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  background: rgba(13, 13, 18, 0.86);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  contain: layout style;
   border-color: color-mix(in srgb, var(--color-rust) 34%, rgba(255, 255, 255, 0.1));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px rgba(0, 0, 0, 0.35);
 }
