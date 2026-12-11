@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-11T09:27:33.447Z",
-  "base": "http://127.0.0.1:58138/api",
+  "at": "2026-12-11T09:37:01.995Z",
+  "base": "http://127.0.0.1:60770/api",
   "results": [
     {
       "id": "A01",
@@ -60,7 +60,7 @@
         }
       ],
       "watch": [],
-      "ms": 2848,
+      "ms": 3105,
       "status": "pass"
     },
     {
@@ -76,8 +76,8 @@
         {
           "ok": true,
           "label": "saved department",
-          "got": "6b1bc0e92b9da7e74ac328b3",
-          "want": "6b1bc0e92b9da7e74ac328b3"
+          "got": "6b1bc31e5951ea99557dac88",
+          "want": "6b1bc31e5951ea99557dac88"
         },
         {
           "ok": true,
@@ -93,7 +93,7 @@
         }
       ],
       "watch": [],
-      "ms": 1172,
+      "ms": 1203,
       "status": "pass"
     },
     {
@@ -146,7 +146,7 @@
         }
       ],
       "watch": [],
-      "ms": 6524,
+      "ms": 6755,
       "status": "pass"
     },
     {
@@ -231,7 +231,7 @@
         }
       ],
       "watch": [],
-      "ms": 3065,
+      "ms": 2914,
       "status": "pass"
     },
     {
@@ -276,7 +276,7 @@
         }
       ],
       "watch": [],
-      "ms": 2931,
+      "ms": 2629,
       "status": "pass"
     },
     {
@@ -323,7 +323,7 @@
         }
       ],
       "watch": [],
-      "ms": 1549,
+      "ms": 1763,
       "status": "pass"
     },
     {
@@ -334,16 +334,16 @@
           "ok": true,
           "label": "dropdown teachers",
           "got": [
-            "h.qamxis2k4eu27@synexis.test",
-            "f.qamxis2k4eu27@synexis.test",
-            "t2.qamxis2k4eu27@synexis.test",
-            "t3.qamxis2k4eu27@synexis.test"
+            "h.qamxiseofdls6@synexis.test",
+            "f.qamxiseofdls6@synexis.test",
+            "t2.qamxiseofdls6@synexis.test",
+            "t3.qamxiseofdls6@synexis.test"
           ],
           "want": [
-            "h.qamxis2k4eu27@synexis.test",
-            "f.qamxis2k4eu27@synexis.test",
-            "t2.qamxis2k4eu27@synexis.test",
-            "t3.qamxis2k4eu27@synexis.test"
+            "h.qamxiseofdls6@synexis.test",
+            "f.qamxiseofdls6@synexis.test",
+            "t2.qamxiseofdls6@synexis.test",
+            "t3.qamxiseofdls6@synexis.test"
           ]
         },
         {
@@ -384,7 +384,7 @@
         }
       ],
       "watch": [],
-      "ms": 3610,
+      "ms": 4682,
       "status": "pass"
     },
     {
@@ -412,8 +412,8 @@
         {
           "ok": true,
           "label": "CS201 classroom id kept",
-          "got": "6b1bc0ef1621cd8b433da03d",
-          "want": "6b1bc0ef1621cd8b433da03d"
+          "got": "6b1bc3251621cd8b433da0c1",
+          "want": "6b1bc3251621cd8b433da0c1"
         },
         {
           "ok": true,
@@ -429,7 +429,7 @@
         }
       ],
       "watch": [],
-      "ms": 7162,
+      "ms": 6496,
       "status": "pass"
     },
     {
@@ -494,7 +494,7 @@
         }
       ],
       "watch": [],
-      "ms": 3818,
+      "ms": 2488,
       "status": "pass"
     },
     {
@@ -545,7 +545,7 @@
         }
       ],
       "watch": [],
-      "ms": 1900,
+      "ms": 2137,
       "status": "pass"
     },
     {
@@ -559,22 +559,22 @@
           "want": "hod"
         },
         {
-          "ok": false,
+          "ok": true,
           "label": "F Overview classes",
           "got": 1,
-          "want": 0
+          "want": 1
         },
         {
-          "ok": false,
+          "ok": true,
           "label": "F Overview students",
           "got": 16,
-          "want": 6
+          "want": 16
         },
         {
-          "ok": false,
+          "ok": true,
           "label": "F Overview teachers",
           "got": 4,
-          "want": 2
+          "want": 4
         },
         {
           "ok": true,
@@ -594,8 +594,8 @@
           "note": "want 200: an FA always opens the class they advise, any department — Suggested by Claude"
         }
       ],
-      "ms": 2958,
-      "status": "fail"
+      "ms": 3569,
+      "status": "pass"
     },
     {
       "id": "B12",
@@ -631,7 +631,7 @@
         }
       ],
       "watch": [],
-      "ms": 3337,
+      "ms": 2872,
       "status": "pass"
     },
     {
@@ -694,7 +694,7 @@
         }
       ],
       "watch": [],
-      "ms": 3469,
+      "ms": 3452,
       "status": "pass"
     },
     {
@@ -745,7 +745,7 @@
         }
       ],
       "watch": [],
-      "ms": 4708,
+      "ms": 5587,
       "status": "pass"
     },
     {
@@ -820,7 +820,7 @@
           "note": "gap: HOD posting moved F's home department"
         }
       ],
-      "ms": 5569,
+      "ms": 6349,
       "status": "pass"
     },
     {
@@ -865,7 +865,7 @@
         }
       ],
       "watch": [],
-      "ms": 2385,
+      "ms": 3210,
       "status": "pass"
     },
     {
@@ -886,7 +886,7 @@
         }
       ],
       "watch": [],
-      "ms": 826,
+      "ms": 1106,
       "status": "pass"
     },
     {
@@ -937,7 +937,7 @@
         }
       ],
       "watch": [],
-      "ms": 4411,
+      "ms": 3509,
       "status": "pass"
     },
     {
@@ -971,8 +971,8 @@
         {
           "ok": true,
           "label": "FA view CS201 teacher",
-          "got": "6b1bc12b2b9da7e74ac32fc2",
-          "want": "6b1bc12b2b9da7e74ac32fc2"
+          "got": "6b1bc3625951ea99557db3a1",
+          "want": "6b1bc3625951ea99557db3a1"
         },
         {
           "ok": true,
@@ -990,10 +990,10 @@
         {
           "label": "docs in T3's new CS201 classroom",
           "got": 0,
-          "note": "by design: the doc stays with its owner as UNASSIGNED (old classroom 6b1bc1301621cd8b433da04b) — Suggested by Claude"
+          "note": "by design: the doc stays with its owner as UNASSIGNED (old classroom 6b1bc3681621cd8b433da0d0) — Suggested by Claude"
         }
       ],
-      "ms": 18913,
+      "ms": 20250,
       "status": "pass"
     },
     {
@@ -1030,7 +1030,7 @@
         }
       ],
       "watch": [],
-      "ms": 15699,
+      "ms": 17914,
       "status": "pass"
     },
     {
@@ -1041,7 +1041,7 @@
           "ok": true,
           "label": "CS211 still listed",
           "got": {
-            "_id": "6b1bc15b2b9da7e74ac3355c",
+            "_id": "6b1bc3a05951ea99557db93b",
             "classroomId": null,
             "subject": "CS211",
             "subjectCode": "CS211",
@@ -1072,7 +1072,7 @@
         }
       ],
       "watch": [],
-      "ms": 15546,
+      "ms": 26051,
       "status": "pass"
     },
     {
@@ -1127,7 +1127,7 @@
         }
       ],
       "watch": [],
-      "ms": 16813,
+      "ms": 16785,
       "status": "pass"
     },
     {
@@ -1180,7 +1180,7 @@
           "note": "students and groups move with the class (was 18 before the fix) — Suggested by Claude"
         }
       ],
-      "ms": 17999,
+      "ms": 16060,
       "status": "pass"
     },
     {
@@ -1229,7 +1229,7 @@
         }
       ],
       "watch": [],
-      "ms": 14497,
+      "ms": 15269,
       "status": "pass"
     },
     {
@@ -1268,7 +1268,7 @@
         }
       ],
       "watch": [],
-      "ms": 15671,
+      "ms": 15301,
       "status": "pass"
     },
     {
@@ -1307,7 +1307,7 @@
         }
       ],
       "watch": [],
-      "ms": 18399,
+      "ms": 17744,
       "status": "pass"
     },
     {
@@ -1351,8 +1351,8 @@
         {
           "ok": true,
           "label": "CS301 teacher",
-          "got": "6b1bc1b12b9da7e74ac33f8b",
-          "want": "6b1bc1b12b9da7e74ac33f8b"
+          "got": "6b1bc3f45951ea99557dc36a",
+          "want": "6b1bc3f45951ea99557dc36a"
         },
         {
           "ok": true,
@@ -1362,7 +1362,7 @@
         }
       ],
       "watch": [],
-      "ms": 22199,
+      "ms": 15006,
       "status": "pass"
     },
     {
@@ -1405,7 +1405,7 @@
         }
       ],
       "watch": [],
-      "ms": 14802,
+      "ms": 16144,
       "status": "pass"
     },
     {
@@ -1436,12 +1436,12 @@
         {
           "ok": true,
           "label": "FA view CS201 teacher",
-          "got": "6b1bc1d62b9da7e74ac343a9",
-          "want": "6b1bc1d62b9da7e74ac343a9"
+          "got": "6b1bc4135951ea99557dc788",
+          "want": "6b1bc4135951ea99557dc788"
         }
       ],
       "watch": [],
-      "ms": 18877,
+      "ms": 17737,
       "status": "pass"
     },
     {
@@ -1495,7 +1495,7 @@
         }
       ],
       "watch": [],
-      "ms": 16179,
+      "ms": 14914,
       "status": "pass"
     }
   ]

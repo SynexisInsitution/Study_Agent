@@ -60,7 +60,7 @@ export default function WorkspaceSwitcher({ mode = "teacher" }: { mode?: "teache
   if (!active) return null;
 
   return (
-    <div ref={ref} className="relative px-3 pt-3">
+    <div ref={ref} className="relative z-50 px-3 pt-3">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={mode === "student" ? "Choose which classes to show" : "Switch workspace"}
         className={`w-full flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-all cursor-pointer ${open ? "border-rust" : "border-line hover:border-char/30"} bg-paper`}>
         <Badge ws={active} />
@@ -72,7 +72,7 @@ export default function WorkspaceSwitcher({ mode = "teacher" }: { mode?: "teache
       </button>
 
       {open && (
-        <div className="absolute left-3 right-3 mt-1.5 z-40 rounded-xl border border-line bg-paper-2 shadow-xl p-1.5 animate-[popIn_.16s_ease-out]">
+        <div className="absolute left-3 right-3 mt-1.5 z-50 rounded-xl border border-line popover-solid shadow-xl p-1.5 animate-[popIn_.16s_ease-out]">
           <p className="px-2 pt-1 pb-1.5 font-label text-[10px] uppercase tracking-[0.18em] text-stone">{mode === "student" ? "Show classes from" : "Switch workspace"}</p>
           {list.map((w) => {
             const on = w.id === active.id;

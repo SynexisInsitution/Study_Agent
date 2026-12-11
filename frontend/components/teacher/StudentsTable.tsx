@@ -186,7 +186,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
               </div>
               <p className="font-label font-bold text-[26px] leading-none mt-2">{count(t.key)}</p>
             </button>
-            <div className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 top-full mt-1.5 z-30 w-56 rounded-lg border border-line bg-paper-2 p-2.5 text-[11px] text-char shadow-lg">
+            <div className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 top-full mt-1.5 z-30 w-56 rounded-lg border border-line popover-solid p-2.5 text-[11px] text-char shadow-lg">
               {t.tip}
             </div>
           </div>
@@ -276,7 +276,7 @@ export default function StudentsTable({ title, sub, crumb, preset = {} }: {
                               </span>
                             )}
                             <Info size={13} className="text-stone hover:text-char cursor-help shrink-0" />
-                            <div className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 ${idx < 2 ? "top-full mt-1.5" : "bottom-full mb-1.5"} z-50 w-64 rounded-lg border border-line bg-paper-2 p-3 text-xs shadow-xl space-y-1.5`}>
+                            <div className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition pointer-events-none absolute left-0 ${idx < 2 ? "top-full mt-1.5" : "bottom-full mb-1.5"} z-50 w-64 rounded-lg border border-line popover-solid p-3 text-xs shadow-xl space-y-1.5`}>
                               {reasons.map((item, i) => (
                                 <div key={i}>
                                   <p className="font-semibold text-char">{item.tag}</p>

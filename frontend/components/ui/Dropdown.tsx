@@ -94,7 +94,7 @@ export default function Dropdown<T extends string = string>({
       {open && (
         <div
           role="listbox"
-          className={`absolute ${align === "right" ? "right-0" : "left-0"} ${openUp ? "bottom-full mb-1.5" : "top-full mt-1.5"} min-w-full w-56 max-h-64 overflow-y-auto z-[70] rounded-xl border border-line bg-paper-2 p-1.5 shadow-[0_18px_40px_rgba(9,9,11,0.18)] animate-[popIn_.16s_ease-out]`}
+          className={`absolute ${align === "right" ? "right-0" : "left-0"} ${openUp ? "bottom-full mb-1.5" : "top-full mt-1.5"} min-w-full w-56 max-h-64 overflow-y-auto z-[70] rounded-xl border border-line popover-solid p-1.5 shadow-[0_18px_40px_rgba(9,9,11,0.18)] animate-[popIn_.16s_ease-out]`}
         >
           {options.map((opt) => {
             const on = opt.value === value;

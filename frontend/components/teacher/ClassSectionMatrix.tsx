@@ -157,7 +157,7 @@ function AssignMenu({ classes, assigned, onPick }: { classes: { _id: string; nam
         <School size={15} /> {assigned.size ? "Assign to another classroom" : "Assign to a classroom"} <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-1.5 w-72 rounded-xl border border-line bg-paper-2 p-1.5 shadow-xl animate-[popIn_.15s_ease-out]">
+        <div className="absolute right-0 z-40 mt-1.5 w-72 rounded-xl border border-line popover-solid p-1.5 shadow-xl animate-[popIn_.15s_ease-out]">
           {classes.length ? (
             <ul className="max-h-64 overflow-y-auto">
               {classes.map((c) => {

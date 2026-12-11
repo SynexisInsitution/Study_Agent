@@ -142,12 +142,12 @@ export function BarChart({ labels, series, height = 200 }: { labels: string[]; s
 
 /** Donut with a centre label. */
 export type DonutPart = { label: string; value: number; color: string; href?: string; detail?: React.ReactNode };
-export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; center: React.ReactNode; sub?: string; size?: number }) {
+export function Donut({ parts, center, sub, size = 128 }: { parts: DonutPart[]; center: React.ReactNode; sub?: string; size?: number }) {
   const total = parts.reduce((a, p) => a + p.value, 0);
   const r = 42, c = 2 * Math.PI * r;
   let off = 0;
   return (
-    <div className="flex items-center gap-5 cursor-pointer">
+    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 cursor-pointer">
       <div className="relative shrink-0 cursor-pointer" style={{ width: size, height: size }}>
         <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90 cursor-pointer">
           <circle cx="50" cy="50" r={r} fill="none" stroke="var(--color-line)" strokeWidth="11" />
@@ -163,13 +163,13 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
           {sub && <span className="text-[10px] text-stone mt-1 uppercase tracking-wider font-label">{sub}</span>}
         </div>
       </div>
-      <ul className="space-y-1 text-sm min-w-0">
+      <ul className="space-y-1.5 text-sm min-w-[130px] flex-1">
         {parts.map((p) => {
           const row = (
             <>
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: p.color }} />
-              <span className="text-stone truncate group-hover:text-char">{p.label}</span>
-              <span className="font-label ml-auto pl-3">{p.value}</span>
+              <span className="text-stone whitespace-nowrap group-hover:text-char">{p.label}</span>
+              <span className="font-label ml-auto pl-2 tabular-nums shrink-0">{p.value}</span>
             </>
           );
           return (
@@ -178,7 +178,7 @@ export function Donut({ parts, center, sub, size = 150 }: { parts: DonutPart[]; 
                 ? <Link href={p.href} className="flex items-center gap-2 rounded-md px-1.5 py-0.5 -mx-1.5 hover:bg-paper cursor-pointer">{row}</Link>
                 : <span className="flex items-center gap-2 cursor-pointer">{row}</span>}
               {p.detail && (
-                <div role="tooltip" className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition absolute right-0 top-full mt-1 z-40 w-64 max-h-64 overflow-y-auto card p-3 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
+                <div role="tooltip" className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition absolute right-0 top-full mt-1 z-40 w-64 max-h-64 overflow-y-auto card popover-solid p-3 shadow-[0_18px_40px_rgba(28,26,23,0.18)] text-sm">
                   {p.detail}
                 </div>
               )}

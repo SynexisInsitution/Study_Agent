@@ -420,7 +420,7 @@ export default function TeacherShell({ children }: { children: React.ReactNode }
 
   const panel = (
     <aside aria-label={`${active.label} navigation`} className="w-[248px] shrink-0 h-full flex flex-col bg-paper-2 border-r border-line">
-      <div className="pb-3 border-b border-line"><WorkspaceSwitcher /></div>
+      <div className="relative z-50 pb-3 border-b border-line"><WorkspaceSwitcher /></div>
       <div className="h-14 px-4 flex items-center justify-between border-b border-line">
         <h2 className="font-label font-bold text-base">{active.label === "Assign" ? "Assignments" : active.label === "Classes" ? "Classrooms" : active.label}</h2>
         <div className="flex items-center gap-1">

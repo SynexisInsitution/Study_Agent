@@ -734,7 +734,7 @@ export default function StudentShell({ children }: { children: React.ReactNode }
               )}
             </button>
             {bellOpen && (
-              <div className="absolute right-0 top-full mt-2 w-[min(400px,92vw)] z-50 card shadow-[0_24px_60px_rgba(28,26,23,0.18)] overflow-hidden">
+              <div className="absolute right-0 top-full mt-2 w-[min(400px,92vw)] z-50 card popover-solid shadow-[0_24px_60px_rgba(28,26,23,0.18)] overflow-hidden">
                 <div className="px-4 py-3 border-b border-line flex items-center justify-between">
                   <p className="font-semibold text-sm">Notifications</p>
                   {unread > 0 && (
