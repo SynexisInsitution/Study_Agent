@@ -484,7 +484,7 @@ export default function DepartmentDetailPage() {
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <Badge tone={s.status === "active" ? "ok" : "warn"}>{s.status}</Badge>
+                        <Badge tone={s.status === "active" ? "brand" : "warn"}>{s.status}</Badge>
                       </td>
                     </tr>
                   ))}

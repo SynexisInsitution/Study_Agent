@@ -27,7 +27,9 @@ app.use(
       "http://localhost:3001", // Admin panel (Admin/)
       ...(process.env.ADMIN_ORIGIN ? [process.env.ADMIN_ORIGIN] : []),
       "https://agentstudy.vercel.app",
-      "https://studyagent.krishnafauj.in"
+      "https://studyagent.krishnafauj.in",
+      "https://adminstudyagent.krishnafauj.in",
+      
     ],
     credentials: true
   })
