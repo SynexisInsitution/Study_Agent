@@ -268,7 +268,7 @@ router.get("/admin/departments/:id/detail", can("departments.view"), wrap(async 
   fourteenDaysAgo.setHours(0, 0, 0, 0);
   const [deptSessions, deptUsers] = deptEmails.length
     ? await Promise.all([
-        EvaluationSession.find({ userEmail: { $in: deptEmails }, status: "completed", maxScore: { $gt: 0 } })
+        EvaluationSession.find({ workspaceId: String(iid), userEmail: { $in: deptEmails }, status: "completed", maxScore: { $gt: 0 } })
           .select("userEmail totalScore maxScore completedAt createdAt report.weakTopics")
           .sort({ completedAt: -1 })
           .limit(5000)

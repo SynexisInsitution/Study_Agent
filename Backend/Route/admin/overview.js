@@ -8,7 +8,7 @@ import {
   AdminMember, Batch, InstitutionSettings, InstitutionStudent, instOwner,
 } from "../../models/adminConfig.js";
 import {
-  wrap, can, batchScope, scopedTeacherSet, hodScopeData, pct, mean,
+  wrap, can, batchScope, scopedTeacherSet, hodScopeData, pct, mean, classVivaScope,
 } from "./shared.js";
 
 const router = express.Router();
@@ -94,9 +94,16 @@ router.get("/admin/overview", can("dashboard.view"), wrap(async (req, res) => {
   const fourteenDaysAgo = new Date(now - 13 * DAY);
   fourteenDaysAgo.setHours(0, 0, 0, 0);
 
-  const [sessions, scopedUsers] = scopedEmails.length
+  let vivaScopeFilter = { workspaceId: String(iid) };
+  if (req.admin.isAdvisorOnly || req.admin.isHodOnly) {
+    const scopes = await Promise.all(batches.map((b) => classVivaScope({ ...b, institutionId: iid })));
+    const orFilters = scopes.flatMap((sc) => sc.filter?.$or || []);
+    vivaScopeFilter = orFilters.length ? { $or: orFilters } : null;
+  }
+
+  const [sessions, scopedUsers] = scopedEmails.length && vivaScopeFilter
     ? await Promise.all([
-        EvaluationSession.find({ userEmail: { $in: scopedEmails }, status: "completed", maxScore: { $gt: 0 } })
+        EvaluationSession.find({ ...vivaScopeFilter, userEmail: { $in: scopedEmails }, status: "completed", maxScore: { $gt: 0 } })
           .select("userEmail totalScore maxScore completedAt createdAt")
           .sort({ completedAt: -1 })
           .limit(5000)

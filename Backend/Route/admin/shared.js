@@ -420,6 +420,9 @@ export function buildTimeAnalytics(sessions = [], chats = []) {
 
 export async function batchPerformance(info) {
   const emails = [...info.people.keys()];
+  const iid = info.batch.institutionId
+    ? String(info.batch.institutionId)
+    : String((await Batch.findById(info.batch._id).select("institutionId").lean())?.institutionId || "");
   const scope = await classVivaScope(info.batch); // Suggested by Claude: institution vivas of this class only
   const fourteenDaysAgo = new Date(Date.now() - 13 * 864e5);
   fourteenDaysAgo.setHours(0, 0, 0, 0);
@@ -433,8 +436,8 @@ export async function batchPerformance(info) {
   const userIds = users.map((u) => String(u._id));
   const [files, chats] = await Promise.all([
     UserFile.find({ _id: { $in: [...new Set(sessions.map((s) => s.fileId))].filter(isId) } }).select("fileName").lean(),
-    userIds.length
-      ? ChatSession.find({ userId: { $in: userIds }, updatedAt: { $gte: fourteenDaysAgo } }).select("updatedAt").lean()
+    userIds.length && iid
+      ? ChatSession.find({ userId: { $in: userIds }, workspaceId: iid, updatedAt: { $gte: fourteenDaysAgo } }).select("updatedAt").lean()
       : Promise.resolve([]),
   ]);
   const fileName = new Map(files.map((f) => [String(f._id), f.fileName]));
